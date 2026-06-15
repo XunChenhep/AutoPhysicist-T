@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "skeleton-stage-v1",
+  "runId": "<run-id>",
+  "mode": "skeleton",
+  "stageId": "<stage-id>",
+  "stageTitle": "<stage-title>",
+  "stageIndex": 0,
+  "status": "passed",
+  "claimStatus": "open_not_evaluated_in_skeleton",
+  "summary": "<short summary>",
+  "artifacts": [],
+  "openIssues": [],
+  "nextStage": "<next-stage-or-null>",
+  "createdAt": "<ISO-8601>"
+}

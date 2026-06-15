@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">AutoPhysicist mark</title>
+  <desc id="desc">The original AutoPhysicist particle-wave icon without the wordmark.</desc>
+  <circle cx="64" cy="64" r="52" fill="#ffffff" stroke="#202020" stroke-width="8.2"/>
+  <path d="M64 13.0 V51.3" fill="none" stroke="#202020" stroke-width="7.6" stroke-linecap="round"/>
+  <path d="M64 60.1 V67.9" fill="none" stroke="#202020" stroke-width="7.6" stroke-linecap="round"/>
+  <path d="M64 76.7 V115.0" fill="none" stroke="#202020" stroke-width="7.6" stroke-linecap="round"/>
+  <circle cx="38" cy="64" r="6.4" fill="#ef0008"/>
+  <path d="M82.3 64
+           C85.2 58.3 88.0 58.3 90.9 64
+           S96.6 69.7 99.5 64"
+        fill="none" stroke="#1266e8" stroke-width="4.6" stroke-linecap="round"/>
+  <path d="M80.3 54.7 C86.4 50.2 95.7 50.2 101.8 54.7"
+        fill="none" stroke="#202020" stroke-width="4.8" stroke-linecap="round"/>
+</svg>
