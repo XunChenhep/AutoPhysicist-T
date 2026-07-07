@@ -150,3 +150,11 @@ Do not upload local sessions, uploaded papers, generated outputs, or API-key con
 Do not open `index.html` directly. AutoPhysicist needs its backend server for file upload, PDF parsing, artifact writing, and model calls.
 
 The software contained in this repository is currently under development and it is not production-ready. It is engineered to be used on local machines only, and it __should be never executed on a publicly reachable server__, since this would expose high/critical vulnerabilities due to lack of authentication/authorization layers. 
+
+## License
+
+This project is licensed under the GNU General Public License v3.0 (GPLv3).
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the `LICENSE.md` file for more details.
