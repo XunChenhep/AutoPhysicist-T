@@ -145,6 +145,8 @@ logs/
 
 Do not upload local sessions, uploaded papers, generated outputs, or API-key configuration to GitHub.
 
-## Notes
+## Notes and warnings
 
 Do not open `index.html` directly. AutoPhysicist needs its backend server for file upload, PDF parsing, artifact writing, and model calls.
+
+The software contained in this repository is currently under development and it is not production-ready. It is engineered to be used on local machines only, and it __should be never executed on a publicly reachable server__, since this would expose high/critical vulnerabilities due to lack of authentication/authorization layers. 
