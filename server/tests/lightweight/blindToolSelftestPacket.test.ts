@@ -189,7 +189,7 @@ test("M11b fix: the tool-offering self-test carries the instance's task and send
     JSON.stringify(differing.slice(0, 5)));
   assert.equal(differing[0][1], `Call ${summary.callId}.`);
   assert.doesNotMatch(selftestRequest, /NOT RESEARCH|no scientific content|CONSTRUCTED RUN|fixture issue/, "no marker of the constructed self-test");
-  assert.match(selftestRequest, /In this task: the configured interpreter; [^\n]* The packages installed in the interpreter could not be listed when the execution configuration was saved \(the interpreter could not be started \(spawn [A-Z]+\)\); a program can list them with importlib\.metadata\./,
+  assert.match(selftestRequest, /In this task: the configured interpreter; [^\n]* The packages installed in the interpreter could not be listed when the execution configuration was saved \(the interpreter could not be started \(spawn (?:<the interpreter> )?[A-Z]+\)\); a program can list them with importlib\.metadata\./,
     "F1: the python note of both says what the save listed");
   assert.match(selftestRequest, /^AutoPhysicist lightweight flow [\d.]+: stage 2 of 25, .* \(source_resolution_digest\)$/m);
   assert.deepEqual(summary.request, (JSON.parse(await fs.readFile(path.join(run, "state", "req-0001", "packet-manifest.json"), "utf8"))).request);

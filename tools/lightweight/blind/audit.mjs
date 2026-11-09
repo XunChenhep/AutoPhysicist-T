@@ -337,16 +337,20 @@ export function strictPacketShellRead(command, packetDir, { tool = null } = {}) 
 }
 
 /**
- * The absolute paths a tool input names in its strings (for example a shell command): Windows paths
- * (E:\x or E:/x) and Git Bash drive paths (/e/x, read as E:/x). Descriptive only: it explains a verdict
+ * The absolute paths a tool input names in its strings (for example a shell command): Windows and Git Bash
+ * drive paths by default, or POSIX paths when the packet uses that syntax. Descriptive only: it explains a verdict
  * and never makes a call clean. A quoted path with spaces is cut at the first space; a comma ends a path too (in
  * PowerShell `a,b` is an array of two paths).
  */
-export function namedPaths(input) {
+export function namedPaths(input, packetDir = null) {
   const found = new Set();
   for (const text of strings(input)) {
     for (const match of text.matchAll(/(?<![\w.])[A-Za-z]:[\\/][^\s"'`|;&<>(),]*/g)) found.add(match[0]);
-    for (const match of text.matchAll(/(?<![\w./:-])\/([A-Za-z])(\/[^\s"'`|;&<>(),]*)?(?=$|[\s"'`|;&<>(),])/g)) found.add(`${match[1].toUpperCase()}:${match[2] ?? "/"}`);
+    if (packetDir && pathsOf(packetDir) === path.posix) {
+      for (const match of text.matchAll(/(?<![\w./:-])\/(?!\/)[^\s"'`|;&<>(),]*/g)) found.add(match[0]);
+    } else {
+      for (const match of text.matchAll(/(?<![\w./:-])\/([A-Za-z])(\/[^\s"'`|;&<>(),]*)?(?=$|[\s"'`|;&<>(),])/g)) found.add(`${match[1].toUpperCase()}:${match[2] ?? "/"}`);
+    }
   }
   return [...found];
 }
@@ -797,7 +801,7 @@ export function classifyToolUse(use, packetDir, { registered = null, files = nul
       if (shell?.eligible) return { clean: true, strictPacketShellRead: true };
       const compound = shell && registered ? compoundPacketShellRead(input.command, packetDir, { tool: use.name, registered, files, background: input.run_in_background === true }) : null;
       if (compound?.eligible) return { clean: true, compoundPacketShellRead: true };
-      const paths = namedPaths(input);
+      const paths = namedPaths(input, packetDir);
       const outside = paths.filter(item => !inPacket(item));
       let where = "";
       if (outside.length) where = `; it names ${outside.map(item => JSON.stringify(item)).join(", ")} outside the packet`;
@@ -886,10 +890,12 @@ function readNoticeConformity(annotation, input, name, registeredText) {
 
 /** The search forms (see searchForm) in which a tool can show a path: absolute, and relative to the author's working directory. */
 function shownPathForms(file, cwd) {
-  const paths = pathsOf(cwd || file);
+  const paths = pathsOf(file);
   const form = text => paths === path.win32 ? searchForm(text) : String(text);
   const forms = new Set([form(paths.resolve(file))]);
-  if (typeof cwd === "string" && cwd) { const relative = paths.relative(cwd, paths.resolve(file)); if (relative) forms.add(form(relative)); }
+  if (typeof cwd === "string" && cwd && pathsOf(cwd) === paths) {
+    const relative = paths.relative(cwd, paths.resolve(file)); if (relative) forms.add(form(relative));
+  }
   return [...forms];
 }
 
@@ -1047,7 +1053,7 @@ export function grepShownLine(raw, cwd = null) {
  * PREVIEW_MAX_CHARS characters, and reporting a size of more than GREP_INLINE_LIMIT_CHARS characters that a search of the
  * registered files can reach (grepOutputBound); otherwise its first line is a difference.
  */
-export function grepContentDifferences({ resultText, input = {}, packetDir, registered, cwd = null, transcriptFile = null, toolUseId = null }) {
+export function grepContentDifferences({ resultText, input = {}, packetDir, registered, cwd = null, transcriptFile = null, toolUseId = null, files: writtenNames = null }) {
   let text = String(resultText ?? "").replace(/\r\n/g, "\n");
   let previewCut = false;
   const persisted = persistedOutput(text, transcriptFile, { tool: "Grep", toolUseId, rawText: String(resultText ?? "") });
@@ -1070,7 +1076,8 @@ export function grepContentDifferences({ resultText, input = {}, packetDir, regi
   const numbered = input["-n"] !== false, onlyMatching = input["-o"] === true;
   const paths = pathsOf(packetDir), root = paths.resolve(packetDir);
   // Each registered file with the forms of its path that begin the lines of a directory search, longest first.
-  const files = [...registered.keys()].flatMap(name => shownPathForms(paths.join(root, name), cwd).map(form => ({ name, form }))).sort((a, b) => b.form.length - a.form.length);
+  const names = packetLayout(packetDir, registered, writtenNames).files;
+  const files = [...names].flatMap(name => shownPathForms(paths.join(root, name), cwd).map(form => ({ name: name.toLowerCase(), form }))).sort((a, b) => b.form.length - a.form.length);
   const searchedName = typeof input.path === "string" && input.path ? packetName(root, input.path) : "";
   const singleFile = registered.has(searchedName) ? searchedName : null;
   const lines = text.split("\n");
@@ -1172,13 +1179,13 @@ export function packetUseConformity(use, result, packetDir, registered, { cwd = 
   const requestedPath = use.name === "Read" ? input.file_path : input.path;
   if (["Read", "Grep", "Glob"].includes(use.name) && typeof requestedPath === "string"
     && !exactPacketPath(packetDir, requestedPath, registered, files))
-    return { clean: false, reason: `${use.name} names no exactly registered file or directory in this case-sensitive packet` };
+    return { clean: false, reason: `${use.name} of ${JSON.stringify(requestedPath)}, which is not a ${use.name === "Read" ? "file" : "directory or file"} of the registered packet with exactly matching case` };
   const searched = () => {
     const contentMode = use.name === "Grep" && Boolean(result) && (input.output_mode ?? result.structured?.mode) === "content";
     const unknown = unregisteredNames([result?.text ?? "", ...strings(result?.structured ?? null)], packetDir, registered, cwd, { contextLines: contentMode, files });
     if (unknown.length) return { clean: false, reason: `the ${use.name} result names ${unknown.map(item => JSON.stringify(item)).join(", ")} in the packet, which are not registered files: the packet held other files when it was searched` };
     if (!contentMode) return { clean: true };
-    const differing = grepContentDifferences({ resultText: result.text, input, packetDir, registered, cwd, transcriptFile, toolUseId: use.id ?? null });
+    const differing = grepContentDifferences({ resultText: result.text, input, packetDir, registered, cwd, transcriptFile, toolUseId: use.id ?? null, files });
     if (!differing.length) return { clean: true };
     const byFile = new Map();
     for (const item of differing) { const key = item.file ?? ""; if (!byFile.has(key)) byFile.set(key, []); byFile.get(key).push(item); }
@@ -1703,7 +1710,7 @@ function powerShellContentConformity(shown, files, flags) {
  * ("d" for a directory, no reparse point) and, for a file, its registered length; with -Name the names (below the
  * directory with -Recurse, as relative paths).
  */
-function powerShellListingConformity(shown, targets, flags, tree, packetDir) {
+function powerShellListingConformity(shown, targets, flags, tree, packetDir, registered, writtenNames) {
   const switches = flags.map(flag => flag.slice(1).toLowerCase());
   if (switches.some(item => !POWERSHELL_LS_SWITCHES.has(item))) return { unverifiable: `the switch(es) ${flags.join(" ")} are not reproduced` };
   if (targets.length !== 1 || !tree.has(targets[0].name)) return { unverifiable: "Get-ChildItem of one registered directory is reproduced, not of files or of several paths" };
@@ -1723,9 +1730,9 @@ function powerShellListingConformity(shown, targets, flags, tree, packetDir) {
   for (const raw of shown.text.split("\n")) {
     const line = trimEnd(raw);
     if (!line) continue;
-    const heading = /^\s+\S[^:]*:\s+([A-Za-z]:[\\/].*)$/.exec(line);
+    const heading = /^\s+\S[^:]*:\s+((?:[A-Za-z]:[\\/]|\/(?!\/)).*)$/.exec(line);
     if (heading) {
-      const name = within(packetDir, heading[1]) ? packetName(packetDir, heading[1]) : null;
+      const name = within(packetDir, heading[1]) && exactPacketPath(packetDir, heading[1], registered, writtenNames) ? packetName(packetDir, heading[1]) : null;
       if (name === null || !tree.has(name) || groups.has(name)) return { differs: `has the section ${JSON.stringify(line.trim())}, which is not a registered directory of the packet (or is shown twice)` };
       group = { entries: [] };
       groups.set(name, group);
@@ -1791,7 +1798,7 @@ export function shellReadConformity(use, result, packetDir, registered, { transc
   const shown = shellShown(result.text, tool, transcriptFile);
   let verdict;
   if (shown.kind === "unknown") verdict = { unverifiable: shown.reason };
-  else if (tool === "PowerShell") verdict = program === "ls" ? powerShellListingConformity(shown, targets, flags, tree, packetDir) : powerShellContentConformity(shown, files, flags);
+  else if (tool === "PowerShell") verdict = program === "ls" ? powerShellListingConformity(shown, targets, flags, tree, packetDir, registered, writtenNames) : powerShellContentConformity(shown, files, flags);
   else if (program === "ls") verdict = lsConformity(shown, targets, flags, tree, packetDir);
   else if (program === "wc") verdict = wcConformity(shown, files, flags, packetDir);
   else {

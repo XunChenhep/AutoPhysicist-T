@@ -53,6 +53,32 @@ test("POSIX packet paths stay case sensitive and a backslash in a Bash filename 
     packetDir: packet, requestText: "One.\n", manifest: { parts: [] },
   });
   assert.equal(coverage.complete, false);
+  const files = ["INSTRUCTION.txt", "request.txt"];
+  const texts = new Map([["instruction.txt", "Instruction.\n"], ["request.txt", "One.\n"]]);
+  assert.deepEqual(audit.grepContentDifferences({
+    resultText: packet + "/INSTRUCTION.txt:1:Instruction.",
+    input: { path: packet, output_mode: "content", "-n": true },
+    packetDir: packet, registered: texts, files, cwd: "F:\\",
+  }), [], "an absolute POSIX result keeps its own path syntax even with a foreign recorded cwd");
+  assert.equal(audit.packetUseConformity({ name: "Glob", input: { path: packet, pattern: "*.txt" } },
+    { text: packet + "/notes.txt" }, packet, texts, { files, cwd: "F:\\" }).clean, false);
+  const arrayUse = audit.classifyToolUse({ name: "PowerShell",
+    input: { command: 'Get-Content "' + packet + '/request.txt","/srv/private.txt"' } }, packet);
+  assert.equal(arrayUse.clean, false);
+  assert.deepEqual(arrayUse.pathsOutsidePacket, ["/srv/private.txt"]);
+});
+
+test("PowerShell listing on a POSIX packet verifies its heading, names and lengths", () => {
+  const packet = "/tmp/qa/packet", registered = new Map([["request.txt", "One.\n"]]);
+  const header = ["", "    Directory: " + packet, "", "Mode                 LastWriteTime         Length Name", "----                 -------------         ------ ----"];
+  const row = "-a----" + "2026/9/26      9:58".padStart(28) + "5".padStart(15) + " request.txt";
+  const table = [...header, row, ""].join("\r\n");
+  const use = { name: "PowerShell", input: { command: 'ls "' + packet + '"' } };
+  assert.equal(blind.audit.shellReadConformity(use, { text: table }, packet, registered, { files: ["request.txt"] }).clean, true);
+  const changed = [...header, row.replace("5 request.txt", "6 request.txt"), ""].join("\r\n");
+  const bad = blind.audit.shellReadConformity(use, { text: changed }, packet, registered, { files: ["request.txt"] });
+  assert.equal(bad.clean, false);
+  assert.equal(bad.rule, "registered_packet");
 });
 
 test("M8 audit: the packet as it was when read: a file added for a while, an INSTRUCTION.txt replaced and restored, a part shown with a line it does not have, and a packet changed at publication are contamination, though the packet is intact at the audit", async t => {
@@ -120,7 +146,7 @@ test("M8 audit: the packet as it was when read: a file added for a while, an INS
         result: readToolResult(await fs.readFile(path.join(packet, name), "utf8")) }))),
       // Claude Code's own error text of a missing file (the fixture's working directory is F:\); another error text is contamination (blindHarnessReview.test.ts).
       { name: "Read", input: { file_path: path.join(packet, "README.md") }, result: "File does not exist. Note: your current working directory is F:\\.", isError: true },
-      { name: "Glob", input: { path: packet, pattern: "**/*.txt" }, result: ["INDEX.txt", "INSTRUCTION.txt", "parts\\part-001.txt", "request.txt"].map(name => path.join(packet, name)).join("\n") },
+      { name: "Glob", input: { path: packet, pattern: "**/*.txt" }, result: ["INDEX.txt", "INSTRUCTION.txt", "parts/part-001.txt", "request.txt"].map(name => path.join(packet, name)).join("\n") },
       { name: "Grep", input: { pattern: "Second", path: path.join(packet, "parts"), output_mode: "content", "-n": true }, result: `${path.join(packet, "parts", "part-001.txt")}:2:Second line.` }];
     await writeTranscript({ subagents: subagentsOf(run), firstUser: prompt, tools, finalText: "Answer.\n" });
     await harness.publish(run.runDir, { epoch: 1, req: "req-0001" });
@@ -286,7 +312,7 @@ test("M8 audit: a shell call has the strict form of a packet read only as one pl
     [`cat ${packet}\\request.txt`, /escaping backslash/],
     [`head -n 20 "${packet}/request.txt"`, /not an absolute path/],
     [`grep x "${packet}/request.txt"`, /is not one of ls, cat, head, tail, wc/],
-    [`cat "${path.dirname(packet)}/req-0001/request.txt"`, /outside the packet/],
+    [`cat "${path.win32.dirname(packet)}/req-0001/request.txt"`, /outside the packet/],
     ["ls", /names no path/],
   ];
   for (const [command, reason] of refused) {

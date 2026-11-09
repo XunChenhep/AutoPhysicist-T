@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "18ee7cfbc289fc8a165a3526e4494f3a785fba3222df4a2c4543bed9ebd2445e",
+  "releaseFingerprint": "e9c3a49d85a8b7013c472160f0ab801a5647031e8c8d042b77612c06f510e706",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "602d2c7719a86d49e7c78747064f531e6188e3f6d09ccdb308fb6258e559ded5",
+      "sha256": "1cf6983aed92c5af144257e8dc83a7b4ecbf03bc0fce281aba457b9179be1993",
       "byteLength": 890
     },
     {
@@ -2957,8 +2957,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessCompoundShell.test.ts",
-      "sha256": "4f418d1776991e8851af01948a60ca3ff3f5e39aac2d13697644015ba3b0e6d2",
-      "byteLength": 63112
+      "sha256": "ca86c2d33141e2c667cb0d3465f80036bdda46ebf44e7fb6a8d2e543802e3af9",
+      "byteLength": 63098
     },
     {
       "file": "server/tests/lightweight/blindHarnessCompoundShellV8.test.ts",
@@ -2967,8 +2967,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessDecisions.test.ts",
-      "sha256": "6cc14b2346fa2a18addc408dbe2a277fbcb90bb11961057e2a97fa436f564541",
-      "byteLength": 28586
+      "sha256": "0909ba2f0840c8fcca673a9ac4ebe3a19f26320ec20d27a4843e7dddf056c24d",
+      "byteLength": 28612
     },
     {
       "file": "server/tests/lightweight/blindHarnessHandback.test.ts",
@@ -2982,8 +2982,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessIntegrity.test.ts",
-      "sha256": "4bb44e57a1513c557b8614005ad82827259622045a5f9330f05d3f91c6f6b974",
-      "byteLength": 56573
+      "sha256": "b035d55869b3ef86a62877b42712c285c579d4aa344d3b870b7b52b97134961c",
+      "byteLength": 58532
     },
     {
       "file": "server/tests/lightweight/blindHarnessRecheck.test.ts",
@@ -2997,8 +2997,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessReview.test.ts",
-      "sha256": "fc226671826892c2608a9df62a9a90c8f0f663beaa381250b948e562b0cead74",
-      "byteLength": 35307
+      "sha256": "b1e3b9803fff5cc5fc0acc383a8f711938b18f2f988783a7e8444835d379e4a9",
+      "byteLength": 35320
     },
     {
       "file": "server/tests/lightweight/blindHarnessRun.test.ts",
@@ -3197,8 +3197,8 @@
     },
     {
       "file": "server/tests/lightweight/blindToolSelftestPacket.test.ts",
-      "sha256": "0410076f9b7155c6a8cc5e36f55d7f70ed4ed0a181eb379893ca8a4ec9e7fe76",
-      "byteLength": 46264
+      "sha256": "d28360676928ca523a87ff61f08d8a608b206055a32ba2a4aafa505278cdd9f4",
+      "byteLength": 46287
     },
     {
       "file": "server/tests/lightweight/blindToolSelftestStages.test.ts",
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "dcecdeec04191fe9c494b021bd2e9e4fbfdd6de177818b1ecf1773270e71ce38",
+      "sha256": "35a352051fd1e6b1ef3c1e4b2fac3e833550737a2e534039a88aa4a1c2181d19",
       "byteLength": 887
     },
     {
@@ -7267,8 +7267,8 @@
     },
     {
       "file": "tools/lightweight/blind/audit.mjs",
-      "sha256": "a336e3f469ada8450d239f26e6b20592998531fcecc6247bfa57d4253c76bdcc",
-      "byteLength": 283468
+      "sha256": "790ec8254b29b60a3d6a007ab3b390d641e0dd99578bb7da46f6ae5f1811a1c5",
+      "byteLength": 284055
     },
     {
       "file": "tools/lightweight/blind/auto-codex.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "79044cda900c47b2d79e01a425beda341c6501e040a2fc1363d901318d0b56b5"
+  "manifestSha256": "2d072f89efaf4060dee3fdcd76d1bb4fe53f7cee3b706f0eea8681ceab2d196a"
 }
