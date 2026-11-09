@@ -1,0 +1,11 @@
+## Stage task: Reference Intake
+
+Take stock of the sources of this work and say what was actually obtained and read: the reference and the materials the user supplied, as far as this request shows them (for example in the user goal record, or as files it includes or lists by path); what each item is (for example TeX source, PDF, plain text, data, a bibliography), which links, identifiers or files are not obtained yet, and how far each has been read. Settling the identity and version of the source, reading it and judging its content belong to the next stages, so a short, factual intake is a complete one.
+
+Keep supplied text apart from references that are only named: a link or an identifier is not a source in hand, and a file in hand, known by its name alone, is not a file read.
+
+When downloading a source is offered, obtain it by its identifier or URL where the download tool can reach it (its description says which sources it covers), preferring TeX source where it exists, and unpack it if it is an archive; when reading task files is offered, list the files and read enough of each to say what it is. Without these, describe what this request includes or lists, and say which named items you could not obtain or inspect; a file this request does not show is unseen, not necessarily missing. An intake that obtained only metadata, only an abstract or nothing at all is delivered the same way, with the routes tried.
+
+Suggested headings (optional; use, merge, rename or leave out): Intake overview; Source files and representations; Retrieval at intake; Reading scope and limitations. Issues and revisions here usually hold missing files, unreadable parts, doubts about the version, routes tried and remaining access limits, and any mismatch between the materials and the user goal record. Do not make supplementary uploads a prerequisite: use the offered retrieval routes and carry unavailable items into the system's later route selection. The research note can stay brief at this point: the sources in hand, what is missing, and the research question if the user goal record gives one.
+
+The suggested headings and the separator lines are optional: without separators the whole answer becomes the stage body, the previous research note stays in effect, and issues and revisions are recorded as not given separately.

@@ -1,0 +1,32 @@
+/** Template-side author checklist, not a scientific validator or an answer field. */
+export function contractAlignmentGuidance(stageId: string, forwardBound: boolean): Record<string, unknown> | undefined {
+  if (!forwardBound || !["idea_confirmation", "research_target_contract"].includes(stageId)) return undefined;
+  const selecting = stageId === "idea_confirmation";
+  return {
+    version: "v4-contract-alignment-guide-v1",
+    placement: "Author self-check within this same response, not another call, answer field or local scientific verdict; its conclusions belong in the fields each check names. Do not copy this guide into your answer.",
+    acceptanceBoundary: selecting
+      ? "Before accepting synthesisQuestion, decide whether the actual selected candidate(s) ask an open question or require a positive premise. A two-sided target must be formulated here, not introduced after this question freezes. Do not invent a candidate outside the accepted board."
+      : "Wherever this template asks you to author target.question, targetNovelty.assessedTarget.question or claimEvidenceContract.targetQuestion, the only valid value is the exact accepted synthesisQuestion, and assessedTarget is the complete authored target; omit any field this request's own copy rules say the engine fills. A frozen positive premise cannot be replaced by a two-sided fallback here.",
+    fieldAlignmentChecks: [...(selecting ? [
+      { fields: ["synthesisQuestion", "integrationRationale", "contributionRoles", "risks"],
+        check: "Check the selected frozen candidates' question, assumptions, successCriteria and centralFailureConsequence; retaining their IDs does not authorize reversing their premises. If genuinely testing whether something holds, do not word the question as requiring that it already holds. Explain prospective confirming, refuting/null and inconclusive outcomes in existing rationale/risks; a genuinely one-sided target remains allowed with its real failure boundary. Distinguish reliable refutation, a controlled null effect and inadequate precision; lack of statistical significance alone is not refutation." },
+    ] : [
+      { fields: ["target.question", "target.assumptions", "target.successCriteria", "claimEvidenceContract.claims[].statement", "claimEvidenceContract.claims[].successCriterion"],
+        check: "Audit these together: an open-question claim may accept a controlled negative finding, but not while the overall question, assumptions or success criteria still require the opposite positive finding. Keep reproduction controls distinct from the phenomenon under test." },
+      { fields: ["target.domain", "target.scopeExclusions", "claimEvidenceContract.obligations[].acceptanceCriterion"],
+        check: "Use compatible variables, normalizations, validation domains and planned fitting windows. Do not describe an extrapolation as inside a validated domain; specify the boundary before testing." },
+      { fields: ["claimEvidenceContract.dependencies[].description", "claimEvidenceContract.minimumContribution", "claimEvidenceContract.stopConditions", "claimEvidenceContract.limitations"],
+        check: "Match the same outcome logic throughout. State which result defeats a premise or contribution, which supports a scoped negative finding, and which is inconclusive. Preserve independent novelty and evidence requirements. Describe each work's current acquired/admitted/read facts, not stale blanket acquisition-failure prose. Mechanical graph rules: minimumContribution.dependencyIds includes a novelty and a minimum_contribution dependency (plus the premise/derivation/computation ones it rests on); each claim evidenceRequirementIds entry is an obligation whose claimIds names that claim; a dependency declared supported needs evidenceIds; derivation/computation dependencies start unresolved. Dependency kinds are discharged only at fixed stages (data: Data Intake Validation; premise: Data Intake Validation or Derivation Review; derivation: Derivation Review; computation: Computation Review; novelty and minimum_contribution: Evidence Synthesis) and never before their dependsOn parents, so declare anything that only a computation can establish as a computation dependency, not as a premise parent of one." },
+    ]),
+      { fields: selecting ? ["integrationRationale", "contributionRoles", "risks"]
+        : ["target.assumptions", "claimEvidenceContract.minimumContribution", "claimEvidenceContract.limitations"],
+        check: "Before promoting a central hypothesis, apply cheap analytic sanity checks available from the supplied expressions and parameters, such as units, signs, limiting cases or polynomial roots. Distinguish what these already settle from the genuinely unresolved contribution; a known algebraic consequence is not a new major discovery. Disclose unsupported or unsettled checks honestly. Use author reasoning in this same response, not a required program, new gate or extra call; preserve accepted upstream science." },
+      { fields: selecting ? ["synthesisQuestion", "integrationRationale", "risks"]
+        : ["target.assumptions", "target.successCriteria", "claimEvidenceContract.claims[].successCriterion"],
+        check: "Before treating disagreement between criteria, observables or conventions as physical inconsistency, justify their theoretical equivalence and common assumptions in the stated domain. Distinct definitions or necessary versus sufficient conditions need not coincide. Without a justified equivalence, label the comparison as definition or convention sensitivity, not automatic refutation. Numerical precision alone does not establish equivalence. Disclose conflicts with frozen criteria using the existing adverse/forward route, never silently rewrite them." },
+    ],
+    failureBoundary: "Correct only current unaccepted content within the existing allowance. If consistency would require changing an accepted question or criterion, disclose the exact conflict and affected work using existing risks, limitations or decision fields and the existing adverse/forward route. Never overwrite upstream evidence, weaken thresholds or classify missing evidence/technical failure as a scientific negative.",
+    authorityBoundary: "The API assesses scientific consistency; local code does not infer contradiction from keywords, rewrite the target, supply a verdict or guarantee journal readiness. Prior known observations must be disclosed, never presented as unseen preregistered results.",
+  };
+}

@@ -1,0 +1,1 @@
+This request offers no tool that can read them. Only the marked ranges are supplied here; an original kept by path, or sent in an earlier call, is not full text supplied in this call. Deliver from the material included here, and say which material or portions you did not read. A mechanical excerpt alone does not establish full reading, scientific support or publication readiness.

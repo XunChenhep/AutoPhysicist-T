@@ -1,0 +1,11 @@
+{
+  "extends": "../../../server/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../../..",
+    "allowJs": true,
+    "checkJs": false,
+    "typeRoots": ["../../../server/node_modules/@types"]
+  },
+  "include": ["./*.ts"]
+}

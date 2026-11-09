@@ -1,0 +1,165 @@
+{
+  "schemaVersion": "autophysicist-lightweight-check-registry-v1",
+  "entries": [
+    {
+      "checkId": "duplicate-advance",
+      "preventsFailure": "Two advance operations on the same task and stage position run at once (a double click, the Auto runner racing a manual Continue or a manual-answer import, or a second backend process), so the same stage request is sent twice or two deliveries race for one commit.",
+      "firstEvidence": "Charter 7.1 and 9.3: one valid advance per run position, and a duplicate advance is rejected without pausing the running operation. Prior art: v5 server/src/v5/workspace.ts start() refuses a second operation per project and server/src/v5/store.ts holds a cross-process task lock.",
+      "promptText": "Another advance is already running for this task at the same stage position, so this request was not executed. The running operation continues and nothing was paused. Wait for it to finish, then continue if needed.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "answer-not-for-open-call",
+      "preventsFailure": "An imported answer is attached to a call it does not belong to (a wrong callId, a call of an earlier stage, or a call that already has a saved answer), so a stale or duplicate response overwrites the saved raw answer or the current delivery.",
+      "firstEvidence": "Charter 9.3: a manual answer may only be imported for the same call, and duplicate or stale responses must not overwrite current products. Prior art: v5 server/src/v5/engine.ts receive() refuses a saved response that belongs to a different call.",
+      "promptText": "This answer was not saved because it does not belong to the call that is waiting for an answer. Import it for the callId shown with the waiting request. An answer already saved for a call is kept and is not replaced by a second import.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "exit-not-offered",
+      "preventsFailure": "A recovery action from a stale page or a second tab is applied when the task is no longer in the technical pause that offered it, changing the run in a way the current state does not permit.",
+      "firstEvidence": "Charter 7.1: each technical pause records its cause and the exits available for that cause. Implementation plan M2 item 6: exits are listed per cause in the pause record.",
+      "promptText": "This recovery action was not executed because the task is not in a technical pause that offers it. Reload the task state and choose one of the exits listed with the current pause.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "operation-input-invalid",
+      "preventsFailure": "A user or driver operation carries a parameter the engine cannot act on (an exit that needs a model id without one, a hard budget or writing reserve (of requests, cost or active time) that is not a non-negative number of its kind or null, an adjust_budget exit that names no budget value, an answer import without a callId or text, an Auto setting that is not true or false, a stop boundary that is not a navigator stage, a round cap that is not a non-negative integer, an empty user goal addition, a model selection that is not text, or, in the service layer, a run configuration with an unknown or unusable value, a request body that is not JSON or exceeds the JSON limit, a retry of a reading version that is available, an upload without its bytes or larger than the upload limit, an empty title, an author snapshot that is not a list of complete author profiles, a program working directory outside the task's working/ directory, or a user tool request without a tool name or with parameters that cannot be executed as written, read as leniently as a model's tool request; from M10a, a redo of a stage that is not the one just delivered or after the next stage has sent a call, an edit of a file that is not an authoritative file of this run or that changed after the edit began, a linked run from a stage that is not a saved stage boundary of the origin or with a run setting that cannot be used, and a new reading version of a stage a linked run inherited), so the operation would fail midway or silently apply a value the user did not choose.",
+      "firstEvidence": "Charter 7 and 7.2: whether operation parameters can be executed is a kept local check, and every check that can reject an operation is registered and names the location, the offending value and the acceptable form. Review of engine core M2 (2026-09-24): these parameter checks threw untyped errors that left no record in run/events.jsonl. M10a (2026-09-28): the redo, edit and linked-run operations reuse this entry for their parameters and preconditions; a refused linked run is answered without any record in the origin task, which it only reads.",
+      "promptText": "This operation was not executed because one or more of its parameters cannot be used. The message names each such parameter, the value received and the accepted form; send the operation again with accepted values. Nothing in the task was changed.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "task-id-directory-mismatch",
+      "preventsFailure": "task.json names a taskId that differs from its task directory (for example a copied or renamed directory); pausing on it would stop a task whose flow identity is correct.",
+      "firstEvidence": "Implementation plan M2 item 4: identity compares flowId only, the directory name lw-<uuid> is the task identity, and a taskId mismatch is recorded as a local defect while the run continues.",
+      "promptText": "The task record names a different task id than its directory. The directory name is used as the task identity; the mismatch is recorded as a local defect and the run continues.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "localDefect"
+    },
+    {
+      "checkId": "tool-path-outside-task",
+      "preventsFailure": "A model tool request names a path that leaves the task directory (an absolute path, a drive letter, a `..` segment, an engine lock or temporary file), names the task's service records under service/ (author details such as e-mail addresses, M7), names the local part of the Final Report under final/ or a manuscript PDF attempt under presentations/<stage>/manuscript/ (M13a: the local part lists what was registered after the last review, which the Final Report's request does not carry, and a manuscript PDF and its compile log can hold what TeX written by an author read from this computer) or writes outside working/ (for example into delivered stage files, the run records, or the read-only inherited/ copies of a linked run, which arrive with M10a), so a tool would read or overwrite files of another task, source code, keys, the engine's own run records and delivered files, or the inherited history of a linked run.",
+      "firstEvidence": "Charter 9.3: file operations requested by the model stay inside the task directory; charter 7.2: an out-of-bounds path is a request that may be rejected and counts as a round. Prior art: v5 server/src/v5/toolValidation.ts relative() and its write_file rule (beneath working/). M13a (the coordinator's ruling on part D, N21, and decision D26): final/ and the manuscript PDF attempts are left out of the task files as service/ is.",
+      "promptText": "Tool paths are relative paths inside this task directory, written with forward slashes, without a drive letter, a leading slash or `..` segments; the task's service records (service/), the local part of the Final Report (final/), the manuscript PDF attempts (presentations/<stage>/manuscript/) and the engine's lock and temporary files are not task files; write_file writes only beneath working/. An entry whose path does not meet this is not executed; the other entries of the same answer are executed, and the next request names the entry, the path received and the accepted form.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "tool-parameter-unexecutable",
+      "preventsFailure": "A model tool request entry cannot be carried out as written (it is not a JSON object, names no tool or a tool not offered in the request, lacks a required path, URL or query, gives a required value that cannot be recognized, or the block is not readable as JSON), so executing it would require guessing a value or a default the model did not choose.",
+      "firstEvidence": "Charter 7.2: requests that drive local operations are parsed leniently; only requests that cannot be executed are rejected, each with its location, offending value and accepted form in the next request, all problems at once. Prior art avoided: v5 server/src/v5/toolValidation.ts rejected the whole batch at the first invalid entry (:24) and treated an empty array as invalid (:26).",
+      "promptText": "A tool request entry that cannot be executed as written (not a JSON object, no tool name or a tool not offered here, a missing required path, URL or query, or a required value that is not recognized) is not executed and is never filled in with a default. The other entries are executed. The next request lists every such entry at once with its position, the value received and the accepted form.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "tool-block-lenient-reading",
+      "preventsFailure": "A tool request block that is not exactly one JSON array (typographic quotes or trailing commas outside its string values, several JSON values one per line, JSON inside a code fence, requests mixed with explanations, or a none-like word in brackets such as [none]) would be rejected, partly lost or mistaken for a request although its intent is clear, and text the model wrote inside the block would disappear without a trace.",
+      "firstEvidence": "Charter 7.2: requests that drive local operations are parsed leniently and nothing is changed silently. Implementation plan M3 items 3 and 4. Review of engine core M3 (2026-09-24): text after the first JSON value of a block and later JSON values were dropped without a report, [none] was counted as a round, and the trailing-comma repair also changed text inside string values.",
+      "promptText": "A tool request block runs from its separator line to the next separator line or to the end of the answer. It is read leniently: several JSON values one after another, JSON inside a code fence, and typographic quotes or trailing commas outside string values are accepted; text inside string values is never changed, and a none-like word such as none or [none] requests nothing. Any text in the block that is not read as a request is not executed and is returned verbatim with the next request.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "tool-parameter-clamped",
+      "preventsFailure": "A numeric tool parameter outside its allowed range (for example 500 search results, or a line number below 1) would make an entry unexecutable although the intended operation is clear.",
+      "firstEvidence": "Implementation plan M3 item 4: out-of-range numbers are clamped to the allowed range and the original value is written to the delivery notes. Prior art avoided: v5 server/src/v5/toolValidation.ts rejected out-of-range values (:33).",
+      "promptText": "A numeric tool parameter outside its allowed range is set to the nearest allowed value; the value received is recorded verbatim in the delivery notes and shown with the result.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "tool-parameter-alias",
+      "preventsFailure": "A tool request uses a common alternative key (name or type for tool, file or file_path for path, q for query) or nests its parameters under arguments, so a strict key list would reject an entry whose intent is clear.",
+      "firstEvidence": "Implementation plan M3 item 4: common aliases such as name/tool are accepted. Charter 7.2: requests that drive local operations are parsed leniently.",
+      "promptText": "Common alternative key names (for example name for tool, file or file_path for path, q for query) are read as the documented key, and parameters nested under arguments or parameters are read as if given directly; the keys received are recorded in the delivery notes.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "tool-parameter-ignored",
+      "preventsFailure": "A tool request carries an unknown key or a value of an optional parameter that is not recognized; acting on a guessed meaning or a default would perform something the model did not ask for, while rejecting the whole entry would discard a request whose required parts are clear.",
+      "firstEvidence": "Charter 7.2: an unrecognized value keeps its original text in the delivery notes and is never silently changed to a default. Implementation plan M3 item 4: unknown keys are not executed; an unrecognized optional value is ignored. Prior art avoided: v5 server/src/v5/toolValidation.ts rejected unknown keys (:30).",
+      "promptText": "Unknown keys and unrecognized values of optional parameters are not used: the entry is executed without them, nothing is put in their place, and the key and value received are recorded verbatim in the delivery notes and shown with the result.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "file-name-normalization",
+      "preventsFailure": "A file block name that is not a safe relative name (absolute, containing `..`, characters Windows does not allow, a reserved device name), that repeats another block of the same answer, or that matches an engine file name, would overwrite engine records, an earlier delivered file or the other block, or make the delivery fail to save.",
+      "firstEvidence": "Implementation plan M3 item 2: file blocks are never rejected; names are sanitized into the stage files/ directory, numbered on collision, never overwrite engine files or upstream versions, and the original name is noted.",
+      "promptText": "File block names are used as relative names inside this stage's files/ directory. A name that is not safe, repeats another block or matches an engine file name is changed (unsafe characters replaced, a number added); the name given is recorded in the delivery notes, and nothing already saved is overwritten.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "continuation-splice",
+      "preventsFailure": "An answer cut off by the output limit and completed by continuation requests would otherwise be delivered as a fragment, or a separator line split across two segments would be lost.",
+      "firstEvidence": "Charter 7.1 and 9.1: a truncated answer is kept and continued a bounded number of times. Implementation plan M3 item 8: continuations are spliced in the body layer and every segment is kept.",
+      "promptText": "When an answer is cut off, the application asks for a continuation and joins the segments in order without removing anything; every segment is kept exactly as received, and the delivery notes list the segments.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "line-ending-normalization",
+      "preventsFailure": "Carriage returns in an answer (CRLF or a lone CR) would give the stage body, research note and revision record mixed line endings, so derived files, edits and exports differ line by line from what was delivered.",
+      "firstEvidence": "Implementation plan M3 item 5: line-ending normalization is a registered rewrite. The lightweight directories are LF by .gitattributes (M2).",
+      "promptText": "Line endings of the stage body, the research note and the issues and revisions are saved as LF; the raw answer keeps its bytes exactly as received, and the delivery notes say when a line ending was changed.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    },
+    {
+      "checkId": "tool-rule-unsatisfiable",
+      "preventsFailure": "A local rule applied to a tool request cannot be satisfied, or conflicts with another rule, under the current configuration (for example an allowed range whose minimum exceeds its maximum), so no answer could meet it and every supplementary round would be spent on a request the model cannot correct.",
+      "firstEvidence": "Charter 7 and 7.2: a local rule that has no solution or conflicts is a local defect; the rule is skipped, the limitation recorded, and no supplementary round is consumed. Implementation plan M3 item 5: localDefect refunds the round.",
+      "promptText": "If a local rule for a tool request cannot be satisfied under the current configuration (for example an allowed range whose minimum exceeds its maximum), the rule is skipped, the entry is executed as written, the skipped rule is recorded as a local defect, and the round is not counted. When as many rounds as the round cap have been refunded this way in one stage, the next request of that stage offers no tools, so every stage stays bounded.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "localDefect"
+    },
+    {
+      "checkId": "file-size-and-disk-protection",
+      "preventsFailure": "A single download, source archive or PDF is large enough to exhaust memory or disk while it is received or unpacked (an oversized response, a compressed archive that expands without bound, an archive with a huge number of members or of text, an archive whose path record is so long that reading it as a member name exhausts memory, a PDF with thousands of pages), so the backend process fails or the disk fills and every task stops; cutting such a file off in the middle instead would leave text that looks complete but is not.",
+      "firstEvidence": "Charter 9.3: output size and disk protection are kept as technical controls, not as research judgments. Implementation plan M7 items 1 and 6. The mechanisms are the application's and are called unchanged: server/src/v4/acquisitionHttp.ts ACQUISITION_LIMITS (response and per-operation byte budgets, with their values), server/src/services/arxivSourceText.ts decodeArxivSourceTextFiles (decoded bytes, members, text and inventory; no truncated text is admitted) and the PDF reader of server/src/v4/sourcePackage.ts (page and text bounds; no first-N extraction). The decode and PDF bounds given to them are new values set by server/src/lightweight/tools/sources.ts DECODE_LIMITS and PDF_LIMITS, taken from the v5 reference and wider than the application's own source packages (SOURCE_PACKAGE_LIMITS: 300 pages, 2 MiB of text); docs/lightweight/runtime-defaults.md section 1 lists them. M7 review: an archive whose long-name or per-member path record exceeds 64 KiB is not given to the decoder (tools/archive.ts), because a long name of about 120 MiB, within the decode bound, ended the backend process inside the decoder.",
+      "promptText": "Downloads, source archives and extracted text are bounded in size to protect memory and disk. A download larger than its size limit is not obtained; a source archive over its decoding limits is extracted in part (whole files only) or not at all, and a PDF over its page or text limit is not extracted. The result names the limit that applied and what was kept; no file is cut off in the middle, and the user can upload the original or another representation.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "limit"
+    },
+    {
+      "checkId": "download-and-unpack-safety",
+      "preventsFailure": "A download reaches an address that is not the official service (a redirect elsewhere, a private or local network address, credentials or ports in the address), bytes that are not the paper asked for (an HTML page, another paper or another version) are taken as its text, or an archive member unpacks outside its directory or as a link or device, so a tool fetches or writes something nobody asked for, or wrong text enters the research as the source.",
+      "firstEvidence": "Charter 9.3: external retrieval keeps to the providers' public access limits, and downloading and unpacking keep their safety limits; charter 5: search metadata, a full text in hand and a full text read are different facts. Implementation plan M7 items 1 and 6. The application's checks are kept as they are and called unchanged: server/src/v4/acquisitionHttp.ts BoundedAcquisitionClient (official HTTPS endpoints, public DNS, manual redirects within a bound) and server/src/services/arxivSourceText.ts (unsafe member paths and non-regular members are not decoded); tools/sources.ts adds that a download is used as the paper only when it is a TeX source, an archive or a PDF of the same paper and version.",
+      "promptText": "Downloads go only to the official arXiv and INSPIRE addresses over HTTPS, and a redirect is followed only while it stays there; a download is used as the paper only when it is a TeX source, a source archive or a PDF of the paper and version asked for. An archive member whose path would leave its directory, or that is a link or another non-regular file, is not extracted. What is not used is kept as a receipt and the result says why; the user can upload the original.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "limit"
+    },
+    {
+      "checkId": "legacy-task-read-only",
+      "preventsFailure": "With the lightweight flow switched on, a write request of the legacy v4 interface or API (creating a legacy draft or session, a workspace action or command, a manual response, a policy adoption, a stage recovery, an evidence upload, an execution, a request or execution extension, a file change, or a pause or stop that writes the legacy session log) changes a frozen legacy task, so the task loses its historical meaning and the legacy data root no longer matches its frozen manifest.",
+      "firstEvidence": "Charter 1.1 and 11: legacy tasks are read-only in this baseline; they can be opened, viewed, exported and used as the source of a linked run, and their later work goes through linked runs. Implementation plan M5 item 6: a read-only guard registered in server/src/index.ts answers 409 for every legacy write endpoint, enumerated from the route tables, while reads and request-package export pass; rename and archive go to app-data/lightweight/legacy/overlay.jsonl and PDF generation to app-data/lightweight/legacy/presentations.",
+      "promptText": "This legacy task is read-only, so the request was not executed and nothing was changed. A legacy task with a session can be opened, viewed and exported, its request packages can be exported, it can be renamed or archived (kept in the lightweight overlay) and its reading PDF can be generated (kept under app-data/lightweight/legacy); to continue its research, create a linked run from one of its stage boundaries. A legacy draft without a session is only listed.",
+      "consequence": "reject_operation",
+      "entryKind": "reject"
+    },
+    {
+      "checkId": "python-output-limit",
+      "preventsFailure": "A program run writes standard output or standard error without bound (a loop that prints at every step, a runaway log), writes files without bound in its working directory (a loop that appends to a file, thousands of small files) or runs without end, so its output files or the files it writes fill the disk that also holds the task's own records, the output returned with every later request of the stage grows beyond what a request can carry, or the stage never ends; one run can then stop the whole task. Cutting the output silently instead would return text that looks complete but is not; registering every file of a run that writes thousands of files, or very large ones, would exhaust memory.",
+      "firstEvidence": "Charter 9.3: the program run time limit and output size and disk protection are kept as technical controls, not as research judgments. Implementation plan M11a items 1 and 5. The earlier execution paths bounded program output in the same way: the v4 program packages (server/src/v4/programPackage.ts: standard output and standard error 256 KiB each, the run stopped when a stream exceeds it) and the v5 reference (server/src/v5/toolExecution.ts: a log limit that stops the run). The v4 execution also inventoried the run's workspace every 50 ms and ended a run whose output files exceeded their byte or file limit (server/src/v4/execution.ts, output_limit). The lightweight limit is the task's execution configuration outputBytes, by default runtimeDefaults.python.outputBytes (1 MiB for standard output and standard error together); server/src/lightweight/tools/python.ts ends the run's process tree when it is exceeded, and likewise when what the run adds to its working directory and its local directories exceeds 1 GiB or 2,000 new files, or when the free space on the task's disk falls below 1 GiB (M11a review, chunk 6).",
+      "promptText": "A program run is bounded by the task's program time limit and output limit, which the request states. A run that reaches the time limit, or whose standard output and standard error together exceed the output limit, is ended with its whole process tree; the output up to that point is returned, marked where it was cut, and the result names the limit that applied. A run is ended in the same way when the files it writes in its working directory and its local directories add more than 1 GiB or more than 2,000 new files, or when the free space on the task's disk falls below 1 GiB (no run starts then). Files the run created or changed in its working directory stay and are registered as program output (at most 500 files of up to 64 MiB each per run; any other is listed as not registered); a file whose bytes are those it is registered with keeps that registration. A copy of the script as the run started and of the bytes the run left in each file it registered is kept beside its execution record (run/executions/<execId>/source/ and outputs/; none when that would leave less than 1 GiB free on the task's disk), so bytes that a later run or write replaces stay available; the run's receipt (run/executions/<execId>/receipt.md) lists what it produced and where each copy is.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "limit"
+    },
+    {
+      "checkId": "inspire-citation-by-record",
+      "preventsFailure": "An INSPIRE citation search that names the cited work by its arXiv identifier (refersto:arxiv:<identifier>) is not read by INSPIRE as the works that cite that paper: it returns hundreds of unrelated records, which then come back with every later request of the stage, and the citation screen the model meant is not done; a note that flagged the form did not stop the model from writing it again.",
+      "firstEvidence": "M9 run-01 (defect F5): such a query returned tens of thousands of unrelated records; definition 0.4.0 added a note to the result and sent the query unchanged. M10b run-02 (defect F7): refersto:arxiv:<identifier> with a full-text term returned 20 of 523 unrelated records despite the note, about 30 KB of them went into the next request, and the screen was made one stage later by record number. Charter 7.2: a check that rewrites content is registered with the failure it prevents; 9.3: retrieval keeps to the providers' public interfaces. Implementation plan M11a (M10b stop point, coordinator decision F7). server/src/lightweight/tools/sources.ts citationByRecord.",
+      "promptText": "At INSPIRE, a citation search that names the cited work by its arXiv identifier (refersto:arxiv:<identifier>) is sent by the work's record number: the tool first looks up arxiv:<identifier> at INSPIRE (one more request), puts refersto:recid:<record number> in its place, and the result names the record number and the query sent. When that lookup does not give exactly one record with that identifier, or cannot be obtained, the search is not sent and the result says why.",
+      "consequence": "record_limitation_continue",
+      "entryKind": "rewrite"
+    }
+  ]
+}

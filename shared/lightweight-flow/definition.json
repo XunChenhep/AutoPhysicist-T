@@ -1,0 +1,450 @@
+{
+  "schemaVersion": "autophysicist-lightweight-flow-definition-v0",
+  "flowId": "autophysicist-lightweight",
+  "version": "1.5.9",
+  "stages": [
+    "reference_intake",
+    "source_resolution_digest",
+    "source_formula_ledger",
+    "literature_survey",
+    "idea_generation",
+    "novelty_context_check",
+    "idea_confirmation",
+    "research_target_contract",
+    "data_need_check",
+    "data_contract",
+    "data_auto_acquisition",
+    "data_intake_validation",
+    "derivation_plan",
+    "derivation_execution",
+    "derivation_review",
+    "calculation_need_check",
+    "programming_plan",
+    "program_data_preparation",
+    "program_execution",
+    "computation_review",
+    "evidence_synthesis",
+    "manuscript_draft",
+    "manuscript_review",
+    "journal_fit_review",
+    "final_report"
+  ],
+  "separators": {
+    "researchNote": "=== AP:RESEARCH-NOTE ===",
+    "issuesAndRevisions": "=== AP:ISSUES-AND-REVISIONS ===",
+    "toolRequests": "=== AP:TOOL-REQUESTS ===",
+    "fileStart": "=== AP:FILE <name> ===",
+    "fileEnd": "=== AP:END-FILE ===",
+    "manuscriptFile": "=== AP:MANUSCRIPT-FILE <name> ==="
+  },
+  "commonBlocks": {
+    "wrapUpRequests": ["wrapup"],
+    "stages": {
+      "reference_intake": ["honesty", "science-floor", "revisions", "format", "capabilities", "budget"],
+      "source_resolution_digest": ["honesty", "science-floor", "revisions", "format", "capabilities", "budget"],
+      "source_formula_ledger": ["honesty", "science-floor", "revisions", "format", "capabilities", "budget"],
+      "literature_survey": ["honesty", "science-floor", "revisions", "format", "capabilities", "budget"],
+      "idea_generation": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "novelty_context_check": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "idea_confirmation": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "research_target_contract": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "data_need_check": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "data_contract": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "data_auto_acquisition": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "data_intake_validation": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "derivation_plan": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "derivation_execution": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "derivation_review": ["honesty", "science-floor", "increment", "review-criteria", "revisions", "format", "capabilities", "budget"],
+      "calculation_need_check": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "programming_plan": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "program_data_preparation": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "program_execution": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "computation_review": ["honesty", "science-floor", "revisions", "format", "capabilities", "budget"],
+      "evidence_synthesis": ["honesty", "science-floor", "increment", "revisions", "format", "capabilities", "budget"],
+      "manuscript_draft": ["honesty", "science-floor", "increment", "writing-honesty", "revisions", "format", "capabilities", "budget"],
+      "manuscript_review": ["honesty", "science-floor", "increment", "writing-honesty", "review-criteria", "revisions", "format", "capabilities", "budget"],
+      "journal_fit_review": ["honesty", "science-floor", "increment", "writing-honesty", "review-criteria", "revisions", "format", "capabilities", "budget"],
+      "final_report": ["honesty", "science-floor", "increment", "writing-honesty", "revisions", "format", "capabilities", "budget"]
+    }
+  },
+  "materials": {
+    "reference_intake": {
+      "level2": [{ "sources": "user" }],
+      "level3": []
+    },
+    "source_resolution_digest": {
+      "level2": [{ "stage": "previous" }, { "sources": "task" }],
+      "level3": []
+    },
+    "source_formula_ledger": {
+      "level2": [{ "stage": "previous" }, { "sources": "task" }],
+      "level3": [{ "stage": "reference_intake", "parts": ["body"], "provide": "lead" }]
+    },
+    "literature_survey": {
+      "level2": [{ "stage": "source_resolution_digest" }, { "sources": "bibliography" }],
+      "level3": [
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" },
+        { "stage": "reference_intake", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "idea_generation": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "source_resolution_digest", "parts": ["body"] }
+      ],
+      "level3": [{ "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" }]
+    },
+    "novelty_context_check": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "literature_survey", "parts": ["body"] }
+      ],
+      "level3": [{ "stage": "source_resolution_digest", "parts": ["body"], "shrinkTo": { "lines": [1, 80] } }]
+    },
+    "idea_confirmation": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "idea_generation", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_resolution_digest", "parts": ["body"], "shrinkTo": { "lines": [1, 80] } }
+      ]
+    },
+    "research_target_contract": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "novelty_context_check", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "idea_generation", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_resolution_digest", "parts": ["body"], "shrinkTo": { "lines": [1, 80] } }
+      ]
+    },
+    "data_need_check": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "source_resolution_digest", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "data_contract": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "research_target_contract", "parts": ["body"] },
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" },
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "data_auto_acquisition": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "data_need_check", "parts": ["body"], "provide": "lead" },
+        { "stage": "reference_intake", "parts": ["body"], "provide": "lead" },
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "data_intake_validation": {
+      "level2": [{ "stage": "previous" }, { "sources": "data" }],
+      "level3": [
+        { "stage": "data_contract", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "derivation_plan": {
+      "level2": [
+        { "stage": "research_target_contract", "parts": ["body"] },
+        { "stage": "novelty_context_check", "parts": ["body"] },
+        { "stage": "source_formula_ledger", "parts": ["body"] }
+      ],
+      "level3": [{ "stage": "previous", "parts": ["body"], "provide": "lead" }]
+    },
+    "derivation_execution": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "source_formula_ledger", "parts": ["body"] }
+      ],
+      "level3": [{ "stage": "research_target_contract", "parts": ["body"] }]
+    },
+    "derivation_review": {
+      "level2": [{ "stage": "previous", "parts": ["body", "files", "programs"] }],
+      "level3": [
+        { "stage": "derivation_plan", "parts": ["body"], "provide": "lead" },
+        { "stage": "source_formula_ledger", "parts": ["body"], "provide": "lead" },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ]
+    },
+    "calculation_need_check": {
+      "level2": [
+        { "stage": "previous" },
+        { "stage": "novelty_context_check", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "derivation_execution", "parts": ["body"], "provide": "lead" },
+        { "stage": "research_target_contract", "parts": ["body"] },
+        { "stage": "data_intake_validation", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "programming_plan": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "research_target_contract", "parts": ["body"] },
+        { "stage": "data_contract", "parts": ["body"], "provide": "lead" },
+        { "stage": "derivation_execution", "parts": ["body"], "provide": "lead" },
+        { "stage": "derivation_review" },
+        { "stage": "data_intake_validation", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "program_data_preparation": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "data_contract", "parts": ["body"], "provide": "lead" },
+        { "stage": "data_intake_validation" },
+        { "stage": "data_auto_acquisition", "parts": ["files"] },
+        { "stage": "derivation_review", "parts": ["body"], "provide": "lead" },
+        { "stage": "derivation_execution", "parts": ["body"], "provide": "lead" }
+      ]
+    },
+    "program_execution": {
+      "level2": [{ "stage": "previous" }],
+      "level3": [
+        { "stage": "program_data_preparation", "parts": ["programs"], "provide": "path" },
+        { "stage": "programming_plan", "parts": ["body"], "provide": "lead" },
+        { "stage": "data_contract", "parts": ["body"], "provide": "lead" },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ]
+    },
+    "computation_review": {
+      "level2": [
+        { "stage": "previous", "parts": ["body"] },
+        { "stage": "programming_plan", "parts": ["body"] },
+        { "stage": "data_contract", "parts": ["body"] },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "previous", "parts": ["files", "programs"], "provide": "path" },
+        { "stage": "program_data_preparation", "parts": ["body", "files", "programs"], "provide": "path" },
+        { "stage": "calculation_need_check", "parts": ["body"], "provide": "path" },
+        { "stage": "derivation_review", "parts": ["body"], "provide": "path" },
+        { "stage": "derivation_execution", "parts": ["body"], "provide": "path" },
+        { "stage": "data_intake_validation", "parts": ["body"], "provide": "path" }
+      ]
+    },
+    "evidence_synthesis": {
+      "level2": [
+        { "stage": "computation_review" },
+        { "stage": "derivation_review", "parts": ["body"] },
+        { "stage": "novelty_context_check", "parts": ["body"] },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "programming_plan", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_execution", "parts": ["body", "outputs"] },
+        { "stage": "calculation_need_check", "parts": ["body"], "provide": "lead" },
+        { "stage": "derivation_execution", "parts": ["body", "outputs"] },
+        { "stage": "data_intake_validation", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_data_preparation", "parts": ["outputs"] },
+        { "stage": "computation_review", "parts": ["outputs"] },
+        { "stage": "derivation_review", "parts": ["outputs"] }
+      ]
+    },
+    "manuscript_draft": {
+      "level2": [
+        { "stage": "evidence_synthesis" },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "derivation_execution", "parts": ["body", "outputs"] },
+        { "stage": "derivation_review", "parts": ["body", "outputs"] },
+        { "stage": "program_execution", "parts": ["body", "outputs"] },
+        { "stage": "computation_review", "parts": ["body", "outputs"] },
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_data_preparation", "parts": ["outputs"] }
+      ]
+    },
+    "manuscript_review": {
+      "level2": [
+        { "manuscript": "current" },
+        { "stage": "manuscript_draft" },
+        { "stage": "evidence_synthesis", "parts": ["body"] },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "derivation_execution", "parts": ["body", "outputs"] },
+        { "stage": "derivation_review", "parts": ["body", "outputs"] },
+        { "stage": "program_execution", "parts": ["body", "outputs"] },
+        { "stage": "computation_review", "parts": ["body", "outputs"] },
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_data_preparation", "parts": ["outputs"] }
+      ]
+    },
+    "journal_fit_review": {
+      "level2": [
+        { "manuscript": "current" },
+        { "stage": "manuscript_review" },
+        { "stage": "evidence_synthesis", "parts": ["body"] },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "manuscript_draft", "parts": ["body"], "provide": "lead" },
+        { "stage": "novelty_context_check", "parts": ["body"], "provide": "lead" },
+        { "stage": "literature_survey", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_execution", "parts": ["outputs"] },
+        { "stage": "computation_review", "parts": ["outputs"] },
+        { "stage": "derivation_execution", "parts": ["outputs"] },
+        { "stage": "derivation_review", "parts": ["outputs"] },
+        { "stage": "program_data_preparation", "parts": ["outputs"] }
+      ]
+    },
+    "final_report": {
+      "level2": [
+        { "manuscript": "current" },
+        { "stage": "journal_fit_review" },
+        { "stage": "evidence_synthesis", "parts": ["body"] },
+        { "stage": "research_target_contract", "parts": ["body"] }
+      ],
+      "level3": [
+        { "stage": "manuscript_draft", "parts": ["body"], "provide": "lead" },
+        { "stage": "manuscript_review", "parts": ["body"], "provide": "lead" },
+        { "stage": "program_execution", "parts": ["outputs"] },
+        { "stage": "computation_review", "parts": ["outputs"] },
+        { "stage": "derivation_execution", "parts": ["outputs"] },
+        { "stage": "derivation_review", "parts": ["outputs"] },
+        { "stage": "program_data_preparation", "parts": ["outputs"] }
+      ]
+    }
+  },
+  "runtimeDefaults": {
+    "continuationLimit": 2,
+    "technicalRetryDelaysMs": [
+      30000,
+      120000,
+      300000
+    ],
+    "callTimeoutMs": 1800000,
+    "maxOutputTokens": null,
+    "roundCap": 5,
+    "shrinkLadder": [
+      "full",
+      "reduced",
+      "paths"
+    ],
+    "stopGraceMs": 1000,
+    "auto": false,
+    "defaultSubmissionPotential": "seek an independent scientific addition with journal-submission potential; complete an honest, reviewable draft; actual contribution and suitability remain to be assessed; explicit reproduction or verification aims take precedence",
+    "sourceTools": {
+      "searchResults": 10,
+      "retryDelaysMs": [
+        5000,
+        20000
+      ],
+      "maxRetryAfterMs": 60000
+    },
+    "python": {
+      "timeoutMs": 3600000,
+      "outputBytes": 1048576
+    },
+    "budget": {
+      "requestLimit": null,
+      "costLimit": null,
+      "timeLimitMs": null,
+      "writingReserve": {
+        "requests": null,
+        "cost": null,
+        "timeMs": null
+      },
+      "reserveReleaseStages": [
+        "manuscript_draft",
+        "manuscript_review",
+        "journal_fit_review",
+        "final_report"
+      ]
+    }
+  },
+  "tools": {
+    "limits": {
+      "search.maxResults": {"min": 1, "max": 50},
+      "search.page": {"min": 1, "max": 50},
+      "read_file.startLine": {"min": 1, "max": 9007199254740991},
+      "read_file.endLine": {"min": 0, "max": 9007199254740991},
+      "python.timeoutMs": {"min": 1, "max": 86400000},
+      "python.args": {"min": 0, "max": 128}
+    },
+    "catalogue": [
+      {
+        "name": "search",
+        "description": "Search arXiv or INSPIRE for literature records: titles, authors (the first five named, then how many more), dates or publication information, identifiers and the abstracts the index returns, not full text. The result shows an abstract of up to 300 characters whole and cuts a longer one at a word boundary within its first 250 characters, with a mark naming the lines of the saved results file that hold it whole; that file keeps every record complete, and read_file reads it. Results come in pages of maxResults records; page 2 gives the records after the first page, and so on. Requests to arXiv are spaced three seconds apart; a search that stays unavailable is returned as not obtained. An identical earlier search is answered from its saved result, which says when and in which task it was obtained. At arXiv, a query that names arXiv identifiers only (each bare, as arXiv:<id> or as id:<id>, separated by spaces, commas or OR) is sent as arXiv's identifier lookup, which returns one record per identifier with the version arXiv names. At INSPIRE, a record is found by arxiv:<identifier> or doi:<DOI>, and the works that cite a record by refersto:recid:<record number>, the number that ends the record's INSPIRE link in the results. An INSPIRE full-text term (fulltext:\"...\") matches the phrase word for word as written; no result means only that this phrase does not occur.",
+        "params": [
+          {"key": "query", "aliases": ["q", "search", "terms"], "required": true, "kind": "text", "description": "search text in the index's own query syntax"},
+          {"key": "provider", "aliases": ["source", "index", "database"], "required": false, "kind": "enum", "values": ["arxiv", "inspire"], "description": "arxiv or inspire; arxiv when omitted"},
+          {"key": "maxResults", "aliases": ["max_results", "limit", "count"], "required": false, "kind": "integer", "limit": "search.maxResults", "description": "number of results; 10 when omitted"},
+          {"key": "page", "aliases": ["page_number", "pageNumber"], "required": false, "kind": "integer", "limit": "search.page", "description": "page of results, from 1; 1 when omitted; not used by an identifier lookup"}
+        ],
+        "example": {"tool": "search", "provider": "arxiv", "query": "...", "maxResults": 10}
+      },
+      {
+        "name": "acquire",
+        "description": "Download an arXiv paper into this task: its TeX source by default, the PDF when the TeX source is missing (HTTP 404 or 410), and extract its text files; the result lists them with their line counts and shows the first 40 lines of the main text (of a TeX source, from its \\begin{document} line), or, with startLine, endLine or find, that part of the main text as read_file shows it. An identifier with a version (for example <id>v2) obtains that version; for one without a version, arXiv's identifier lookup is sent first (one more request) and the version it names as current is downloaded and recorded; when the lookup names none, the identifier is downloaded without a version and the version obtained is not recorded. A download larger than the size limit is not used, and the result gives its size and the limit; the other representation (representation pdf or tex) may be within the limit. A download that cannot be obtained is returned as not obtained with the response kept; the user can then upload the original. An earlier download of the same paper and representation is reused from its saved copy, which says when and in which task it was obtained.",
+        "params": [
+          {"key": "url", "aliases": ["link", "href", "uri", "source_url", "sourceUrl", "arxiv", "arxivId", "arxiv_id"], "required": true, "kind": "arxiv", "description": "an arXiv identifier or an arxiv.org abs, pdf or src URL"},
+          {"key": "representation", "aliases": ["format", "prefer"], "required": false, "kind": "enum", "values": ["tex", "pdf", "prefer_tex"], "description": "tex, pdf or prefer_tex; prefer_tex when omitted (pdf for a pdf URL, tex for a src URL)"},
+          {"key": "startLine", "aliases": ["start_line", "from", "start", "fromLine", "from_line"], "required": false, "kind": "integer", "limit": "read_file.startLine", "description": "first line of the main text to show, from 1"},
+          {"key": "endLine", "aliases": ["end_line", "to", "end", "toLine", "to_line"], "required": false, "kind": "integer", "limit": "read_file.endLine", "description": "last line of the main text to show; 0 shows to the end"},
+          {"key": "find", "aliases": ["pattern", "grep", "contains", "search_text"], "required": false, "kind": "text", "description": "text of one line to look for in the main text (not a pattern); only the lines that contain it are shown"}
+        ],
+        "example": {"tool": "acquire", "url": "https://arxiv.org/abs/...", "representation": "prefer_tex"}
+      },
+      {
+        "name": "extract_source",
+        "description": "Extract the text of a source file of this task (a TeX source archive, a TeX file or a PDF) into sources/; the original stays as it is. The result lists the text files with their line counts and shows the first 40 lines of the main text, or, with startLine, endLine or find, that part of the main text as read_file shows it.",
+        "params": [
+          {"key": "path", "aliases": ["file", "filepath", "file_path", "filePath", "filename_path"], "required": true, "kind": "path", "pathRule": "file", "description": "relative path of the file to extract"},
+          {"key": "fileName", "aliases": ["file_name", "filename", "name_in_archive"], "required": false, "kind": "plain_name", "description": "a plain file name that says the file's format when its own name does not, for example paper.pdf"},
+          {"key": "startLine", "aliases": ["start_line", "from", "start", "fromLine", "from_line"], "required": false, "kind": "integer", "limit": "read_file.startLine", "description": "first line of the main text to show, from 1"},
+          {"key": "endLine", "aliases": ["end_line", "to", "end", "toLine", "to_line"], "required": false, "kind": "integer", "limit": "read_file.endLine", "description": "last line of the main text to show; 0 shows to the end"},
+          {"key": "find", "aliases": ["pattern", "grep", "contains", "search_text"], "required": false, "kind": "text", "description": "text of one line to look for in the main text (not a pattern); only the lines that contain it are shown"}
+        ],
+        "example": {"tool": "extract_source", "path": "uploads/example/paper.tar.gz"}
+      },
+      {
+        "name": "list_files",
+        "description": "List the files and directories in one directory of this task, with sizes and where each registered file came from.",
+        "params": [
+          {"key": "path", "aliases": ["file", "filepath", "file_path", "filePath", "filename_path", "dir", "directory", "folder"], "required": false, "kind": "path", "pathRule": "directory", "description": "relative directory; omit for the task root"}
+        ],
+        "example": {"tool": "list_files", "path": "sources"}
+      },
+      {
+        "name": "read_file",
+        "description": "Read a file of this task as text lines, optionally a line range; each line is shown after its line number and \"| \", which are not part of the file, so a location can be given as a line range. With find, only the lines of the range that contain the given text (letter case ignored) are shown, with their line numbers: at most 50 lines and 16 KB, each cut at 500 bytes where marked, and the result counts every matching line. A binary file is shown as hex of its first and last bytes.",
+        "params": [
+          {"key": "path", "aliases": ["file", "filepath", "file_path", "filePath", "filename_path"], "required": true, "kind": "path", "pathRule": "file", "description": "relative path"},
+          {"key": "startLine", "aliases": ["start_line", "from", "start", "fromLine", "from_line"], "required": false, "kind": "integer", "limit": "read_file.startLine", "description": "first line, from 1"},
+          {"key": "endLine", "aliases": ["end_line", "to", "end", "toLine", "to_line"], "required": false, "kind": "integer", "limit": "read_file.endLine", "description": "last line; 0 or omitted reads to the end"},
+          {"key": "find", "aliases": ["pattern", "grep", "contains", "search_text"], "required": false, "kind": "text", "description": "text of one line to look for (not a pattern); only the lines that contain it are shown"}
+        ],
+        "example": {"tool": "read_file", "path": "sources/paper.txt", "startLine": 1, "endLine": 200}
+      },
+      {
+        "name": "write_file",
+        "description": "Write a text file beneath working/; when the file exists its previous content is kept under history/ first.",
+        "params": [
+          {"key": "path", "aliases": ["file", "filepath", "file_path", "filePath", "filename_path"], "required": true, "kind": "path", "pathRule": "working", "description": "relative path beneath working/"},
+          {"key": "content", "aliases": ["text", "body", "data", "contents"], "required": true, "kind": "literal", "description": "the file content as text"}
+        ],
+        "example": {"tool": "write_file", "path": "working/main.py", "content": "..."}
+      },
+      {
+        "name": "python",
+        "description": "Run a Python file of this task with the configured interpreter, in isolated mode with a minimal set of environment variables; the working directory is the task's working/ directory (or the directory configured inside it). Files the run creates or changes there are registered as program output of this run.",
+        "params": [
+          {"key": "entrypoint", "aliases": ["script", "file", "path", "entry", "entry_point"], "required": true, "kind": "path", "pathRule": "python", "description": "relative path of a .py file"},
+          {"key": "args", "aliases": ["argv", "arguments_list"], "required": false, "kind": "strings", "limit": "python.args", "description": "list of text arguments"},
+          {"key": "timeoutMs", "aliases": ["timeout_ms"], "required": false, "kind": "integer", "limit": "python.timeoutMs", "description": "time limit of this run in milliseconds; the task's program time limit applies when it is omitted or larger"}
+        ],
+        "example": {"tool": "python", "entrypoint": "working/main.py", "args": []}
+      }
+    ]
+  }
+}

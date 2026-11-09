@@ -1,0 +1,1178 @@
+{
+  "dataSourceDiscoveryPolicy": {
+    "version": "4.2.27-data-source-discovery-v1",
+    "stageId": "data_contract",
+    "tool": "literature_search",
+    "maxQueries": 2,
+    "maxResults": 10,
+    "maxQueryChars": 4096
+  },
+  "retrievalIncrementPolicy": {
+    "version": "v4-retrieval-increments-v1",
+    "baseOperations": 4,
+    "maximumOperationsPerGrant": 4,
+    "maximumGrants": 16,
+    "allowedStageIds": [
+      "data_contract",
+      "data_auto_acquisition"
+    ],
+    "allowedScopes": [
+      {
+        "stageId": "data_contract",
+        "tool": "literature_search"
+      },
+      {
+        "stageId": "data_auto_acquisition",
+        "tool": "arxiv_full_text"
+      }
+    ]
+  },
+  "parentPrimaryReusePolicy": {
+    "version": "v4-parent-primary-reuse-v1",
+    "maximumResources": 16,
+    "maximumOriginalBytes": 67108864,
+    "source": "exact_direct_fork_parent",
+    "route": "parent_primary_reuse",
+    "admissionStages": [
+      "data_need_check",
+      "data_contract"
+    ],
+    "supplyStageId": "data_auto_acquisition",
+    "readingStageId": "data_intake_validation",
+    "currentReadingGranted": false,
+    "retrievalAllowanceConsumed": 0,
+    "originalClaimsPreserved": true,
+    "scientificAcceptanceGranted": false,
+    "binding": "explicit one-time admission before the first request of an unused paused direct fork; exact parent snapshot, original artifacts and completed retrieval claims must match hash-verified parent and copied child outcome bytes",
+    "currentContract": "preserve the old contract and complete source files as provenance; stable child resources remain available_not_read and acquire a separate immutable supply adapter only after an exact matching current Data Contract is accepted",
+    "limits": "no model call, HTTP retrieval, quota refund, clock extension, scientific acceptance or transfer of historical scientific reading; unchanged originals and cumulative retrieval claims remain charged"
+  },
+  "supplementHistoryPolicy": {
+    "version": "v4-supplement-history-v1",
+    "maximumRecords": 64,
+    "maximumOriginalArtifactBytes": 8388608,
+    "source": "exact_direct_fork_parent",
+    "authority": "historical_evidence_only",
+    "requiredResponse": "every_selected_artifact",
+    "requiredParentKinds": [
+      "full_text_reading_note",
+      "workflow_downgrade",
+      "final_report",
+      "retrieval_operational_facts"
+    ],
+    "requireParentReviewKinds": true,
+    "currentReadingGranted": false,
+    "currentPrimaryResourceAdmissionGranted": false
+  },
+  "dataSupplyPolicy": {
+    "id": "v4-data-supply-v2",
+    "version": "4.2.22-data-reading-completion-v2",
+    "binding": "creation-only; explicit checkpoint forks bind the new policy; historical sessions and prepared requests retain their prior semantics",
+    "supplyStageId": "data_auto_acquisition",
+    "readingStageId": "data_intake_validation",
+    "supplyEvidence": "immutable available_not_read descriptors bind the accepted Data Contract, completed retrieval receipt, source version and original content hashes; acquisition may cite this fully read descriptor as supply proof only",
+    "readingEvidence": "Intake usability requires complete bounded reading and a bound reading note; retrieval success and descriptor reading never imply paper reading or scientific usability",
+    "readingCompletion": "Versioned v2 notes distinguish complete/incomplete declared reading from scientific usability. Exact per-file UTF-16 ranges and source hashes bind an append-only supersession chain; complete means cumulative declared coverage, never proof of cognition or a claim that the current author personally read prior ranges. Historical v1 notes are not automatically upgraded.",
+    "readingContinuation": "Supply incomplete resources in full with exact prior notes in the current stage, using counted material-access calls and reserving a final assessment within the original request and time limits. Completed but inapplicable sources proceed to scientific assessment rather than endless rereading. Insufficient continuation capacity is a technical hold, not a scientific verdict.",
+    "technicalHold": "unaccepted Data technical failures remain paused at the current stage; continue cannot skip prerequisites or renew allowance; explicit stop produces an honest control report",
+    "limits": "existing request, correction and wall-clock budgets remain binding; no tokenizer, artificial input-token ceiling, automatic retries or manufactured context rejection",
+    "scientificAuthority": "only accepted API-authored assessments determine adequacy, usability and scientific closure; local code records supply and incomplete work"
+  },
+  "programAmendmentPolicy": {
+    "id": "v4-current-stage-program-amendment-v1",
+    "version": "4.2.19-current-stage-program-amendment-v1",
+    "stageIds": [
+      "program_execution",
+      "computation_review"
+    ],
+    "maximumAmendmentsPerTask": 1,
+    "scientificRepairCalls": 2,
+    "adoptionStageId": "programming_plan",
+    "rule": "Explicit new-session binding or exact operator-paused pre-Programming-Plan adoption only. Keep the main stage forward-only and every accepted upstream immutable. Before a final downgrade, an assessor may request one evidence-bound local implementation correction in the current stage; preserve the full adverse assessment, append a complete candidate with unchanged scientific contract, derivation, method, inputs, output obligations and standards, execute it through the same cumulative engine journal, and obtain a fresh complete assessment. Only exact new code/run/receipt/version bindings can supply downstream evidence. No clearing prior downgrades, unknown-result retry, old-output substitution, automatic upstream transition or scientific acceptance from a mechanical receipt.",
+    "budgetRule": "At most two current-stage scientific-repair sends for author revision and fresh reassessment, shared with prior uses; existing stage/task caps, final-report reserve, execution-attempt limits and actual deadlines remain in force. No refund, reset, hidden continuation or automatic extension."
+  },
+  "scientificRoutingMaintenancePolicy": {
+    "version": "4.2.10-scientific-routing-maintenance-v1",
+    "binding": "explicit_operator_exact_paused_snapshot_after_scientific_routing_repair",
+    "requiredPreviousPolicyId": "4.2.9-source-use-conditional-maintenance-v1",
+    "allowedStageIds": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "calculation_need_check"
+    ],
+    "stopAfterStageId": "calculation_need_check",
+    "additionalCalls": {
+      "scientific_repair": 1,
+      "format_repair": 0
+    },
+    "additionalStageRequests": 1,
+    "sharedStageRequestKinds": [
+      "scientific_repair"
+    ],
+    "contextProbePolicy": {
+      "version": "4.2.10-one-scientific-context-probe-v1",
+      "maximumAttempts": 1,
+      "callKind": "scientific_repair",
+      "mode": "bounded_risk_probe",
+      "softInputBytes": 584000,
+      "hardInputBytes": 1168000,
+      "failureAction": "operator_pause",
+      "rule": "only_first_scientific_attempt_after_exact_grant_no_risk_reset_no_added_calls_no_automatic_retry_fixed_model_capacity"
+    },
+    "maximumGrantsPerStage": 1,
+    "budgetRule": "all_prior_correction_pools_and_stage_ceiling_exhausted_append_one_science_only_slot_no_other_calls_task_or_deadline_change",
+    "historyRule": "preserve_all_prior_grants_rejections_downgrades_and_accepted_upstream_no_scientific_acceptance",
+    "downstreamRule": "only_unexecuted_zero_request_zero_artifact_stages_may_reopen"
+  },
+  "scientificCorrectionPolicy": {
+    "version": "4.2.10-scientific-correction-v1",
+    "binding": "new_prepared_native_capability_only_no_historical_reclassification",
+    "validationStages": [
+      "derivation_execution",
+      "derivation_review",
+      "calculation_need_check"
+    ],
+    "patchStages": [
+      "derivation_execution"
+    ],
+    "routingRule": "rule_emitted_scientific_consistency_findings_use_existing_scientific_allowance_never_error_string_guessing",
+    "exhaustionRule": "no_format_call_for_unrepairable_scientific_conflict_preserve_rejection_and_forward_boundary",
+    "baselineRule": "latest_complete_native_nonformat_scientific_answer_in_verified_current_history_not_accepted_authority",
+    "patchRule": "api_explicit_changes_current_read_and_review_declarations_complete_reconstructed_validation_no_local_scientific_choice",
+    "historyRule": "preserve_all_original_answers_prepared_inputs_negative_findings_and_prior_quota_receipts",
+    "capacityRule": "no_implicit_context_credit_or_capacity_expansion_explicit_operator_maintenance_probe_is_separately_bound"
+  },
+  "derivationSourceUsePolicy": {
+    "version": "4.2.9-typed-source-use-v1",
+    "binding": "new_prepared_native_and_verified_accepted_audit_only",
+    "undeclaredUse": "logical_dependency",
+    "referenceRule": "explicit_selected_pair_without_conflicting_actual_dependency_no_inferred_support",
+    "conditionalRule": "explicit_unresolved_source_assumptions_full_argument_unresolved_coverage_no_unconditional_support",
+    "historyRule": "preserve_prepared_inputs_frozen_sources_plans_and_prior_reviews",
+    "forwardRule": "complete_adverse_review_may_reach_authored_blocked_calculation_assessment"
+  },
+  "sourceUseConditionalMaintenancePolicy": {
+    "version": "4.2.9-source-use-conditional-maintenance-v1",
+    "binding": "explicit_operator_exact_paused_snapshot_after_source_use_conditional_repair",
+    "requiredPreviousPolicyId": "4.2.8-reference-repair-maintenance-v1",
+    "allowedStageIds": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "calculation_need_check"
+    ],
+    "stopAfterStageId": "calculation_need_check",
+    "additionalCalls": {
+      "scientific_repair": 1,
+      "format_repair": 1
+    },
+    "additionalStageRequests": 2,
+    "sharedStageRequestKinds": [
+      "scientific_repair",
+      "format_repair"
+    ],
+    "maximumGrantsPerStage": 1,
+    "budgetRule": "prior_correction_pools_and_ordinary_stage_shared_cap_exhausted_append_two_stage_slots_only_task_caps_and_deadlines_unchanged",
+    "historyRule": "preserve_prior_grants_rejections_downgrades_and_accepted_upstream_no_scientific_acceptance",
+    "downstreamRule": "only_unexecuted_zero_request_zero_artifact_stages_may_reopen"
+  },
+  "referenceRepairMaintenancePolicy": {
+    "version": "4.2.8-reference-repair-maintenance-v1",
+    "binding": "explicit_operator_exact_paused_snapshot_only",
+    "requiredPreviousPolicyId": "4.2.7-maintenance-stage-recovery-v1",
+    "allowedStageIds": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "calculation_need_check"
+    ],
+    "stopAfterStageId": "calculation_need_check",
+    "additionalCalls": {
+      "scientific_repair": 1,
+      "format_repair": 1
+    },
+    "maximumGrantsPerStage": 1,
+    "budgetRule": "prior_maintenance_scientific_and_format_pools_exhausted_preserve_used_counts_shared_caps_and_deadlines",
+    "historyRule": "preserve_prior_grants_rejections_downgrades_and_accepted_upstream_no_scientific_acceptance",
+    "downstreamRule": "only_unexecuted_zero_request_zero_artifact_stages_may_reopen"
+  },
+  "maintenanceStageRecoveryPolicy": {
+    "version": "4.2.7-maintenance-stage-recovery-v1",
+    "binding": "explicit_operator_exact_paused_snapshot_only",
+    "allowedStageIds": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "calculation_need_check"
+    ],
+    "stopAfterStageId": "calculation_need_check",
+    "additionalCalls": {
+      "scientific_repair": 1,
+      "format_repair": 1
+    },
+    "maximumGrantsPerStage": 1,
+    "budgetRule": "append_temporary_allowance_preserve_used_counts_shared_caps_and_deadlines",
+    "historyRule": "preserve_rejections_downgrades_and_accepted_upstream_no_scientific_acceptance",
+    "downstreamRule": "only_unexecuted_zero_request_zero_artifact_stages_may_reopen"
+  },
+  "unacceptedStageRecoveryPolicy": {
+    "version": "4.2.5-unaccepted-stage-recovery-v1",
+    "binding": "explicit_operator_paused_adjacent_technical_failure_only",
+    "callKind": "scientific_repair",
+    "budgetRule": "consume_existing_allowance_no_refund_or_new_pool",
+    "historyRule": "preserve_rejected_attempts_downgrade_records_accepted_upstream",
+    "boundary": "no_downstream_request_or_artifact_no_scientific_closure",
+    "preAcceptanceRule": "new_native_data_derivation_request_format_exhaustion_uses_remaining_scientific_repair"
+  },
+  "dataDerivationAssessmentAdoptionPolicy": {
+    "version": "4.2.4-data-derivation-adoption-v1",
+    "binding": "explicit_audited_idle_checkpoint_future_requests_only",
+    "eligibility": "operator_paused_manual_research_no_pending_work_no_accepted_data_derivation_stage",
+    "preservation": "creation_binding_history_science_attempts_usage_limits_deadlines_and_cursor_unchanged",
+    "correction": "existing_same_stage_allowance_complete_native_answer_for_rejected_legacy_response"
+  },
+  "evidenceIntegrityPolicy": {
+    "version": "4.1.10",
+    "binding": "creation_only_no_historical_adoption",
+    "sourceBindingRule": "current_admitted_read_artifact_sha256_json_pointer",
+    "outputEvidenceRule": "calculation_status_separate_from_claim_eligibility",
+    "closureRule": "structured_assessments_are_status_authority_authored_explanation_preserved",
+    "fullTextCacheRule": "exact_arxiv_version_verified_originals_not_current_live_retrieval",
+    "budgetRule": "existing_stage_task_category_and_retrieval_allowances_no_refunds"
+  },
+  "schemaVersion": "autophysicist-workflow-definition-v1",
+  "stageContinuityPolicy": {
+    "version": "4.1.9",
+    "binding": "creation_only_no_historical_adoption",
+    "maximumInputBytes": 1168000,
+    "maximumAdditionalInstructionBytes": 131072,
+    "allowedCallKinds": [
+      "artifact_access",
+      "scientific_repair"
+    ],
+    "budgetRule": "existing_counted_stage_task_and_category_allowances_only",
+    "materialRule": "immutable_authorities_plus_exact_completed_tool_or_reading_records",
+    "dataDependencyRule": "explicit_due_dependency_disposition_before_intake_acceptance",
+    "retrievalFactsRule": "separate_acquisition_storage_admission_and_reading"
+  },
+  "contributionEvidencePolicy": {
+    "version": "4.1.5",
+    "stages": [
+      "novelty_context_check",
+      "evidence_synthesis"
+    ],
+    "tools": [
+      "literature_search",
+      "arxiv_full_text"
+    ],
+    "budgetRule": "shared_existing_retrieval_stage_task_and_artifact_access_allowances",
+    "targetRule": "append_evidence_only_no_upstream_rewrite",
+    "fullTextIdentities": [
+      "canonical_arxiv",
+      "canonical_doi_inspire_public_pdf"
+    ]
+  },
+  "forwardRuntimePolicy": {
+    "schemaVersion": "autophysicist-v4-forward-runtime-policy-v1",
+    "version": "4.0.3",
+    "stageProtocolId": "manual-research-v1",
+    "limits": {
+      "author": 1,
+      "scientificRepairs": 1,
+      "complexScientificRepairs": 2,
+      "formatRepairs": 1,
+      "transportRetries": 2,
+      "artifactAccess": 2,
+      "continuations": 1,
+      "stageRequests": 8,
+      "taskRequests": 100
+    },
+    "complexScientificRepairStageIds": [
+      "research_target_contract",
+      "derivation_plan",
+      "derivation_execution",
+      "programming_plan",
+      "program_data_preparation",
+      "evidence_synthesis",
+      "manuscript_draft"
+    ],
+    "finalReport": {
+      "stageId": "final_report",
+      "reservedInitialRequests": 1,
+      "nonFinalTaskRequests": 99,
+      "reservationConsumedBy": "first_report_generation_request",
+      "fallback": "local_factual_final_report",
+      "fallbackRequiresProviderRequest": false
+    }
+  },
+  "forwardWorkflow": {
+    "schemaVersion": "autophysicist-v4-forward-definition-v1",
+    "status": "simulation_contract_only",
+    "mockOnly": true,
+    "runtimeAdoption": "pending",
+    "workflowVersion": "v4-forward-validation-4",
+    "artifactProtocolVersion": "autophysicist-v4-stage-result-v1",
+    "budgetVersion": "v4-bounded-dispatch-1",
+    "stageProtocols": [
+      {
+        "id": "source-literature-offline-v1",
+        "version": "1",
+        "stageIds": [
+          "reference_intake",
+          "source_resolution_digest",
+          "source_formula_ledger",
+          "literature_survey"
+        ],
+        "stopBeforeStageId": "idea_generation",
+        "localStageIds": [
+          "reference_intake"
+        ],
+        "simulationOnly": true
+      },
+      {
+        "id": "user-provided-source-v1",
+        "version": "1",
+        "stageIds": [
+          "reference_intake",
+          "source_resolution_digest",
+          "source_formula_ledger",
+          "literature_survey"
+        ],
+        "stopBeforeStageId": "idea_generation",
+        "localStageIds": [
+          "reference_intake"
+        ],
+        "simulationOnly": true
+      },
+      {
+        "id": "manual-research-v1",
+        "version": "1",
+        "stageIds": [
+          "reference_intake",
+          "source_resolution_digest",
+          "source_formula_ledger",
+          "literature_survey",
+          "idea_generation",
+          "novelty_context_check",
+          "idea_confirmation",
+          "research_target_contract",
+          "data_need_check",
+          "data_contract",
+          "data_auto_acquisition",
+          "data_intake_validation",
+          "derivation_plan",
+          "derivation_execution",
+          "derivation_review",
+          "calculation_need_check",
+          "programming_plan",
+          "program_data_preparation",
+          "program_execution",
+          "computation_review",
+          "evidence_synthesis",
+          "manuscript_draft",
+          "manuscript_review",
+          "journal_fit_review",
+          "final_report"
+        ],
+        "stopBeforeStageId": null,
+        "localStageIds": [
+          "reference_intake"
+        ],
+        "simulationOnly": true
+      }
+    ],
+    "scientificSchemaCoverage": "Control mocks retain minimal identity fixtures. manual-research-v1 binds all 25 stages to complete source and scientific structures, operator-supplied evidence, immutable manual requests and separately approved engine-observed host execution. Structural acceptance is not scientific truth, autonomous real-provider adoption, program-executed literature retrieval or journal acceptance.",
+    "forbidUpstreamRoutes": true,
+    "acceptance": "atomic_predeclared_json_authority",
+    "acceptedArtifacts": "immutable_append_only",
+    "subjectOrder": [
+      "research_target",
+      "candidate_board",
+      "source_scope"
+    ],
+    "budgetScope": [
+      "sessionId",
+      "subject",
+      "stageId",
+      "budgetVersion"
+    ],
+    "limits": {
+      "stageRequests": 8,
+      "taskRequests": 100,
+      "scientificRepairs": 1,
+      "formatRepairs": 1,
+      "transportRetries": 2,
+      "artifactAccess": 2,
+      "continuations": 1,
+      "stageMs": 1800000,
+      "taskMs": 28800000,
+      "requestMs": 300000,
+      "retryBackoffMs": 1000
+    },
+    "manualValidationLimits": {
+      "stageRequests": 8,
+      "taskRequests": 100,
+      "scientificRepairs": 1,
+      "formatRepairs": 1,
+      "transportRetries": 2,
+      "artifactAccess": 2,
+      "continuations": 1,
+      "stageMs": 172800000,
+      "taskMs": 1209600000,
+      "requestMs": 86400000,
+      "retryBackoffMs": 1000
+    },
+    "dispositions": [
+      "advance",
+      "retry_current",
+      "no_calculation_required",
+      "close_evidence_insufficient",
+      "close_invalid_premise",
+      "finish_manuscript_candidate"
+    ],
+    "scientificOutcomes": [
+      "manuscript_candidate",
+      "evidence_insufficient",
+      "invalid_premise"
+    ],
+    "operationalOutcomes": [
+      "technical_stop",
+      "cancelled"
+    ],
+    "allowedForwardSkips": [
+      {
+        "stageId": "calculation_need_check",
+        "disposition": "no_calculation_required",
+        "nextStageId": "evidence_synthesis",
+        "skippedStageIds": [
+          "programming_plan",
+          "program_data_preparation",
+          "program_execution",
+          "computation_review"
+        ]
+      }
+    ],
+    "finalReport": {
+      "scientificAuthor": "simulated_api",
+      "fallback": "engine_owned_mechanical_record_only",
+      "fallbackRequiresAnotherModelCall": false,
+      "publicationReady": false
+    },
+    "stages": [
+      {
+        "id": "reference_intake",
+        "requiredArtifactKinds": [
+          "reference_intake"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "source_resolution_digest",
+        "requiredArtifactKinds": [
+          "source_resolution_digest"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "source_formula_ledger",
+        "requiredArtifactKinds": [
+          "source_formula_ledger"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "literature_survey",
+        "requiredArtifactKinds": [
+          "literature_survey"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "idea_generation",
+        "requiredArtifactKinds": [
+          "idea_board"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "novelty_context_check",
+        "requiredArtifactKinds": [
+          "novelty_context_check"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "idea_confirmation",
+        "requiredArtifactKinds": [
+          "idea_selection"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "research_target_contract",
+        "requiredArtifactKinds": [
+          "research_contract_bundle"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [
+          "target",
+          "targetNovelty",
+          "claimEvidenceContract"
+        ],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "data_need_check",
+        "requiredArtifactKinds": [
+          "data_need_check"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "data_contract",
+        "requiredArtifactKinds": [
+          "data_contract"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "data_auto_acquisition",
+        "requiredArtifactKinds": [
+          "data_auto_acquisition"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "data_intake_validation",
+        "requiredArtifactKinds": [
+          "data_intake_validation"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "derivation_plan",
+        "requiredArtifactKinds": [
+          "derivation_plan"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "derivation_execution",
+        "requiredArtifactKinds": [
+          "derivation_execution"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "derivation_review",
+        "requiredArtifactKinds": [
+          "derivation_review"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "calculation_need_check",
+        "requiredArtifactKinds": [
+          "calculation_need_check"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "programming_plan",
+        "requiredArtifactKinds": [
+          "programming_plan"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "program_data_preparation",
+        "requiredArtifactKinds": [
+          "program_data_preparation"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "program_execution",
+        "requiredArtifactKinds": [
+          "program_execution"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "computation_review",
+        "requiredArtifactKinds": [
+          "computation_review"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "evidence_synthesis",
+        "requiredArtifactKinds": [
+          "evidence_synthesis"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "manuscript_draft",
+        "requiredArtifactKinds": [
+          "manuscript_draft"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "manuscript_review",
+        "requiredArtifactKinds": [
+          "manuscript_review"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "journal_fit_review",
+        "requiredArtifactKinds": [
+          "journal_fit_review"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      },
+      {
+        "id": "final_report",
+        "requiredArtifactKinds": [
+          "final_report"
+        ],
+        "acceptance": "atomic_json",
+        "internalSteps": [],
+        "internalStepsHaveSeparateBudgets": false
+      }
+    ]
+  },
+  "scientificGateRegistry": {
+    "data_need_check": {
+      "gateId": "data_need_check",
+      "label": "Data-Need Check",
+      "gateClass": "review_verdict",
+      "authoritativeInputs": [
+        "Research Contract Target Definition",
+        "Claim-Evidence Contract",
+        "Data-Need Check"
+      ],
+      "blockingField": "recommendedNextStage",
+      "allowedUpstreamRoutes": [
+        "Research Contract",
+        "Idea Generation"
+      ],
+      "allowedForwardRoutes": [
+        "Data Contract",
+        "Derivation Plan"
+      ],
+      "budgetKey": "data_need_check",
+      "maxAutomaticRepairRounds": 1,
+      "budgetUnit": "accepted_material_target_revision_with_bound_repair_receipt",
+      "budgetScope": "research_session_including_upstream_target_and_idea_rebuilds",
+      "returnStage": "data_need_check",
+      "missingOrInvalidRouteBehavior": "hold_without_spending",
+      "exhaustedBehavior": "carry_failed_recommendation_and_complete_input_inventory_to_data_contract",
+      "explicitExtraRepair": "operator_rerun_without_resetting_automatic_budget",
+      "validator": "validateDataNeedCheckArtifactJson",
+      "routeSelector": "resolveDataNeedCheckContinuation",
+      "regressionTest": "server/tests/dataNeedRepairGate.test.ts"
+    }
+  },
+  "navigatorPhases": [
+    {
+      "id": "source",
+      "label": "Source",
+      "caption": "reference and literature context"
+    },
+    {
+      "id": "idea",
+      "label": "Idea",
+      "caption": "selection, publication viability, and claim boundary"
+    },
+    {
+      "id": "data_derivation",
+      "label": "Data & Derivation",
+      "caption": "inputs, equations, and checks"
+    },
+    {
+      "id": "program",
+      "label": "Program & Evidence",
+      "caption": "validated Python run, figure outputs, and evidence synthesis"
+    },
+    {
+      "id": "manuscript",
+      "label": "Manuscript",
+      "caption": "review, venue fit, and final reporting"
+    }
+  ],
+  "navigatorStages": [
+    {
+      "id": "reference_intake",
+      "label": "Reference Intake",
+      "phase": "source"
+    },
+    {
+      "id": "source_resolution_digest",
+      "label": "Source Resolution / Source Digest",
+      "phase": "source"
+    },
+    {
+      "id": "source_formula_ledger",
+      "label": "Source Formula Ledger",
+      "phase": "source"
+    },
+    {
+      "id": "literature_survey",
+      "label": "Literature Survey",
+      "phase": "source"
+    },
+    {
+      "id": "idea_generation",
+      "label": "Idea Generation",
+      "phase": "idea"
+    },
+    {
+      "id": "novelty_context_check",
+      "label": "Novelty Context Check",
+      "phase": "idea"
+    },
+    {
+      "id": "idea_confirmation",
+      "label": "Idea Selection",
+      "phase": "idea"
+    },
+    {
+      "id": "research_target_contract",
+      "label": "Research Contract",
+      "phase": "idea"
+    },
+    {
+      "id": "data_need_check",
+      "label": "Data-Need Check",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "data_contract",
+      "label": "Data Contract",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "data_auto_acquisition",
+      "label": "Data Auto Acquisition",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "data_intake_validation",
+      "label": "Data Intake Validation",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "derivation_plan",
+      "label": "Derivation Plan",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "derivation_execution",
+      "label": "Derivation Execution",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "derivation_review",
+      "label": "Derivation Review",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "calculation_need_check",
+      "label": "Calculation-Need Check",
+      "phase": "data_derivation"
+    },
+    {
+      "id": "programming_plan",
+      "label": "Programming Plan",
+      "phase": "program"
+    },
+    {
+      "id": "program_data_preparation",
+      "label": "Program Data Preparation",
+      "phase": "program"
+    },
+    {
+      "id": "program_execution",
+      "label": "Program Execution",
+      "phase": "program"
+    },
+    {
+      "id": "computation_review",
+      "label": "Computation Review",
+      "phase": "program"
+    },
+    {
+      "id": "evidence_synthesis",
+      "label": "Evidence Synthesis",
+      "phase": "program"
+    },
+    {
+      "id": "manuscript_draft",
+      "label": "Manuscript Draft",
+      "phase": "manuscript"
+    },
+    {
+      "id": "manuscript_review",
+      "label": "Manuscript Review",
+      "phase": "manuscript"
+    },
+    {
+      "id": "journal_fit_review",
+      "label": "Journal-Fit Review",
+      "phase": "manuscript"
+    },
+    {
+      "id": "final_report",
+      "label": "Final Report",
+      "phase": "manuscript"
+    }
+  ],
+  "runtimeStageOrder": [
+    "topic_input",
+    "topic_confirmation",
+    "paper_style_confirmation",
+    "literature_confirmation",
+    "idea_generation_confirmation",
+    "idea_check_confirmation",
+    "idea_confirm_selection",
+    "idea_scoring_choice",
+    "user_scoring",
+    "idea_selection",
+    "idea_custom_confirmation",
+    "idea_selected",
+    "claim_evidence_contract",
+    "data_need_check",
+    "data_contract",
+    "data_auto_acquisition",
+    "data_intake_validation",
+    "plan_feedback_choice",
+    "plan_user_feedback",
+    "plan_selection",
+    "plan_custom_confirmation",
+    "plan_selected",
+    "derivation_review",
+    "calculation_need_check",
+    "derivation_feedback_choice",
+    "derivation_user_feedback",
+    "data_feedback_choice",
+    "data_revision",
+    "data_user_feedback",
+    "program_plan_feedback_choice",
+    "program_plan_user_feedback",
+    "program_data_preparation",
+    "program_feedback_choice",
+    "program_user_feedback",
+    "program_scoring_choice",
+    "program_user_scoring",
+    "computation_review",
+    "evidence_ledger",
+    "claim_reconciliation",
+    "manuscript_draft",
+    "manuscript_review",
+    "journal_fit_review",
+    "paper_feedback_choice",
+    "paper_user_feedback",
+    "paper_scoring_choice",
+    "paper_user_scoring",
+    "export_complete",
+    "final_report"
+  ],
+  "manuscriptReviewRepairTargetStageIds": [
+    "idea_generation",
+    "novelty_context_check",
+    "research_target_contract",
+    "data_need_check",
+    "data_contract",
+    "data_auto_acquisition",
+    "data_intake_validation",
+    "derivation_plan",
+    "derivation_execution",
+    "derivation_review",
+    "calculation_need_check",
+    "programming_plan",
+    "program_data_preparation",
+    "program_execution",
+    "computation_review",
+    "evidence_synthesis",
+    "manuscript_draft"
+  ],
+  "flowHardeningPolicy": {
+    "version": "4.1.4-flow-hardening-v1",
+    "synthesisMaterialAccess": 4,
+    "synthesisEvidenceReserve": 2,
+    "derivationRevisionRounds": 1,
+    "derivationRevisionCalls": 2,
+    "rule": "New tasks only. Preserve the 8-request stage and 100-request task caps and final-report reservation. Before final derivation acceptance, one evidence-bound local author revision and one fresh-context recheck may occur inside Derivation Review; no upstream transition or overwritten evidence. Synthesis plans complete reading, a bounded contribution lookup and final assessment together."
+  },
+  "responseRecoveryPolicy": {
+    "version": "4.1.8-response-recovery-v1",
+    "maximumCorrectionAddedBytes": 65536,
+    "maximumCorrectionInputBytes": 1168000,
+    "rule": "New tasks only; historical absence is immutable. Reuse the original single format-repair allowance for a complete same-stage correction after a known rejected answer with unchanged evidence and provider configuration. Complete original answer plus bounded feedback may accompany unchanged authorities; this is not measured-token or provider-fit proof. Known length rejection, uncertain outcomes, enlarged scientific scope and exhausted quotas cannot gain this exception. Preserve rejected responses as unaccepted diagnostics, never scientific authority. Supplementary illustration declarations must be frozen before execution and never exempt decisive visual evidence. No UI, capacity, stage sequence, quota or upstream-jump changes."
+  },
+  "sourceAssessmentPolicy": {
+    "version": "4.2.0-source-assessment-v1",
+    "responseFormat": "source_assessment_slots_v1",
+    "rule": "Explicit creation binding only; historical absence and accepted upstream remain immutable. The native application binds complete source/catalog identities. API authors sparse scientific assessment slots with explicit reading claims; omission and quarantined invalid entries remain unassessed, never correct or scientifically certified. Valid independent entries survive invalid siblings. Literature may use a valid Digest without a Ledger; derivation assesses only declared actual source uses, and execution still requires their scientific assessment and review. Same-stage targeted corrections retain exact original responses and use existing budgets. No added stages, UI, auxiliary models, ad-hoc answer builders or quota changes."
+  },
+  "literatureAssessmentPolicy": {
+    "version": "4.2.1-literature-assessment-v1",
+    "responseFormat": "literature_assessment_slots_v1",
+    "rule": "Explicit creation binding only, independent of Source assessment; historical absence and accepted upstream remain immutable. Native Literature Survey uses compact author assessments while local code binds immutable reference, search and acquisition identities. Unknown or invalid rows are retained in quarantine as unassessed diagnostics, never scientific evidence or support; valid independent rows survive invalid siblings. Acquisition, actual reading, scientific assessment and claim support remain distinct. Same-stage corrections preserve exact original responses and existing allowances. No new stages, auxiliary calls, call-budget changes, implicit reading, invented scientific conclusions or historical migration."
+  },
+  "ideaAssessmentPolicy": {
+    "version": "4.2.2-idea-assessment-v1",
+    "responseFormat": "idea_assessment_slots_v1",
+    "stageIds": [
+      "idea_generation",
+      "novelty_context_check",
+      "idea_confirmation",
+      "research_target_contract"
+    ],
+    "rule": "Explicit creation binding only, independent of Source and Literature assessment; historical absence and accepted upstream remain immutable. Native Idea stages use compact API-authored scientific slots while local code binds immutable candidate and evidence identities. Idea Generation retains exactly five candidates; selection chooses one or combines two to three existing candidates without inventing new upstream work. Invalid independent optional rows remain quarantined and unassessed; missing scientific judgments remain unknown or limited, never inferred support, reading or publication candidacy. Same-stage corrections preserve exact original responses and existing allowances. No added stages, auxiliary model calls, call-budget changes or historical migration."
+  },
+  "dataDerivationAssessmentPolicy": {
+    "version": "4.2.3-data-derivation-assessment-v1",
+    "responseFormat": "data_derivation_assessment_slots_v1",
+    "stageIds": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "derivation_review",
+      "calculation_need_check"
+    ],
+    "rule": "Explicit creation binding only, independent of Source, Literature and Idea assessment; historical absence and accepted upstream remain immutable. Native Data and Derivation stages use compact API-authored scientific slots while local code binds immutable contract, data, source and derivation identities. Acquisition, reading, usability, derivation validity, independent review and claim support remain distinct. Unexpected auxiliary fields remain quarantined as inert diagnostics; invalid scientific rows still require bounded correction. Missing scientific judgments remain unknown or limited, never inferred data, derivations, successful reviews or support. Exact original responses remain in the immutable attempt journal; artifacts carry only compact hash-bound audit summaries, without duplicating full raw or merged responses. Same-stage corrections preserve exact original responses and existing allowances. No added stages, auxiliary model calls, call-budget changes, upstream rewrites or historical migration."
+  },
+  "contextAdmissionPolicy": {
+    "version": "4.1.3-soft-byte-admission-v1",
+    "softInputBytes": 584000,
+    "splitInputBytes": 1168000,
+    "maximumRiskProbesPerStage": 1,
+    "rule": "Byte counts are conservative bounds, not measured tokens. One counted complete risk-band request may use the unchanged model envelope when the remaining original quota protects its available fallback. Larger inputs route to complete bounded reading, not immediate task failure. Known length rejection disables further risk probes at the stage; unknown transport outcomes never imply known rejection."
+  },
+  "providerInputAdmissionPolicy": {
+    "id": "provider-enforced-input-v1",
+    "version": "4.2.5-provider-input-admission-v1",
+    "strategy": "provider_enforced",
+    "transportRequestBytes": 67108864,
+    "bindingRule": "New manual-research sessions bind at creation. Existing idle operator-paused checkpoints may explicitly adopt for future attempts only; all original artifacts, attempts, counters, deadlines and older admission bindings remain unchanged.",
+    "inputRule": "Send the complete bound input without a tokenizer or byte-as-token context rejection. UTF-8 byte counts remain informational, not proof of provider fit. No stage risk-probe quota or unchanged-evidence exception limits this policy. Independent serialized transport-byte protection still applies.",
+    "failureRule": "Only an actual complete provider length rejection starts bounded complete-input recovery under the original allowances. Preserve raw failed receipts and prevent identical resends. Unknown transport outcomes do not establish length rejection. Output truncation is never a complete scientific result.",
+    "outputRule": "Retain the explicitly bound output allowance and original request, time, execution and response-byte safeguards; no automatic output continuation, scientific acceptance or budget renewal."
+  },
+  "contextRecoveryPolicy": {
+    "version": "4.1.2-context-recovery-v1",
+    "maximumNoteBytes": 12000,
+    "maximumExcerptCount": 12,
+    "minimumLargeEvidenceBytes": 48000,
+    "budgetRule": "Reuse the original stage and task quotas; reserve all remaining reading batches plus the final decision before dispatch. No science rerun or quota refund.",
+    "scopeRule": "Complete execution-output reading in the current stage; immutable originals and adverse reviews stay bound; partial representations never claim current full-text reading.",
+    "exhaustionRule": "Record exact technical capacity and coverage limits; continue applicable forward work and finally deliver a truthful report. Never infer scientific failure or publication readiness."
+  },
+  "contextEconomyPolicy": {
+    "version": "4.2.16-context-economy-v4",
+    "identityOnlyLiteratureStages": [
+      "data_need_check",
+      "data_contract",
+      "data_auto_acquisition",
+      "data_intake_validation",
+      "derivation_plan",
+      "derivation_execution",
+      "derivation_review",
+      "calculation_need_check",
+      "programming_plan",
+      "program_data_preparation",
+      "program_execution",
+      "computation_review"
+    ],
+    "identityOnlyLiteratureAdmittedBeforeStageId": "data_need_check",
+    "identityOnlyLiteratureAccessLevels": [
+      "full_text",
+      "abstract",
+      "metadata"
+    ],
+    "identityOnlyLiteratureSearchRecordsOutsideStage": true,
+    "downstreamFullTextReceiptIdentityOnly": true,
+    "mechanicalEmptyDataStages": true,
+    "noveltyFullTextMaxQueries": 2,
+    "capacityNarrowing": {
+      "maxRounds": 4
+    },
+    "executionReceiptIdentityOnlyAtFinalReport": true,
+    "sourcePackageMemberTextSuppliedOnceInRecordText": true,
+    "programOutputReadableBudget": {
+      "perOutputFraction": 0.4
+    },
+    "rule": "New tasks only; historical absence and the v1 binding are immutable. Literature documents (full text, abstract or metadata) admitted before Data Need Check are identity-listed (not read) at the data, derivation and computation stages, and literature-search receipts and raw query responses are identity-listed outside their requesting stage except at Novelty Context Check; an accepted empty Data Contract completes Data Auto Acquisition and Data Intake Validation mechanically without API calls. Full-text literature admitted before Data Need Check is identity-listed (not read) at the data, derivation and computation stages and restored complete at Novelty Context Check, Idea Confirmation, Research Target Contract, Evidence Synthesis, Manuscript Draft/Review, Journal Fit Review and Final Report, or when an accepted Data Contract names it as an input source. Full-text retrieval root receipts are read only at their requesting stage. Novelty Context Check full-text acquisition is limited to two identities. Before any capacity technical stop, the largest non-required uncited external evidence is omitted whole with an explicit record. At Final Report, execution receipts (raw program outputs) are identity-listed because their assessment lives in the accepted Program Execution, Computation Review and Evidence Synthesis records. Programming Plan and Program Data Preparation state the readable output budget (per-output bytes = perOutputFraction of the bound input allowance) that every declared output must respect, because every output is later read completely in bounded batches. A full-text evidence record's own sourcePackage member texts are not repeated: each primary (role=source) member is marked textSuppliedIn and its exact bytes remain in that same record's /record/text reading projection in the same request, and non-primary supporting members (BibTeX database, class/style files and other decoded archive members) stay inventory-only with their names, roles, hashes and byte counts. Nothing is supplied from another record, another artifact or another request. No quota, stage sequence or scientific schema changes."
+  },
+  "milestones": [
+    {
+      "id": "topic",
+      "label": "Topic",
+      "stages": [
+        "topic_input",
+        "topic_confirmation"
+      ]
+    },
+    {
+      "id": "literature",
+      "label": "Literature",
+      "stages": [
+        "literature_confirmation"
+      ]
+    },
+    {
+      "id": "ideas",
+      "label": "Ideas",
+      "stages": [
+        "idea_scoring_choice",
+        "user_scoring",
+        "idea_selection",
+        "idea_custom_confirmation",
+        "idea_selected",
+        "claim_evidence_contract"
+      ]
+    },
+    {
+      "id": "plans",
+      "label": "Plans",
+      "stages": [
+        "plan_feedback_choice",
+        "plan_user_feedback",
+        "plan_selection",
+        "plan_custom_confirmation",
+        "plan_selected"
+      ]
+    },
+    {
+      "id": "derivation",
+      "label": "Derivation",
+      "stages": [
+        "derivation_review",
+        "derivation_feedback_choice",
+        "derivation_user_feedback"
+      ]
+    },
+    {
+      "id": "data",
+      "label": "Data",
+      "stages": [
+        "data_need_check",
+        "data_contract",
+        "data_auto_acquisition",
+        "data_intake_validation",
+        "data_feedback_choice",
+        "data_revision",
+        "data_user_feedback"
+      ]
+    },
+    {
+      "id": "program",
+      "label": "Program",
+      "stages": [
+        "calculation_need_check",
+        "program_plan_feedback_choice",
+        "program_plan_user_feedback",
+        "program_data_preparation",
+        "program_feedback_choice",
+        "program_user_feedback",
+        "program_scoring_choice",
+        "program_user_scoring",
+        "computation_review",
+        "evidence_ledger",
+        "claim_reconciliation"
+      ]
+    },
+    {
+      "id": "paper",
+      "label": "Paper",
+      "stages": [
+        "manuscript_draft",
+        "manuscript_review",
+        "journal_fit_review",
+        "paper_feedback_choice",
+        "paper_user_feedback",
+        "paper_scoring_choice",
+        "paper_user_scoring"
+      ]
+    },
+    {
+      "id": "check",
+      "label": "Check",
+      "stages": []
+    },
+    {
+      "id": "export",
+      "label": "Export",
+      "stages": [
+        "export_complete",
+        "final_report"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "stage": "idea_generation",
+  "recommendationStatus": "provisional",
+  "rankedIdeas": [
+    {
+      "ideaId": "fixture-candidate-1",
+      "title": "Locator presentation fixture one",
+      "comparativeAssessment": "Synthetic rendering fixture; not a scientific recommendation.",
+      "sourceDataRoute": "source_formula_ledger.json",
+      "externalDataRoute": "https://example.org/equations",
+      "loadBearingFeasibility": "The named source anchors are AAA, eq:mu, fff, SSS and tab:parameters. Preserve mu = mu_B = 3 mu_q.",
+      "keyRisk": "Source labels must not be mistaken for mathematical quantities.",
+      "nextGate": "Retain literal locator identity.",
+      "strongestRejectionArgument": "A compilable PDF may still misprint an identifier."
+    },
+    {
+      "ideaId": "fixture-candidate-2",
+      "title": "Locator presentation fixture two",
+      "comparativeAssessment": "Synthetic rendering fixture; not a scientific recommendation.",
+      "sourceDataRoute": "source_formula_ledger.json",
+      "externalDataRoute": "https://example.org/tables",
+      "loadBearingFeasibility": "Read eq:mu and tab:parameters. Preserve mu = mu_B = 3 mu_q. Adjacent prose remains outside the equation.",
+      "keyRisk": "No scientific content is inferred from a locator name.",
+      "nextGate": "Retain all fields.",
+      "strongestRejectionArgument": "Formatting must not depend on the live workflow stage."
+    },
+    {
+      "ideaId": "fixture-candidate-3",
+      "title": "Locator presentation fixture three",
+      "comparativeAssessment": "Synthetic rendering fixture; not a scientific recommendation.",
+      "sourceDataRoute": "source_formula_ledger.json",
+      "externalDataRoute": "https://example.org/source",
+      "loadBearingFeasibility": "Anchors (eq:mu), (tab:parameters). Preserve mu = mu_B = 3 mu_q.",
+      "keyRisk": "Punctuation is not part of the locator.",
+      "nextGate": "Retain surrounding punctuation.",
+      "strongestRejectionArgument": "TeX must remain balanced."
+    },
+    {
+      "ideaId": "fixture-candidate-4",
+      "title": "Locator presentation fixture four",
+      "comparativeAssessment": "The expression A_s(z)=A(z)+sqrt(1/6) phi(z) exercises ordinary mathematical conversion.",
+      "sourceDataRoute": "source_formula_ledger.json",
+      "externalDataRoute": "https://example.org/methods",
+      "loadBearingFeasibility": "Keep eq:mu and tab:parameters literal, while preserving mu = mu_B = 3 mu_q.",
+      "keyRisk": "A Greek-looking label is not itself a Greek symbol.",
+      "nextGate": "Retain the radical scope.",
+      "strongestRejectionArgument": "Literal protection must not disable ordinary mathematics."
+    },
+    {
+      "ideaId": "fixture-candidate-5",
+      "title": "Locator presentation fixture five",
+      "comparativeAssessment": "Synthetic rendering fixture; not a scientific recommendation.",
+      "sourceDataRoute": "source_formula_ledger.json",
+      "externalDataRoute": "https://example.org/appendix",
+      "loadBearingFeasibility": "Use eq:mu; use tab:parameters. Preserve mu = mu_B = 3 mu_q.",
+      "keyRisk": "Every candidate keeps the same identifier grammar.",
+      "nextGate": "Retain the fifth record.",
+      "strongestRejectionArgument": "A shortened live shortlist must not change this immutable test fixture."
+    }
+  ],
+  "selectionRationale": "Immutable synthetic presentation regression data, independent of scientific workflow artifacts.",
+  "unresolvedIssues": ["This fixture asserts typography and preservation only."]
+}

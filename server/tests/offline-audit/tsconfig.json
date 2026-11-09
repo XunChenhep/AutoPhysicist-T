@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "noEmit": true
+  },
+  "include": [
+    "cli.mts",
+    "../helpers/v4CurrentPolicyRequest.ts",
+    "../helpers/v4OfflineAuditHarness.ts",
+    "../helpers/v4OfflineSourceFixture.ts",
+    "../helpers/v4ControllerAuditFixture.ts",
+    "../v4OfflineAuditHarness.test.ts",
+    "../v4ControllerAdmissionAudit.test.ts",
+    "../v4BoundedAuditRunner.test.ts"
+  ]
+}

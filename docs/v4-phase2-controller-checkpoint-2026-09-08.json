@@ -1,0 +1,5 @@
+{
+  "schemaVersion": "autophysicist-private-record-excluded-v1",
+  "recordType": "historical-maintenance-checkpoint",
+  "publicationNote": "The original local checkpoint and its execution details are retained in the private backup."
+}

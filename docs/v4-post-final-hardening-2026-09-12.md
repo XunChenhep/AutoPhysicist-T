@@ -1,0 +1,10 @@
+# v4.1.5 post-Final hardening
+
+## Changes
+
+- Actual task retrieval usage is frozen in new request preparation, before exact byte admission. Task retrieval is distinct from stage material/model allowances. Exhausted retrieval stops advertising new tools, not reading already available evidence. Runtime still checks the durable four-claim ceiling and permission at dispatch; failed/unknown operations count.
+- Material-budget prose follows the stage's effective policy rather than contradicting Evidence Synthesis's four-follow-up allowance. No allowance is raised by this release.
+- New complete sessions bind the exact contribution policy at creation. Legacy sessions continue exact v1 permissions. Enabled v2 permits canonical DOI identities only within the existing Novelty/Synthesis contribution batch, using exact official INSPIRE metadata and a unique public hosted PDF. No arbitrary URL, redirect, publisher scraper or access-control bypass. Mixed batches share the existing six-entry limit and one retrieval operation, including acquisition, bytes and time limits.
+- Acquisition, complete extraction, durable raw receipts, complete reading notes, exact source identity and scientific usability remain separate. Old arXiv receipt shapes remain v1. DOI-containing batches use v2 and require the matching admitted permission through direct admission and resource reuse. Data Auto's new retrieval remains arXiv-only; previously read DOI comparison resources can be validated for a frozen contracted purpose without being downloaded again.
+- Existing authoring guidance prioritizes direct potentially defeating methods and competing results, reuses known exact identities, and asks for a concrete relevance reason. It adds no fields, stages, paper-count rules, mandatory extra calls or automatic scientific verdict.
+- Renderer v10 displays exact-recognized limited reports once in semantic section order, with provenance in an appendix. Only byte-identical duplicate report/paragraphs are coalesced. Unknown content falls back to complete generic display. Historical v9 and earlier accepted receipts remain readable. Formula rendering uses the existing safe allowlist.

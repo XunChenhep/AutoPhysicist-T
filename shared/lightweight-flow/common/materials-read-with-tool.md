@@ -1,0 +1,1 @@
+Each is in the task directory and can be read with the read_file tool (its path, with startLine and endLine for a part). Read a large file in parts, and say in your delivery which parts you read; what you did not read stays unread.

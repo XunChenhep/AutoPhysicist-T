@@ -1,0 +1,3 @@
+# Preserve received handover/tool bytes in Git; these files are reference data.
+*.txt -text
+claude-handover-2026-09-20.md -text

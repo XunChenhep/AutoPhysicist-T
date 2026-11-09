@@ -1,0 +1,5 @@
+## Linked run
+
+This task is a linked run: stages 1 to {{boundaryNumber}} (up to {{boundaryLabel}}) are inherited from task {{originTaskId}}. Their files were exported into inherited/ when this run was created and are read-only here. They are not deliveries of this run, those stages were not done again, and no model of this run has read them. Their bodies, issues and revisions and research notes, favourable or not, are historical judgements, to be re-checked: an inherited finding you use without checking it is named as inherited and unchecked. The inheritance list below ({{inheritanceList}}) names the inherited files, the research note in effect at the boundary, the limits found when the files were exported and what the origin holds after the boundary; inherited files can be read with a file-reading tool when one is offered.
+
+The research note of this run starts empty. Write the first research note of this run with this stage's delivery, from the user goal record and what you have used; the research note in effect at the boundary and the origin's revision record up to it, where they exist, are among the materials of this stage.

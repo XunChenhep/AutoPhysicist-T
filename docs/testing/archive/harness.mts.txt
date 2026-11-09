@@ -1,0 +1,3 @@
+// Archived local harness
+// Internal workstation and run-specific content was removed from the public source distribution.
+// The original is retained in a local backup.

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "autophysicist-environment-contract-v1",
+  "id": "autophysicist-win64-cpython-3.14.5-baseline-v1",
+  "python": {
+    "implementation": "CPython",
+    "version": "3.14.5",
+    "platform": "win32",
+    "machineAliases": ["AMD64", "x86_64"],
+    "bits": 64,
+    "virtualEnvironment": ".venv",
+    "requirementsFile": "requirements.txt",
+    "lockFile": "requirements-lock-win64-py314.txt",
+    "lockedDistributionCount": 28,
+    "baselinePackages": ["numpy", "scipy", "pandas", "matplotlib", "sympy", "mpmath", "Pillow", "PyMuPDF", "h5py", "qnm", "pytest"],
+    "installation": "explicit-new-project-virtual-environment-only",
+    "existingMismatch": "refuse-without-modification",
+    "programDependencies": "API-authored declarations remain separate; no automatic installation or substitution",
+    "reproducibility": "Exact interpreter and distribution versions; wheel hashes and remote package availability are not certified"
+  },
+  "pdf": {
+    "engine": "xelatex",
+    "packageLocator": "kpsewhich",
+    "testedDistribution": "TeX Live 2026",
+    "requiredFiles": [
+      "article.cls", "geometry.sty", "amsmath.sty", "amssymb.sty", "graphicx.sty", "array.sty", "longtable.sty", "booktabs.sty", "needspace.sty",
+      "cmr10.tfm", "cmmi10.tfm", "cmsy10.tfm", "msam10.tfm", "msbm10.tfm",
+      "revtex4-2.cls", "aps4-2.rtx", "aps10pt4-2.rtx", "textcase.sty", "natbib.sty", "revsymb4-2.sty", "url.sty",
+      "fontspec.sty", "fontspec-xetex.sty", "xparse.sty", "expl3.sty", "fontenc.sty"
+    ],
+    "optionalTools": ["latexmk", "pdftoppm", "pdftotext"],
+    "scope": "The deterministic v4 accepted-artifact renderers, including the PRD REVTeX manuscript layout; arbitrary authored TeX and every Unicode glyph are not covered",
+    "validation": "Tool/package presence is not PDF compilation, visual QA, or scientific acceptance",
+    "automaticSystemInstallation": false
+  },
+  "support": {
+    "fullEnvironment": "Windows x64 CPython 3.14.5; captured installed baseline and dependency consistency verified locally",
+    "otherPlatforms": "Core Node/standard-library Python tests may run separately; no full scientific environment parity is claimed",
+    "scientificReadiness": "Environment validation does not establish reproducibility of an API-authored program or journal readiness"
+  }
+}

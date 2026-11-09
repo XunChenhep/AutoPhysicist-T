@@ -1,0 +1,1 @@
+Your task is in the directory {{PACKET}}. Start by reading {{PACKET}}\INSTRUCTION.txt.
