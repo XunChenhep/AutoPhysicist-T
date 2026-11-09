@@ -508,7 +508,7 @@ const notTaken = (action: string, options: string[]) => `--action ${action} does
   + `${options.length > 1 ? "them" : "it"}. It takes ${TAKES[action]}. Nothing was written, sent or recorded.`;
 // The pairings of an action with an option it does not take (and the options refused). Review fix batch 3 (finding idx 7) moved the list out of
 // the test below, unchanged, for the test of batch 3 at the end of this file.
-const NOT_TAKEN_PYTHON = "C:/fixture/python.exe";
+const NOT_TAKEN_PYTHON = path.resolve("fixture", "python.exe");
 const NOT_TAKEN_CASES: [Record<string, unknown>, string[]][] = [
   [{ action: "stop", model: "blind-relay/x" }, ["model"]],
   [{ action: "auto-on", model: "blind-relay/x" }, ["model"]],

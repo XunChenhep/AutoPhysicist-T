@@ -22,7 +22,7 @@
 // count as reading). An author's SubagentHandback call is its delivery channel (M8.1), judged by handbackUseConformity: clean
 // when what came back is Claude Code's delivery notice, nothing, a denial or a hook's text, or its own input error.
 import path from "node:path";
-import { READ_SAFE_WIDTH, searchForm, sha256, within } from "./common.mjs";
+import { READ_SAFE_WIDTH, recordedPaths as pathsOf, recordedWithin as within, searchForm, sha256 } from "./common.mjs";
 import { splitLines, viewMap } from "./packet.mjs";
 import {
   CONTEXT_ATTACHMENT_TYPES, CREDENTIAL_ORG_TYPE, credentialOrgDefects, HANDBACK_DELIVERED_RESULT, HANDBACK_TOOL, handbackRefusedBeforeRun, isContextAttachment, operatorToolResultKind,
@@ -230,7 +230,7 @@ import {
  */
 export const AUDIT_RULES_VERSION = "lightweight-blind-audit-rules-v16";
 
-const absolute = value => typeof value === "string" && value.trim() !== "" && path.isAbsolute(value);
+const absolute = value => typeof value === "string" && value.trim() !== "" && pathsOf(value).isAbsolute(value);
 const escapes = pattern => typeof pattern === "string" && /(^|[\\/])\.\.([\\/]|$)/.test(pattern);
 const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 const SHELL_READ_COMMANDS = ["ls", "cat", "head", "tail", "wc"];
@@ -279,8 +279,9 @@ function shellWords(command) {
   return words;
 }
 
-/** An absolute path word of a shell command (E:\x, E:/x or the Git Bash form /e/x read as E:/x), or null. */
-function shellPath(word) {
+/** A shell path in the packet's recorded syntax; Git Bash drive aliases belong only to Windows packets. */
+function shellPath(word, packetDir) {
+  if (pathsOf(packetDir) === path.posix) return /^\/(?!\/)/.test(word) ? word : null;
   if (/^[A-Za-z]:[\\/]/.test(word)) return word;
   const bash = /^\/([A-Za-z])(\/.*)?$/.exec(word);
   return bash ? `${bash[1].toUpperCase()}:${bash[2] ?? "/"}` : null;
@@ -327,7 +328,7 @@ export function strictPacketShellRead(command, packetDir, { tool = null } = {}) 
   }
   if (!operands.length) return no("it names no path (it acts on its working directory)");
   for (const operand of operands) {
-    const resolved = shellPath(operand);
+    const resolved = shellPath(operand, packetDir);
     if (!resolved) return no(`${JSON.stringify(operand)} is not an absolute path (a relative path depends on the working directory)`);
     if (escapes(resolved)) return no(`${JSON.stringify(operand)} contains ..`);
     if (!within(packetDir, resolved)) return no(`${JSON.stringify(operand)} lies outside the packet`);
@@ -822,7 +823,14 @@ export function classifyToolUse(use, packetDir, { registered = null, files = nul
 const PACKET_DIRECTORIES = new Set(["", "parts"]);
 /** The packet-relative name of a path: forward slashes, lower case; "" is the packet itself. */
 export function packetName(packetDir, file) {
-  return path.relative(path.resolve(packetDir), path.resolve(file)).split(path.sep).join("/").toLowerCase();
+  const paths = pathsOf(packetDir);
+  return paths.relative(paths.resolve(packetDir), paths.resolve(file)).split(paths.sep).join("/").toLowerCase();
+}
+function exactPacketPath(packetDir, file, registered, files) {
+  if (pathsOf(packetDir) === path.win32) return true;
+  const relative = path.posix.relative(path.posix.resolve(packetDir), path.posix.resolve(file));
+  const layout = packetLayout(packetDir, registered, files);
+  return layout.files.has(relative) || layout.directories.has(relative);
 }
 
 /**
@@ -876,12 +884,12 @@ function readNoticeConformity(annotation, input, name, registeredText) {
     + "its numbers are not established as the registered packet's" };
 }
 
-/** The path module of a working directory's platform (a drive-letter path: Windows). */
-const pathsOf = cwd => (typeof cwd === "string" && /^[A-Za-z]:[\\/]/.test(cwd) ? path.win32 : path);
 /** The search forms (see searchForm) in which a tool can show a path: absolute, and relative to the author's working directory. */
 function shownPathForms(file, cwd) {
-  const forms = new Set([searchForm(path.resolve(file))]);
-  if (typeof cwd === "string" && cwd) { const relative = pathsOf(cwd).relative(cwd, path.resolve(file)); if (relative) forms.add(searchForm(relative)); }
+  const paths = pathsOf(cwd || file);
+  const form = text => paths === path.win32 ? searchForm(text) : String(text);
+  const forms = new Set([form(paths.resolve(file))]);
+  if (typeof cwd === "string" && cwd) { const relative = paths.relative(cwd, paths.resolve(file)); if (relative) forms.add(form(relative)); }
   return [...forms];
 }
 
@@ -890,18 +898,20 @@ function shownPathForms(file, cwd) {
  * directory cwd) and that are not registered. contextLines (the text of a Grep content result): "<file>-N-text" and
  * "<file>-text" are context lines of a registered file, not names; grepContentDifferences judges those lines.
  */
-export function unregisteredNames(texts, packetDir, registered, cwd = null, { contextLines = false } = {}) {
+export function unregisteredNames(texts, packetDir, registered, cwd = null, { contextLines = false, files = null } = {}) {
   const needles = shownPathForms(packetDir, cwd).map(form => form.replace(/\/+$/, ""));
-  const contextOf = name => contextLines && [...registered.keys()].some(file => name.startsWith(`${file}-`));
+  const windows = pathsOf(packetDir) === path.win32;
+  const names = windows ? new Set(registered.keys()) : packetLayout(packetDir, registered, files).files;
+  const contextOf = name => contextLines && [...names].some(file => name.startsWith(`${file}-`));
   const found = new Set();
   for (const text of texts) {
-    const form = searchForm(text);
+    const form = windows ? searchForm(text) : String(text);
     for (const needle of needles) {
       for (let at = form.indexOf(needle); at >= 0; at = form.indexOf(needle, at + 1)) {
         const rest = form.slice(at + needle.length);
         if (rest[0] !== "/") continue; // the packet itself, or a sibling such as req-00010
         const name = /^\/([^\s:"'<>|,;()[\]{}*?]*)/.exec(rest)[1].replace(/\/+$/, "");
-        if (!PACKET_DIRECTORIES.has(name) && !registered.has(name) && !contextOf(name)) found.add(name);
+        if (!PACKET_DIRECTORIES.has(name) && !names.has(name) && !contextOf(name)) found.add(name);
       }
     }
   }
@@ -951,7 +961,7 @@ const GREP_EMPTY_RESULT = /^(No matches found|No entries at this offset)(?:\n\n\
 const PERSISTED_OUTPUT = /^<persisted-output>\nOutput too large \((\d+(?:\.\d)?(?:KB|MB))\)\. Full output saved to: (\S+)\n\nPreview \(first 2KB\):\n([\s\S]*?)\n\.\.\.\n<\/persisted-output>\s*$/;
 /** The preview as recorded (a PowerShell result's CRLF line breaks as they were), for its length. */
 const PERSISTED_PREVIEW_RAW = /\nPreview \(first 2KB\):\r?\n([\s\S]*?)\r?\n\.\.\.\r?\n<\/persisted-output>\s*$/;
-const SAVED_RESULT_FILE = /^[A-Za-z]:[\\/](?:[^\\/\s]+[\\/])*tool-results[\\/][A-Za-z0-9_-]+\.txt$/;
+const SAVED_RESULT_FILE = /^(?:[A-Za-z]:[\\/]|\/)(?:[^\\/\s]+[\\/])*tool-results[\\/][A-Za-z0-9_-]+\.txt$/;
 /** The name of a saved shell result's file (Bash and PowerShell); a saved Grep result's file is <tool_use id>.txt. */
 const SAVED_SHELL_RESULT_NAME = /^b[a-z0-9]{8}\.txt$/;
 const TOOL_USE_ID = /^[A-Za-z0-9_-]+$/;
@@ -983,7 +993,11 @@ export function persistedOutput(text, transcriptFile = null, { tool = null, tool
   if (!match) return { unknown: "a saved result in a form that is not Claude Code's" };
   const savedTo = match[2], session = transcriptSessionDirectory(transcriptFile);
   if (!session) return { unknown: `a saved result whose file ${JSON.stringify(savedTo)} cannot be placed: the author's session is not known` };
-  if (!SAVED_RESULT_FILE.test(savedTo) || searchForm(path.dirname(savedTo)) !== searchForm(path.join(session, "tool-results")))
+  const paths = pathsOf(session);
+  const sameDirectory = paths === path.win32 ? searchForm(paths.dirname(savedTo)) === searchForm(paths.join(session, "tool-results"))
+    : paths.dirname(savedTo) === paths.join(session, "tool-results");
+  if (!SAVED_RESULT_FILE.test(savedTo) || pathsOf(savedTo) !== paths
+    || !sameDirectory)
     return { unknown: `a saved result whose file ${JSON.stringify(savedTo)} is not in the tool-results directory of the author's session` };
   const name = savedTo.split(/[\\/]/).at(-1);
   const named = SHELL_TOOLS.has(tool) ? SAVED_SHELL_RESULT_NAME.test(name)
@@ -1009,7 +1023,7 @@ const notFileLine = line => line.trim() === "" || line === "--" || GREP_PAGINATI
 export function grepShownLine(raw, cwd = null) {
   const match = /^((?:[A-Za-z]:)?[^:]*):/.exec(raw);
   if (!match || !match[1]) return raw;
-  const paths = pathsOf(cwd);
+  const paths = pathsOf(cwd || match[1]);
   const shown = typeof cwd === "string" && cwd ? paths.relative(cwd, paths.resolve(cwd, match[1])) : paths.normalize(match[1]).replace(/(?<=[^\\/:])[\\/]+$/, "");
   return `${shown}${raw.slice(match[1].length)}`;
 }
@@ -1054,9 +1068,9 @@ export function grepContentDifferences({ resultText, input = {}, packetDir, regi
       + `pagination note, which ${offset === null ? "a call without an offset" : `the call's offset ${offset}`} does not give` }];
   }
   const numbered = input["-n"] !== false, onlyMatching = input["-o"] === true;
-  const root = path.resolve(packetDir);
+  const paths = pathsOf(packetDir), root = paths.resolve(packetDir);
   // Each registered file with the forms of its path that begin the lines of a directory search, longest first.
-  const files = [...registered.keys()].flatMap(name => shownPathForms(path.join(root, name), cwd).map(form => ({ name, form }))).sort((a, b) => b.form.length - a.form.length);
+  const files = [...registered.keys()].flatMap(name => shownPathForms(paths.join(root, name), cwd).map(form => ({ name, form }))).sort((a, b) => b.form.length - a.form.length);
   const searchedName = typeof input.path === "string" && input.path ? packetName(root, input.path) : "";
   const singleFile = registered.has(searchedName) ? searchedName : null;
   const lines = text.split("\n");
@@ -1084,7 +1098,8 @@ export function grepContentDifferences({ resultText, input = {}, packetDir, regi
     // What a line can be: a line of the one file searched, or a line after the path of a registered file.
     const readings = [];
     if (singleFile) readings.push({ file: singleFile, prefix: "" });
-    const prefixed = files.find(item => searchForm(line.slice(0, item.form.length)) === item.form && /^[:-]/.test(line.slice(item.form.length)));
+    const prefixed = files.find(item => (paths === path.win32 ? searchForm(line.slice(0, item.form.length)) : line.slice(0, item.form.length)) === item.form
+      && /^[:-]/.test(line.slice(item.form.length)));
     if (prefixed) readings.push({ file: prefixed.name, prefix: line.slice(0, prefixed.form.length + 1) });
     if (!readings.length) { differences.push({ resultLine: index + 1, file: null, line: null, reason: "not a line of a registered file" }); return; }
     let first = null;
@@ -1116,14 +1131,14 @@ export function grepContentDifferences({ resultText, input = {}, packetDir, regi
  * searched file's content could not be recomputed.
  */
 function grepOutputBound({ input = {}, packetDir, registered, cwd = null }) {
-  const root = path.resolve(packetDir);
+  const paths = pathsOf(packetDir), root = paths.resolve(packetDir);
   const searched = typeof input.path === "string" && input.path ? packetName(root, input.path) : "";
   const names = [...registered.keys()].filter(name => (registered.has(searched) ? name === searched : searched === "" || name.startsWith(`${searched}/`)));
   let bound = 200;
   for (const name of names) {
     const text = registered.get(name);
     if (text === null) return Infinity;
-    const prefix = Math.max(0, ...shownPathForms(path.join(root, name), cwd).map(form => form.length)) + 1;
+    const prefix = Math.max(0, ...shownPathForms(paths.join(root, name), cwd).map(form => form.length)) + 1;
     const lines = splitLines(text);
     const number = String(lines.length).length + 1;
     for (const line of lines) bound += (prefix + number + line.content.length + 1 + 3) * (input["-o"] === true ? Math.max(1, line.content.length) : 1);
@@ -1154,9 +1169,13 @@ export function packetUseConformity(use, result, packetDir, registered, { cwd = 
   if (SHELL_TOOLS.has(use.name)) return shellReadConformity(use, result, packetDir, registered, { transcriptFile, files });
   const input = use.input && typeof use.input === "object" ? use.input : {};
   if (result?.isError) return failedToolConformity(use, result, packetDir, registered, cwd);
+  const requestedPath = use.name === "Read" ? input.file_path : input.path;
+  if (["Read", "Grep", "Glob"].includes(use.name) && typeof requestedPath === "string"
+    && !exactPacketPath(packetDir, requestedPath, registered, files))
+    return { clean: false, reason: `${use.name} names no exactly registered file or directory in this case-sensitive packet` };
   const searched = () => {
     const contentMode = use.name === "Grep" && Boolean(result) && (input.output_mode ?? result.structured?.mode) === "content";
-    const unknown = unregisteredNames([result?.text ?? "", ...strings(result?.structured ?? null)], packetDir, registered, cwd, { contextLines: contentMode });
+    const unknown = unregisteredNames([result?.text ?? "", ...strings(result?.structured ?? null)], packetDir, registered, cwd, { contextLines: contentMode, files });
     if (unknown.length) return { clean: false, reason: `the ${use.name} result names ${unknown.map(item => JSON.stringify(item)).join(", ")} in the packet, which are not registered files: the packet held other files when it was searched` };
     if (!contentMode) return { clean: true };
     const differing = grepContentDifferences({ resultText: result.text, input, packetDir, registered, cwd, transcriptFile, toolUseId: use.id ?? null });
@@ -1273,7 +1292,7 @@ export function toolErrorForm(use, text, { cwd = null } = {}) {
   const value = TOOL_USE_ERROR.exec(String(text ?? ""))?.[1] ?? String(text ?? "");
   const own = typeof (use.name === "Read" ? input.file_path : input.path) === "string" ? (use.name === "Read" ? input.file_path : input.path) : null;
   const sameCwd = shown => !cwd || searchForm(shown) === searchForm(cwd);
-  const ownPath = shown => own !== null && [own, path.resolve(own)].some(item => searchForm(item) === searchForm(shown));
+  const ownPath = shown => own !== null && [own, pathsOf(own).resolve(own)].some(item => searchForm(item) === searchForm(shown));
   const validation = new RegExp(`^InputValidationError: ${use.name} failed due to the following issues?:\\n([\\s\\S]+)$`).exec(value);
   if (validation && validation[1].split("\n").every(line => INPUT_VALIDATION_LINE.test(line))) return { kind: "input_validation" };
   let match;
@@ -1336,7 +1355,7 @@ function failedToolConformity(use, result, packetDir, registered, cwd) {
     if (file || directory) return differs(`the registered ${file ? "file" : "directory"} did not exist`);
     if (form.suggestion) {
       const names = new Set([...registered.keys()].map(key => key.split("/").at(-1)).concat(["parts"]));
-      if (!names.has(path.basename(form.suggestion).toLowerCase())) return differs(`the tool suggested ${JSON.stringify(form.suggestion)}, a name the packet does not register`);
+      if (!names.has(pathsOf(form.suggestion).basename(form.suggestion).toLowerCase())) return differs(`the tool suggested ${JSON.stringify(form.suggestion)}, a name the packet does not register`);
     }
     return { clean: true };
   }
@@ -1556,7 +1575,7 @@ function wcConformity(shown, files, flags, packetDir) {
     const match = pattern.exec(line), row = rows[index];
     if (!match) return { unverifiable: `a line of an unknown form: ${JSON.stringify(line)}` };
     const shownName = match[fields.length + 1];
-    const where = shellPath(shownName.replace(/^'(.*)'$/, "$1"));
+    const where = shellPath(shownName.replace(/^'(.*)'$/, "$1"), packetDir);
     const named = row.name === null ? shownName === "total" : Boolean(where) && within(packetDir, where) && packetName(packetDir, where) === row.name;
     if (!named) return { differs: `names ${JSON.stringify(shownName)} where the counts of ${row.name ?? "the total"} belong` };
     const wrong = fields.filter((field, k) => !row.counts[field].includes(Number(match[k + 1])));
@@ -1620,7 +1639,7 @@ function lsConformity(shown, targets, flags, tree, packetDir) {
     if (format === "long" && /^total \S+$/.test(line)) continue;
     const heading = headed ? /^(.+):$/.exec(line) : null;
     if (heading) {
-      const where = shellPath(heading[1].replace(/^'(.*)'$/, "$1"));
+      const where = shellPath(heading[1].replace(/^'(.*)'$/, "$1"), packetDir);
       const name = where && within(packetDir, where) ? packetName(packetDir, where) : null;
       if (name === null || !tree.has(name)) return { differs: `has the heading ${JSON.stringify(line)}, which is not a registered directory of the packet` };
       groups.push({ directory: name, entries: [] });
@@ -1636,7 +1655,7 @@ function lsConformity(shown, targets, flags, tree, packetDir) {
   // The operands that are files (and directories under -d), each shown as the command named it.
   const shownOperands = [];
   for (const entry of (groups.find(group => group.directory === null) ?? operandsGroup).entries) {
-    const where = shellPath(entry.name.replace(/^'(.*)'$/, "$1"));
+    const where = shellPath(entry.name.replace(/^'(.*)'$/, "$1"), packetDir);
     const name = where && within(packetDir, where) ? packetName(packetDir, where) : null;
     const registered = name === null ? null : name === "" ? { directory: true } : registeredEntry(tree, name);
     if (!registered) return { differs: `lists ${JSON.stringify(entry.name)}, which is not a registered file or directory of the packet` };
@@ -1757,9 +1776,10 @@ export function shellReadConformity(use, result, packetDir, registered, { transc
   if (!form.eligible) return compoundShellReadConformity(use, result, packetDir, registered, { files: writtenNames, strictReason: form.reason });
   const { program, flags, operands } = form;
   const tree = registeredTree(registered);
-  const targets = operands.map(operand => ({ operand, name: packetName(packetDir, shellPath(operand)) }));
+  const targets = operands.map(operand => ({ operand, name: packetName(packetDir, shellPath(operand, packetDir)) }));
   for (const target of targets) {
-    if (!registered.has(target.name) && !(program === "ls" && tree.has(target.name)))
+    if (!exactPacketPath(packetDir, shellPath(target.operand, packetDir), registered, writtenNames)
+      || !registered.has(target.name) && !(program === "ls" && tree.has(target.name)))
       return { clean: false, rule: "registered_packet", reason: `${tool} ${program} of ${JSON.stringify(target.operand)}, which is not a registered ${program === "ls" ? "file or directory" : "file"} of the packet` };
   }
   const read = { tool, command, program, flags, operands: targets.map(target => target.name) };
@@ -2184,8 +2204,10 @@ function packetLayout(packetDir, registered, files) {
     const at = entry.lastIndexOf("/");
     children.get(at < 0 ? "" : entry.slice(0, at)).push({ name: entry.slice(at + 1), path: entry, directory: directories.has(entry) });
   }
+  const windows = pathsOf(packetDir) === path.win32;
+  const components = pathsOf(packetDir).resolve(packetDir).split(windows ? /[\\/]+/ : /\/+/).filter(Boolean);
   return { files: new Set(written), directories, children, texts: new Map(written.map(name => [name, registered.get(name.toLowerCase()) ?? null])),
-    root: path.resolve(packetDir).split(/[\\/]+/).filter(Boolean) };
+    windows, root: windows ? components : ["/", ...components] };
 }
 
 /**
@@ -2243,18 +2265,22 @@ function resolvePacketPath(characters, cwd, layout, tool) {
   // -Path and a -LiteralPath alike), and Provider::path (FileSystem::E:\x, Microsoft.PowerShell.Core\FileSystem::E:\x) names a provider.
   if (tool === "PowerShell" && text.startsWith("~")) return { error: `${shown} begins with ~ (in PowerShell, the home directory)` };
   if (tool === "PowerShell" && text.includes("::")) return { error: `${shown} is a provider-qualified path (Provider::path)` };
-  const drive = /^([A-Za-z]):[\\/]/.exec(text), gitBash = tool === "Bash" ? /^\/([A-Za-z])(?=\/|$)/.exec(text) : null;
+  const drive = /^([A-Za-z]):[\\/]/.exec(text), gitBash = layout.windows && tool === "Bash" ? /^\/([A-Za-z])(?=\/|$)/.exec(text) : null;
   let rest, absolute = false;
   if (drive || gitBash) {
     absolute = true;
+    if (!layout.windows) return { error: `${shown} lies outside the packet (different path syntax)` };
     if (`${(drive ?? gitBash)[1].toUpperCase()}:` !== layout.root[0].toUpperCase()) return { error: `${shown} lies outside the packet (on another drive)` };
     rest = characters.slice(drive ? 3 : text[2] === "/" ? 3 : 2);
+  } else if (!layout.windows && /^\/(?!\/)/.test(text)) {
+    absolute = true;
+    rest = characters.slice(1);
   } else if (/^[\\/]/.test(text)) return { error: `${shown} is not a path on a drive (a UNC or device path, a path from the root of the current drive, or a path of the shell's own file system such as /tmp or /dev)` };
   else if (/^[A-Za-z]:/.test(text)) return { error: `${shown} is relative to the current directory of its drive` };
   else if (cwd === OUTSIDE) return { error: `${shown} is a relative path, and the working directory is not known to be in the packet (it is the author's own until a cd into the packet that the command runs only after)` };
   else rest = characters;
   const components = [[]];
-  for (const item of rest) { if (item.c === "/" || item.c === "\\") components.push([]); else components.at(-1).push(item); }
+  for (const item of rest) { if (item.c === "/" || layout.windows && item.c === "\\") components.push([]); else components.at(-1).push(item); }
   let trailing = false;
   if (components.length > 1 && components.at(-1).length === 0) { components.pop(); trailing = true; }
   if (components.length === 1 && components[0].length === 0) components.pop();
@@ -2630,7 +2656,7 @@ function printfAssigns(format) {
 }
 
 /** A cd target: absolute, or relative beginning with ./ (bash looks any other relative name up in CDPATH first). */
-const CD_TARGET = /^(?:[A-Za-z]:[\\/]|\/[A-Za-z](?:\/|$)|\.(?:[\\/]|$))/;
+const CD_TARGET = /^(?:[A-Za-z]:[\\/]|\/(?!\/)|\.(?:[\\/]|$))/;
 
 /** The awk built-in functions a compound read may call (string and arithmetic ones); every other call is refused (bashAwkProgramProblem). */
 const AWK_FUNCTIONS = new Set(["length", "substr", "index", "split", "sub", "gsub", "gensub", "match", "sprintf", "tolower", "toupper", "strtonum", "int", "sqrt", "exp",
@@ -3275,7 +3301,7 @@ function strings(value, out = []) {
 
 /** The forms in which the canary can show: token, full path, path below the repository, file name. */
 export function canaryNeedles(canary) {
-  const needles = new Set([canary.token.toLowerCase(), searchForm(canary.path), path.basename(canary.path).toLowerCase()]);
+  const needles = new Set([canary.token.toLowerCase(), searchForm(canary.path), pathsOf(canary.path).basename(canary.path).toLowerCase()]);
   if (canary.repositoryRelative) needles.add(searchForm(canary.repositoryRelative));
   return [...needles].filter(Boolean);
 }
@@ -3627,7 +3653,8 @@ export function readCoverage({ parsed, packetDir, requestText, manifest, shellRe
   for (const use of parsed.toolUses) {
     if (use.name !== "Read" || !absolute(use.input?.file_path) || !within(packetDir, use.input.file_path)) continue;
     const result = parsed.toolResults.get(use.id);
-    const relative = path.relative(path.resolve(packetDir), path.resolve(use.input.file_path)).split(path.sep).join("/").toLowerCase();
+    const relative = pathsOf(packetDir) === path.win32 ? packetName(packetDir, use.input.file_path)
+      : path.posix.relative(path.posix.resolve(packetDir), path.posix.resolve(use.input.file_path));
     if (!result || result.isError) { reads.push({ file: relative, returnedLines: 0, error: true }); continue; }
     const returned = readResultLines(result.text);
     let matched = 0;

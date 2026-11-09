@@ -265,7 +265,7 @@ test("review 4, 5 and 6: attachments that are not Claude Code's own context, tex
 });
 
 test("review 7 and 14: the strict shell form is printable ASCII and, in PowerShell, whole words; a comma is refused in Bash too", () => {
-  const packet = path.join(path.parse(process.cwd()).root, "bp", "0a1b2c3d", "req-0001");
+  const packet = path.win32.join("E:\\", "bp", "0a1b2c3d", "req-0001");
   const strict = (command: string, tool = "PowerShell") => blind.audit.strictPacketShellRead(command, packet, { tool }).eligible;
   // PowerShell reads 'IN''DEX.txt' as IN'DEX.txt, 'a'b as two arguments, and a quoted '-Name' as a path.
   assert.equal(strict(`cat '${packet}\\IN''DEX.txt'`), false);
@@ -365,7 +365,7 @@ test("review 14: guards: PowerShell output that is not the registered packet, a 
     }
   });
   await t.test("a strict read with no result recorded showed nothing: clean, checked as none", () => {
-    const packet = path.join(path.parse(process.cwd()).root, "bp", "0a1b2c3d", "req-0001");
+    const packet = path.win32.join("E:\\", "bp", "0a1b2c3d", "req-0001");
     const registered = new Map<string, string | null>([["index.txt", "Index.\n"]]);
     const verdict = blind.audit.shellReadConformity({ name: "Bash", input: { command: `tail -f "${packet}/INDEX.txt"` } }, undefined, packet, registered);
     assert.deepEqual([verdict.clean, verdict.read?.check], [true, "none"]);

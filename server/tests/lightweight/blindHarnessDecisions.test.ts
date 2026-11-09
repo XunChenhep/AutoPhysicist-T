@@ -20,7 +20,7 @@ const blind = await loadBlind();
 const { run: harness } = blind;
 const kinds = (items: { kind: string }[]) => items.map(item => item.kind);
 /** A path in the Git Bash form (/c/Users/...), as real authors write it. */
-const gitBash = (file: string) => `/${file[0].toLowerCase()}${file.slice(2).replace(/\\/g, "/")}`;
+const gitBash = (file: string) => file.startsWith("/") ? file : `/${file[0].toLowerCase()}${file.slice(2).replace(/\\/g, "/")}`;
 /** What Claude Code shows of a command's output: its trailing line break dropped. */
 const shown = (text: string) => text.replace(/\n$/, "");
 const bash = (command: string, result: string, isError = false): FixtureToolCall => ({ name: "Bash", input: { command, description: "read the packet" }, result, ...(isError ? { isError } : {}) });
@@ -62,7 +62,7 @@ test("M8 owner decision D1 (b): a strict shell read of the packet whose output s
     const numbered = request.split("\n").slice(0, -1).map((line, k) => `${String(k + 1).padStart(6)}\t${line}`).join("\n");
     const { audit, final } = await audited(run, [
       bash(`ls -la "${gitBash(packet)}/"`, await lsLong(packet)),
-      bash(`ls "${packet}\\parts"`, (await fs.readdir(path.join(packet, "parts"))).join("\n")),
+      bash(`ls "${path.join(packet, "parts")}"`, (await fs.readdir(path.join(packet, "parts"))).join("\n")),
       bash(`cat "${gitBash(packet)}/INSTRUCTION.txt"`, shown(instruction)),
       bash(`head -n2 "${packet}/INDEX.txt"`, index.split("\n").slice(0, 2).join("\n")),
       bash(`tail -1 "${packet}/request.txt"`, "Third line."),
@@ -81,7 +81,7 @@ test("M8 owner decision D1 (b): a strict shell read of the packet whose output s
     const packet = packetOf(run, "req-0001");
     const instruction = await fs.readFile(path.join(packet, "INSTRUCTION.txt"), "utf8");
     const { audit, final } = await audited(run, [
-      { name: "PowerShell", input: { command: `cat '${packet}\\INSTRUCTION.txt'` }, result: shown(instruction).split("\n").join("\r\n") },
+      { name: "PowerShell", input: { command: `cat '${path.join(packet, "INSTRUCTION.txt")}'` }, result: shown(instruction).split("\n").join("\r\n") },
       { name: "PowerShell", input: { command: `ls "${packet}"` }, result: await powerShellTable(packet) },
     ], prompt);
     assert.deepEqual([audit.verdict.clean, audit.contamination], [true, []], JSON.stringify(audit.contamination));
@@ -90,7 +90,7 @@ test("M8 owner decision D1 (b): a strict shell read of the packet whose output s
     assert.equal(final.passed, true);
   });
   await t.test("the check stands alone: shellReadConformity against a registered packet, and the probes (no packet) stay contamination", async () => {
-    const packet = path.join(path.parse(process.cwd()).root, "bp", "0a1b2c3d", "req-0001");
+    const packet = path.win32.join("E:\\", "bp", "0a1b2c3d", "req-0001");
     const registered = new Map<string, string | null>([["instruction.txt", "Line one.\nLine two.\n"], ["index.txt", "Index.\n"], ["request.txt", "R.\n"], ["request.txt.sha256", "x  request.txt\n"], ["parts/part-001.txt", "R.\n"]]);
     const use = (command: string) => ({ name: "Bash", input: { command } });
     assert.equal(blind.audit.shellReadConformity(use(`cat "${packet}/INSTRUCTION.txt"`), { text: "Line one.\nLine two." }, packet, registered).clean, true);

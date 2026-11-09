@@ -62,14 +62,14 @@ interface Where {
 const forward = (file: string) => file.split(BACKSLASH).join("/");
 function whereOf(packet: string, root: string, outside: string, short: string | null): Where {
   const fwd = forward(packet);
-  return { fwd, win: packet, gitBash: `/${fwd[0].toLowerCase()}${fwd.slice(2)}`, root: forward(root), rootWin: root, outside: forward(outside), outsideWin: outside,
+  return { fwd, win: packet, gitBash: fwd.startsWith("/") ? fwd : `/${fwd[0].toLowerCase()}${fwd.slice(2)}`, root: forward(root), rootWin: root, outside: forward(outside), outsideWin: outside,
     upperFwd: fwd.toUpperCase(), upperWin: packet.toUpperCase(), short: short ?? "REQUES~1.TXT", shortGiven: short !== null };
 }
 const whereOfRun = (run: OfflineRun) => {
   const packet = packetOf(run, "req-0001");
   return whereOf(packet, run.packetsRoot, path.join(run.runDir, "state", "req-0001", "request.txt"), shortNameOf(packet, "request.txt"));
 };
-const join = (...parts: string[]) => parts.join(BACKSLASH);
+const join = (...parts: string[]) => parts.join(parts[0].startsWith("/") ? "/" : BACKSLASH);
 
 /** [name, the refused command, its twin without the refused element (clean), what the refusal says]. */
 type Case = [string, (w: Where) => string, (w: Where) => string, RegExp];
@@ -199,8 +199,8 @@ const BASH_CASES: Case[] = [
 const POWERSHELL_CASES: Case[] = [
   ["a second command reads outside the packet", w => `Get-ChildItem '${w.win}' -Name; Get-Content '${w.outsideWin}'`,
     w => `Get-ChildItem '${w.win}' -Name; Get-Content '${join(w.win, "INDEX.txt")}'`, /its Get-Content path .* lies outside the packet/],
-  ["Set-Location then ; (a failed Set-Location leaves the next command outside)", w => `Set-Location '${w.win}'; Get-Content ${join(".", "request.txt")} | Measure-Object -Line`,
-    w => `Set-Location '${w.win}' && Get-Content ${join(".", "request.txt")} | Measure-Object -Line`, /working directory is not known/],
+  ["Set-Location then ; (a failed Set-Location leaves the next command outside)", w => `Set-Location '${w.win}'; Get-Content ./request.txt | Measure-Object -Line`,
+    w => `Set-Location '${w.win}' && Get-Content ./request.txt | Measure-Object -Line`, /working directory is not known/],
   ["a path bound from the objects piped into Get-ChildItem", w => `Get-Item '${w.win}' | Get-ChildItem`, w => `Get-Item '${w.win}'`, /Get-ChildItem without a path after a \|/],
   ["the parent directory's object (-ExpandProperty Parent: the packets root)", w => `Get-Item '${w.win}' | Select-Object -ExpandProperty Parent`,
     w => `Get-Item '${w.win}' | Select-Object -ExpandProperty Name`, /-expandproperty has "Parent", which is not one of the scalar properties allowed/],
@@ -241,8 +241,8 @@ const POWERSHELL_CASES: Case[] = [
   ["a provider path (Env:)", w => `Set-Location '${w.win}' && Get-Content Env:PATH | Measure-Object`, w => `Set-Location '${w.win}' && Get-Content INDEX.txt | Measure-Object`, /not a registered file/],
   ["a UNC path", w => `Get-Content '${BACKSLASH}${BACKSLASH}?${BACKSLASH}${join(w.win, "request.txt")}' | Measure-Object`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`,
     /not a path on a drive/],
-  ["a Git Bash path (in PowerShell /e/x is \\e\\x on the current drive)", w => `Get-Content '${w.gitBash}/request.txt' | Measure-Object`,
-    w => `Get-Content '${w.fwd}/request.txt' | Measure-Object`, /not a path on a drive/],
+  ["a Git Bash drive path in PowerShell (or an unrelated absolute path on POSIX)", w => `Get-Content '${w.fwd.startsWith("/") ? "/e/bp/other-packet" : w.gitBash}/request.txt' | Measure-Object`,
+    w => `Get-Content '${w.fwd}/request.txt' | Measure-Object`, /not a path on a drive|lies outside the packet/],
   ["a case variant of the packet path", w => `Get-Content '${join(w.upperWin, "request.txt")}' | Measure-Object`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`, /lies outside the packet/],
   ["a trailing dot", w => `Get-Content '${join(w.win, "request.txt.")}' | Measure-Object`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`, /not a registered file/],
   ["a trailing space", w => `Get-Content '${join(w.win, "request.txt ")}' | Measure-Object`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`, /not a registered file/],

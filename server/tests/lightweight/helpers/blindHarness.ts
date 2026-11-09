@@ -416,7 +416,27 @@ export async function startRelay(runtime: string, model = BLIND_MODEL, extraEnv:
     if (Date.now() > deadline) { child.kill(); assert.fail(`The relay did not start: ${log}`); }
     await new Promise(resolve => setTimeout(resolve, 25));
   }
-  return { origin, port, runtime, child, output: () => log, stop: async () => { if (child.exitCode === null) child.kill(); await closed; } };
+  const closedWithin = async (milliseconds: number): Promise<boolean> => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        closed.then(() => true),
+        new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), milliseconds); }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let stopping: Promise<void> | undefined;
+  const stop = () => stopping ??= (async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+    if (await closedWithin(1_000)) return;
+    // POSIX graceful shutdown can wait for this fixture's unanswered HTTP call.
+    // Terminate only the child started above, then require its close event.
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    if (!await closedWithin(5_000)) throw new Error("The owned test relay did not confirm close after shutdown.");
+  })();
+  return { origin, port, runtime, child, output: () => log, stop };
 }
 
 /** A fetch that only reaches loopback addresses (no provider, no network). */

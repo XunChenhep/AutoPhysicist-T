@@ -168,6 +168,15 @@ export function within(root, target, { allowRoot = true } = {}) {
   if (relative === "") return allowRoot;
   return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
+/** Pure transcript paths use the recorded path syntax, independently of the audit host. */
+export const recordedPaths = file => typeof file === "string" && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(file) ? path.win32 : path.posix;
+export function recordedWithin(root, target, { allowRoot = true } = {}) {
+  const paths = recordedPaths(root);
+  if (paths !== recordedPaths(target)) return false;
+  const relative = paths.relative(paths.resolve(root), paths.resolve(target));
+  if (relative === "") return allowRoot;
+  return relative !== ".." && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative);
+}
 /** Text search form of a path: lower case, forward slashes. */
 export const searchForm = file => String(file).replace(/\\/g, "/").toLowerCase();
 
