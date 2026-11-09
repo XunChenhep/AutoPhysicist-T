@@ -356,7 +356,7 @@ test("review 14: guards: PowerShell output that is not the registered packet, a 
       }
       if (change === "extra") rows.push(`-a----${"2026/9/26      9:58".padStart(28)}${"12".padStart(15)} notes.txt`);
       const table = ["", `    目录: ${packet}`, "", "", "Mode                 LastWriteTime         Length Name", "----                 -------------         ------ ----", ...rows, "", ""].join("\r\n");
-      const call: FixtureToolCall = change === "text" ? { name: "PowerShell", input: { command: `cat '${packet}\\INSTRUCTION.txt'` }, result: "Answer in three sections." }
+      const call: FixtureToolCall = change === "text" ? { name: "PowerShell", input: { command: `cat '${path.join(packet, "INSTRUCTION.txt")}'` }, result: "Answer in three sections." }
         : { name: "PowerShell", input: { command: `ls "${packet}"` }, result: table };
       await cleanAuthor(run, "req-0001", prompt, "Answer.\n", { tools: [...await readAllParts(packet), call] });
       await harness.publish(run.runDir, { epoch: 1, req: "req-0001" });

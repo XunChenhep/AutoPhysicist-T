@@ -294,7 +294,7 @@ const POWERSHELL_CASES: Case[] = [
   ["-PipelineVariable", w => `Get-Content '${join(w.win, "request.txt")}' -PipelineVariable v | Measure-Object`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`,
     /parameter -PipelineVariable is not one of those allowed/],
   ["~ after Set-Location (named as ~, not as a relative path)", w => `Set-Location '${w.win}' && Get-Content ${join("~", ".gitconfig")} | Measure-Object`,
-    w => `Set-Location '${w.win}' && Get-Content ${join(".", "INDEX.txt")} | Measure-Object`, /begins with ~ \(in PowerShell, the home directory\)/],
+    w => `Set-Location '${w.win}' && Get-Content ./INDEX.txt | Measure-Object`, /begins with ~ \(in PowerShell, the home directory\)/],
   // A parameter name that is only a key of Object.prototype (the cmdlets' parameter tables are plain objects).
   ["-constructor on Measure-Object", w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object -constructor x`, w => `Get-Content '${join(w.win, "request.txt")}' | Measure-Object`,
     /Measure-Object parameter -constructor is not one of those allowed/],

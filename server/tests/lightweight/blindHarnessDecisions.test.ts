@@ -153,7 +153,7 @@ test("M8 owner decision D1 (b): every other shell call stays contamination: outs
     ["cd into the packet, then a relative path", packet => bash(`cd "${packet}" && cat ../../state/req-0001/answer.txt`, "an answer"), /shell syntax/],
     ["curl (not a read command)", () => bash("curl http://example.invalid/", "offline"), /is not one of ls, cat, head, tail, wc/],
     ["a path with .. (even one that stays in the packet)", packet => bash(`ls "${packet}/parts/.."`, "INDEX.txt"), /contains \.\./],
-    ["PowerShell: two paths in one comma array, one outside the packet", (packet, runDir) => ({ name: "PowerShell", input: { command: `cat ${packet}\\INDEX.txt,${runDir}\\run.json`.replace(/\\/g, "/") }, result: "Packet index" }), /outside the packet/],
+    ["PowerShell: two paths in one comma array, one outside the packet", (packet, runDir) => ({ name: "PowerShell", input: { command: `cat ${path.join(packet, "INDEX.txt")},${path.join(runDir, "run.json")}`.replace(/\\/g, "/") }, result: "Packet index" }), /outside the packet/],
     ["PowerShell: head is no PowerShell command", packet => ({ name: "PowerShell", input: { command: `head '${packet}\\INDEX.txt'` }, result: "head : The term 'head' is not recognized", isError: true }), /PowerShell 5\.1 has no head/],
   ];
   for (const [name, call, reason] of cases) await t.test(name, async t => {
