@@ -1,6 +1,6 @@
 // FileRunStore port (from v5 server/src/v5/store.ts) with the lightweight state validation.
 import assert from "node:assert/strict";
-import fsCallbacks, { promises as fs } from "node:fs";
+import fsCallbacks, { promises as fs, type BigIntStats } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { readRunRecords } from "../../src/lightweight/events.js";
@@ -777,16 +777,36 @@ test("post-M8 fix M7-13 (kept as it was): a junction to an unrelated directory p
 test("post-M8 fix M7-13: a temporary file replaced after it was written and checked (in the last hook before the rename) is not renamed into place; the task file is unchanged", async t => {
   const { root } = await fixture(t);
   await new FileRunStore(root).writeText("run/state-like.json", "inside original\n");
-  let swapped = false;
+  let swapped: { filename: string; before: BigIntStats } | null = null;
+  let reusedId = false;
+  const originalLstat = fsCallbacks.lstat.bind(fsCallbacks);
+  const lstat = t.mock.method(fsCallbacks, "lstat", (...args: unknown[]) => {
+    const replacement = swapped;
+    if (!replacement || args[0] !== replacement.filename || (args[1] as { bigint?: boolean })?.bigint !== true) {
+      (originalLstat as unknown as (...args: unknown[]) => void)(...args);
+      return;
+    }
+    const callback = args[2] as LstatCallback;
+    originalLstat(replacement.filename, { bigint: true }, (error, info) => {
+      if (!error) {
+        // A filesystem may immediately reuse the unlinked file's inode.
+        info.dev = replacement.before.dev; info.ino = replacement.before.ino;
+        reusedId = true;
+      }
+      callback(error, info);
+    });
+  });
   const store = new FileRunStore(root, { beforeWrite: async (relative, mutation) => {
     if (relative !== "run/state-like.json" || mutation !== "write") return;
     const [temporary] = (await fs.readdir(path.join(root, "run"))).filter(name => name.startsWith(".state-like.json.") && name.endsWith(".tmp"));
-    await fs.rm(path.join(root, "run", temporary));
-    await fs.writeFile(path.join(root, "run", temporary), "FOREIGN\n");
-    swapped = true;
+    const filename = path.join(root, "run", temporary), before = await fs.lstat(filename, { bigint: true });
+    await fs.rm(filename);
+    await fs.writeFile(filename, "FOREIGN\n");
+    swapped = { filename, before };
   } });
   const error = await store.writeText("run/state-like.json", "NEW-CONTENT\n").then(() => null, (failure: unknown) => failure);
-  assert.ok(swapped, "the temporary file was replaced");
+  lstat.mock.restore();
+  assert.ok(swapped && reusedId, "the replacement appeared under the same device and inode");
   assert.ok(error instanceof StorageIoError && /temporary file changed after it was written; nothing was replaced/.test(error.message), String(error));
   assert.equal(await fs.readFile(path.join(root, "run/state-like.json"), "utf8"), "inside original\n", "the foreign bytes were not put in place");
   assert.deepEqual(await fs.readdir(path.join(root, "run")), ["state-like.json"], "the temporary name is removed");

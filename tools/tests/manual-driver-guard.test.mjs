@@ -21,7 +21,9 @@ function sourceRequest(stageId = "source_formula_ledger") {
   return { record, metadata };
 }
 async function fixture(run) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ap-manual-driver-guard-"));
+  // The runner may report its trusted temporary directory via a Windows alias.
+  const tempRoot = await fs.realpath(os.tmpdir());
+  const root = await fs.mkdtemp(path.join(tempRoot, "ap-manual-driver-guard-"));
   const runtime = path.join(root, "relay"), builder = path.join(root, "answer-builder.mjs");
   await Promise.all(["inbox", "outbox", "done"].map(name => fs.mkdir(path.join(runtime, name), { recursive: true })));
   const { record, metadata } = sourceRequest();

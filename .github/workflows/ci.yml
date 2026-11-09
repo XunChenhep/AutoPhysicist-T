@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -89,6 +90,7 @@ jobs:
         run: npm run verify
         env:
           CI: "true"
+          AP_LW_HOSTED_CORRECTNESS: "true"
           AP_LW_SOURCE_ONLY_TESTS: "true"
           AP_ALLOW_UNSANDBOXED_MODEL_TERMINAL: "false"
           AP_AUTO_RESEARCH_HEARTBEAT_MS: "0"

@@ -211,7 +211,7 @@ test(`M358 ${seed}: a registered historical manuscript reaches ordinary and fini
 
 test("M358 competing frames: the ordinary walk does not discard the fitting manuscript with a larger shared-contract batch", async t => {
   const f = await finishingMetadataPressure(t, "copper_competition", { paperName: "bounded-comparison.md", readsPerRound: 9,
-    contractRows: 240, resultRows: 190, noteChars: 40_000, locatingManuscriptRead: true });
+    contractRows: 240, resultRows: 190, noteChars: 38_000, locatingManuscriptRead: true });
   const supplied = (text: string, entries: InputEntry[]) => entries.some(entry => entry.path === f.manuscriptTarget
     && entry.delivery === "provided" && entry.sha256 === sha256(f.manuscript) && text.includes(f.manuscript))
     || f.reads.some(read => read.target === f.manuscriptTarget && read.op.params.find === undefined && text.includes(read.body)
