@@ -138,19 +138,40 @@ test('timeout/output caps and invalid operation ids still fail once without retr
 
 test('invalid saved environment cancels a known owned live fake but never touches a foreign saved PID', async t => {
   const f = await fixture(t); f.programs.script = () => ({ stdout: 'owned live\n', exit: 'hang' });
-  const request = op(f.root), running = f.tools.execute(request);
-  for (let attempts = 0; !f.programs.runs.length || !f.tools.running(f.root).length; attempts++) {
-    assert.ok(attempts < 500); await new Promise(resolve => setTimeout(resolve, 2));
-  }
-  const ownPid = f.programs.runs[0].pid, foreignPid = 4999999;
+  const request = op(f.root), recordPath = executionPaths(request.opId).record;
+  let resolveRecorded!: (record: ExecutionRecord) => void;
+  let readinessTimer: ReturnType<typeof setTimeout> | undefined;
+  const recorded = new Promise<ExecutionRecord>((resolve, reject) => {
+    resolveRecorded = resolve;
+    readinessTimer = setTimeout(() => reject(new Error('the fake running record was not published within 15 seconds')), 15_000);
+  });
+  const writeJson = FileRunStore.prototype.writeJson;
+  const publication = t.mock.method(FileRunStore.prototype, 'writeJson', async function(this: FileRunStore, relative: string, value: unknown) {
+    await writeJson.call(this, relative, value);
+    const record = value as ExecutionRecord;
+    if (this.root === f.root && relative === recordPath && record.status === 'running' && record.pid !== null)
+      resolveRecorded(structuredClone(record));
+  });
+  const running = f.tools.execute(request);
   try {
-    const record = await saved(f, request.opId);
-    await f.store.writeJson(executionPaths(request.opId).record, { ...record, pid: foreignPid,
+    // A live process entry precedes publication of its running record. Inject only
+    // after that real write resolves, so the fixture never races its own producer.
+    const record = await Promise.race([recorded, running.then(() => assert.fail('the fake run ended before its running record was published'))]);
+    publication.mock.restore();
+    const ownPid = f.programs.runs[0].pid, foreignPid = 4999999;
+    assert.equal(record.pid, ownPid);
+    await f.store.writeJson(recordPath, { ...record, pid: foreignPid,
       environment: { ...record.environment, localDirectories: '/foreign/not-owned' } });
     const recovered = await new PythonTools(f.programs.tools().internals.options).reconcile(request);
     assert.equal(recovered?.outcome, 'interrupted'); assert.deepEqual(f.programs.terminatedPids, [ownPid]);
     await running; assert.deepEqual(f.programs.running, []); assert.equal(f.programs.spawnCount, 1);
-  } finally { await f.programs.terminate(ownPid); await running; }
+  } finally {
+    clearTimeout(readinessTimer);
+    publication.mock.restore();
+    const ownPid = f.programs.runs[0]?.pid;
+    if (ownPid !== undefined) await f.programs.terminate(ownPid);
+    await running;
+  }
 });
 
 test('historical record missing environment metadata retains legacy accounting and does not create compact files', async t => {

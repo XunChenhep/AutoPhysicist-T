@@ -4077,8 +4077,8 @@
     },
     {
       "file": "server/tests/lightweight/pythonEnvironmentPaths.test.ts",
-      "sha256": "f4fc3d91cb682600fdae9a0c138686d06071ab9f8583ee69ad51b68e474c8869",
-      "byteLength": 15688
+      "sha256": "b1fdc01f3463fef3257ad8718120fdcb43cc494cea7d125538fb1f45f17ba275",
+      "byteLength": 16834
     },
     {
       "file": "server/tests/lightweight/pythonInstalledPackages.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "a927caf30ef435a9f7c4902f06b2f18fad76a614c182e21b3c1d1d4c9676046b"
+  "manifestSha256": "268e3561f330055a353fa3686a4163b07d72ef363d849c4f09bd6d37857756b6"
 }
