@@ -25,6 +25,35 @@ const commonUrl = new URL("../../../tools/lightweight/blind/common.mjs", import.
 const cliEnv = () => { const env = { ...process.env }; delete env.NODE_TEST_CONTEXT; return env; };
 const chainFiles = async (runDir: string) => (await fs.readdir(path.join(runDir, "chain"))).filter(name => !name.startsWith(".")).sort();
 const registeredRule = (audited: { contamination: { rule?: string; tool: string }[] }) => audited.contamination.filter(item => item.rule === "registered_packet").map(item => item.tool);
+for (const packet of ["E:/qa/01234567/req-0001", "/tmp/qa/01234567/req-0001"]) {
+  test("audit reads the packet in its recorded path syntax: " + packet, () => {
+    const file = packet + "/request.txt", registered = new Map([["request.txt", "One.\nTwo.\n"]]);
+    const settings = { tool: "Bash", registered, files: ["request.txt"] };
+    assert.equal(blind.audit.strictPacketShellRead('cat "' + file + '"', packet, { tool: "Bash" }).eligible, true);
+    assert.equal(blind.audit.compoundPacketShellRead('cd "' + packet + '" && cat request.txt | wc -l', packet, settings).eligible, true);
+    assert.equal(blind.audit.compoundPacketShellRead('cat "' + packet + '/../request.txt" | wc -l', packet, settings).eligible, false);
+    assert.equal(blind.audit.compoundPacketShellRead('cat "' + packet + '-other/request.txt" | wc -l', packet, settings).eligible, false);
+  });
+}
+
+test("POSIX packet paths stay case sensitive and a backslash in a Bash filename stays literal", async () => {
+  const packet = "/tmp/qa/packet", registered = new Map([["request.txt", "One.\n"]]);
+  const settings = { tool: "Bash", registered, files: ["request.txt"] };
+  assert.equal(blind.audit.strictPacketShellRead('cat "/tmp/QA/packet/request.txt"', packet, { tool: "Bash" }).eligible, false);
+  assert.equal(blind.audit.compoundPacketShellRead('cat "E:/qa/packet/request.txt" | wc -l', packet, settings).eligible, false);
+  assert.equal(blind.audit.compoundPacketShellRead('cat "/tmp/qa/packet\\request.txt" | wc -l', packet, settings).eligible, false);
+  assert.equal(blind.audit.shellReadConformity({ name: "Bash", input: { command: 'cat "/tmp/qa/packet/REQUEST.txt"' } },
+    { text: "One.\n" }, packet, registered, { files: ["request.txt"] }).clean, false);
+  const audit = await import(new URL("../../../tools/lightweight/blind/audit.mjs", import.meta.url).href);
+  assert.equal(audit.packetUseConformity({ name: "Read", input: { file_path: packet + "/REQUEST.txt" } },
+    { text: "1→One.\n" }, packet, registered, { files: ["request.txt"] }).clean, false);
+  const coverage = audit.readCoverage({
+    parsed: { toolUses: [{ id: "read", name: "Read", input: { file_path: packet + "/REQUEST.txt" } }],
+      toolResults: new Map([["read", { text: "1→One.\n", isError: false }]]) },
+    packetDir: packet, requestText: "One.\n", manifest: { parts: [] },
+  });
+  assert.equal(coverage.complete, false);
+});
 
 test("M8 audit: the packet as it was when read: a file added for a while, an INSTRUCTION.txt replaced and restored, a part shown with a line it does not have, and a packet changed at publication are contamination, though the packet is intact at the audit", async t => {
   await t.test("a file added after the claim, listed, searched and read, then removed before publication", async t => {
@@ -242,7 +271,7 @@ test("M8 audit (recheck round 1): grepContentDifferences reads each line form of
 
 test("M8 audit: a shell call has the strict form of a packet read only as one plain ls, cat, head, tail or wc of absolute packet paths; cd with \"..\", variables, substitutions, globs and relative paths do not, whatever paths they name", async () => {
   // A packet path of the neutral form (nothing is read: the check is on the command text).
-  const packet = path.join(path.parse(process.cwd()).root, "bp", "0a1b2c3d", "req-0002");
+  const packet = path.win32.join("E:\\", "bp", "0a1b2c3d", "req-0002");
   const gitBash = `/${packet[0].toLowerCase()}${packet.slice(2).replace(/\\/g, "/")}`;
   const strict = (command: string) => blind.audit.strictPacketShellRead(command, packet);
   for (const command of [`cat "${packet}/request.txt"`, `ls -la "${gitBash}/"`, `wc -l "${packet}\\request.txt" '${gitBash}/INDEX.txt'`])

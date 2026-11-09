@@ -86,6 +86,26 @@ jobs:
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
         run: npm run check:release
 
+      - name: Check recorded-path audit and self-test portability first
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}/server
+        run: >-
+          node --import tsx --test --test-concurrency=2
+          tests/lightweight/blindAuditRulesV16.test.ts
+          tests/lightweight/blindHarnessDecisions.test.ts
+          tests/lightweight/blindHarnessCompoundShell.test.ts
+          tests/lightweight/blindHarnessCompoundShellV8.test.ts
+          tests/lightweight/blindHarnessIntegrity.test.ts
+          tests/lightweight/blindHarnessRecheck.test.ts
+          tests/lightweight/blindHarnessReview.test.ts
+          tests/lightweight/blindM11aAuditV12.test.ts
+          tests/lightweight/blindAuthorExecution.test.ts
+          tests/lightweight/blindCredentialOrg.test.ts
+          tests/lightweight/blindInstructionV4.test.ts
+          tests/lightweight/blindControl.test.ts
+          tests/lightweight/blindSelftestPacket.test.ts
+          tests/lightweight/blindToolSelftestPacket.test.ts
+
       - name: Verify source, tests, and production builds
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
         run: npm run verify
@@ -123,7 +143,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y texlive-xetex texlive-latex-extra poppler-utils
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-publishers poppler-utils
 
       - name: Compile and rasterize the trusted synthetic math fixture (not scientific evidence)
         if: runner.os == 'Linux'

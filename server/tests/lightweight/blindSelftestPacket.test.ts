@@ -9,9 +9,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
+import { once } from "node:events";
 import path from "node:path";
 import test from "node:test";
-import { BLIND_MODEL, generateSelftestPacket, loadBlind, readAllParts, writeTranscript } from "./helpers/blindHarness.js";
+import { BLIND_MODEL, generateSelftestPacket, loadBlind, readAllParts, startRelay, writeTranscript } from "./helpers/blindHarness.js";
 import { tempDirectory } from "./helpers/taskFixture.js";
 
 async function setup(t: test.TestContext) {
@@ -32,6 +33,29 @@ const readMeta = async (selftest: string) => {
   const [callId] = await fs.readdir(path.join(tasks, taskId, "calls"));
   return JSON.parse(await fs.readFile(path.join(tasks, taskId, "calls", callId, "meta.json"), "utf8")) as { status: string };
 };
+
+test("the test relay stop escalates only its owned child after graceful shutdown stalls and concurrent stops share completion", { timeout: 15_000 }, async t => {
+  const root = await tempDirectory(t);
+  const relay = await startRelay(path.join(root, "relay"));
+  const closed = once(relay.child, "close");
+  const actualKill = relay.child.kill.bind(relay.child);
+  t.after(async () => {
+    if (relay.child.exitCode === null && relay.child.signalCode === null) actualKill("SIGKILL");
+    await closed;
+  });
+  const signals: string[] = [];
+  relay.child.kill = signal => {
+    signals.push(String(signal));
+    return signal === "SIGTERM" ? true : actualKill(signal);
+  };
+  const started = Date.now();
+  const first = relay.stop(), second = relay.stop();
+  assert.equal(first, second);
+  await Promise.all([first, second]);
+  assert.deepEqual(signals, ["SIGTERM", "SIGKILL"]);
+  assert.ok(Date.now() - started < 8_000);
+  assert.ok(relay.child.exitCode !== null || relay.child.signalCode !== null);
+});
 
 /**
  * M10b step 0 follow-up, item 2: a generation that fails after its run was made says what a rerun needs (initRun refuses the
@@ -102,7 +126,7 @@ test("M10b step 0: a self-test directory that is not empty, or options initRun r
 // writes: run.json, then its directories, the packets root last. That failure was thrown as it was, outside the generator's wrapping,
 // with part of a run in the directory: no SELFTEST_GENERATION_FAILED, and a rerun as it was (the procedure said the directory stays
 // empty) was refused as a directory that is not empty. Here the packets root's parent is a file, so its mkdir fails last.
-test("M10b step 0 follow-up review: initRun that fails while it writes (the packets root's parent is a file) is SELFTEST_GENERATION_FAILED: the directory holds what initRun wrote and needs to be new; the packets root was not made and may be given again once the cause is removed", { timeout: 120_000 }, async t => {
+test("M10b step 0 follow-up review: an invalid packets-root parent preserves an empty preflight or an honestly recorded partial initRun failure", { timeout: 120_000 }, async t => {
   const e = await setup(t);
   const parent = path.join(e.root, "bpfile");
   await fs.writeFile(parent, "a file where the packets root's parent directory is expected\n");
@@ -110,6 +134,18 @@ test("M10b step 0 follow-up review: initRun that fails while it writes (the pack
   const started = Date.now();
   const error = await rejectionOf(generateSelftestPacket({ selftest: e.selftest, canaryRecord: e.canaryRecord, packetsRoot, transcripts: e.claude }));
   assert.ok(Date.now() - started < 10_000);
+  // POSIX lstat can report ENOTDIR before initRun writes; Windows reaches mkdir.
+  // Both paths must leave the filesystem in the state described by the error.
+  if (error.code === "ENOTDIR") {
+    assert.ok(error.message.includes(packetsRoot), error.message);
+    assert.deepEqual(await fs.readdir(e.selftest), []);
+    assert.equal(await fs.lstat(packetsRoot).then(() => true, () => false), false);
+    assert.equal(await fs.readFile(parent, "utf8"), "a file where the packets root's parent directory is expected\n");
+    await fs.rm(parent);
+    const again = await generateSelftestPacket({ selftest: e.selftest, canaryRecord: e.canaryRecord, packetsRoot, transcripts: e.claude });
+    assert.equal(again.packet, path.join(packetsRoot, "req-0001"));
+    return;
+  }
   assert.equal(error.code, "SELFTEST_GENERATION_FAILED", error.message);
   const cause = error.cause as NodeJS.ErrnoException | undefined;
   assert.match(String(cause?.code), /^E[A-Z]+$/, "the cause is the file system's error, not a refusal of initRun");

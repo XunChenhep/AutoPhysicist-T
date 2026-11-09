@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "9b0a8168812a7da926259260f2b21506931a5ec45e2311bb349e9b5ba3d1782b",
+  "releaseFingerprint": "18ee7cfbc289fc8a165a3526e4494f3a785fba3222df4a2c4543bed9ebd2445e",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "7b7b41e21e693fc593f1bb246794938fafa5545536310b5c7bca5d45cf306356",
-      "byteLength": 6270
+      "sha256": "d63ddc2d795f1f982b6809fd0cf1189e5707be604fae72cb499391589f8bd25f",
+      "byteLength": 7325
     },
     {
       "file": ".gitignore",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "b4699bc3c829b90286e3053ec641f0924eb2dc8ff601005bd23a16016ddc521d",
+      "sha256": "602d2c7719a86d49e7c78747064f531e6188e3f6d09ccdb308fb6258e559ded5",
       "byteLength": 890
     },
     {
@@ -2897,8 +2897,8 @@
     },
     {
       "file": "server/tests/lightweight/blindControl.test.ts",
-      "sha256": "0dddba5922a754c1ca37c31e8630ba18c03874e09cc5f3e0ae94588518f7b2cd",
-      "byteLength": 69091
+      "sha256": "793ab6e102f9a755c613273580723a70c8903d4bc51eeece8aa6b4e89ba3e6b3",
+      "byteLength": 69105
     },
     {
       "file": "server/tests/lightweight/blindControlBudget.test.ts",
@@ -2957,18 +2957,18 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessCompoundShell.test.ts",
-      "sha256": "f3ebaadac345f204ef2e9bc1c2354f82b4c883f23a2eb4f9a8e7fd5c5ef8c387",
-      "byteLength": 62999
+      "sha256": "4f418d1776991e8851af01948a60ca3ff3f5e39aac2d13697644015ba3b0e6d2",
+      "byteLength": 63112
     },
     {
       "file": "server/tests/lightweight/blindHarnessCompoundShellV8.test.ts",
-      "sha256": "e982e4575aaff3e732eec9d8db487ab8c52b42eaa48f6fee06b2f15945d521c5",
-      "byteLength": 46293
+      "sha256": "70755b9110fc800d57688015b8e76f5e9a276daf8c46c7bb94781e73ff73fcb7",
+      "byteLength": 46354
     },
     {
       "file": "server/tests/lightweight/blindHarnessDecisions.test.ts",
-      "sha256": "a6b56097780237226fcc35565d1ab25a777c7f6d698cc43bcf773440f081249d",
-      "byteLength": 28548
+      "sha256": "6cc14b2346fa2a18addc408dbe2a277fbcb90bb11961057e2a97fa436f564541",
+      "byteLength": 28586
     },
     {
       "file": "server/tests/lightweight/blindHarnessHandback.test.ts",
@@ -2982,13 +2982,13 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessIntegrity.test.ts",
-      "sha256": "52bfee4be1d92fa6f2fc437829491bc8ad86a258e947648b2e92bbe7fe7135d9",
-      "byteLength": 54199
+      "sha256": "4bb44e57a1513c557b8614005ad82827259622045a5f9330f05d3f91c6f6b974",
+      "byteLength": 56573
     },
     {
       "file": "server/tests/lightweight/blindHarnessRecheck.test.ts",
-      "sha256": "9bf6be0a52c0daf144cc4e7e396d6ca5f174243372816b495516fc6b10ea63d5",
-      "byteLength": 16744
+      "sha256": "15f9c6d2e3f7f04da16fa3d34d4ac9e2b7ddd9091fdc25548f831265e4cf96d0",
+      "byteLength": 16726
     },
     {
       "file": "server/tests/lightweight/blindHarnessRecovery.test.ts",
@@ -2997,8 +2997,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessReview.test.ts",
-      "sha256": "0c844ed27b69cab3a2f92cb9b75a187611eb351b45a8e08d8f510d4feeca9ea9",
-      "byteLength": 35343
+      "sha256": "fc226671826892c2608a9df62a9a90c8f0f663beaa381250b948e562b0cead74",
+      "byteLength": 35307
     },
     {
       "file": "server/tests/lightweight/blindHarnessRun.test.ts",
@@ -3157,8 +3157,8 @@
     },
     {
       "file": "server/tests/lightweight/blindSelftestPacket.test.ts",
-      "sha256": "8e1ae12f1637624156d97db3a9fb4d8f32d2a732e987bcb9767ac2ce7210b156",
-      "byteLength": 23015
+      "sha256": "3d0911350d16e4932ed8c27f9c7669a051a286d730ce5160a32cbeadbfa25cb0",
+      "byteLength": 24703
     },
     {
       "file": "server/tests/lightweight/blindSelftestRoundTrip.test.ts",
@@ -3197,8 +3197,8 @@
     },
     {
       "file": "server/tests/lightweight/blindToolSelftestPacket.test.ts",
-      "sha256": "1eb4ea1de8ed820c6d54e9cceac83b5c1cc0b1fc26e47239bad1cddabd42983d",
-      "byteLength": 46241
+      "sha256": "0410076f9b7155c6a8cc5e36f55d7f70ed4ed0a181eb379893ca8a4ec9e7fe76",
+      "byteLength": 46264
     },
     {
       "file": "server/tests/lightweight/blindToolSelftestStages.test.ts",
@@ -3492,8 +3492,8 @@
     },
     {
       "file": "server/tests/lightweight/helpers/blindHarness.ts",
-      "sha256": "5985e610834bcef72f6739f99de5092ce9364cc48ab9d46954a61fe6a28c7808",
-      "byteLength": 70341
+      "sha256": "3f251ea214a214385cdf28dd62cc96869469326c79be8d720ef76edfa8babd90",
+      "byteLength": 71214
     },
     {
       "file": "server/tests/lightweight/helpers/blindMiniatureExport.ts",
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "f7c72fec762e8f83820f7d382c35fd59fd8c0f7ef7f4d7f25d1f54bcd1532c42",
+      "sha256": "dcecdeec04191fe9c494b021bd2e9e4fbfdd6de177818b1ecf1773270e71ce38",
       "byteLength": 887
     },
     {
@@ -7267,8 +7267,8 @@
     },
     {
       "file": "tools/lightweight/blind/audit.mjs",
-      "sha256": "1701a16d85bd6bf31a64dd91a524d5e1c74b7809d150a8a953d7bd62bde075a2",
-      "byteLength": 281460
+      "sha256": "a336e3f469ada8450d239f26e6b20592998531fcecc6247bfa57d4253c76bdcc",
+      "byteLength": 283468
     },
     {
       "file": "tools/lightweight/blind/auto-codex.mjs",
@@ -7412,8 +7412,8 @@
     },
     {
       "file": "tools/lightweight/blind/common.mjs",
-      "sha256": "97e64829e20850e0d87be37714922a550793265f46f5d1beca1997e14a5424c9",
-      "byteLength": 17160
+      "sha256": "40fd6c237fe6bf4f0f5605d05cb801436047359982c9b700ab84b8a45ebcb40e",
+      "byteLength": 17769
     },
     {
       "file": "tools/lightweight/blind/control.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "843062cf729823fa72b80baf5305b9ae8a2ca20e7323268bb2c611eb0d2ac562"
+  "manifestSha256": "79044cda900c47b2d79e01a425beda341c6501e040a2fc1363d901318d0b56b5"
 }

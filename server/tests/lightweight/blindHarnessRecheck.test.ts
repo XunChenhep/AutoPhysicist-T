@@ -137,7 +137,7 @@ test("recheck 2 (medium): a saved-output wrapper whose file name carries words i
 });
 
 test("recheck 2: a saved result counts only with Claude Code's file name, in a known author session, and with a preview of 1,000 to 2,000 characters", async t => {
-  const packet = path.join(path.parse(process.cwd()).root, "bp", "0a1b2c3d", "req-0001");
+  const packet = path.win32.join("E:\\", "bp", "0a1b2c3d", "req-0001");
   const session = "C:\\Users\\u\\.claude\\projects\\F--\\s1";
   const transcriptFile = `${session}\\subagents\\agent-a1.jsonl`;
   const registered = new Map<string, string | null>([["instruction.txt", "Line one.\n"], ["index.txt", "Index.\n"], ["request.txt", LONG_REQUEST],

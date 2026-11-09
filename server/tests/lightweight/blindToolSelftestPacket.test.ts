@@ -168,7 +168,7 @@ test("M11b fix: the tool-offering self-test carries the instance's task and send
   assert.deepEqual((await fs.readdir(selftest)).sort(), [".lightweight-instance", "app-data", "generator-summary.json", "relay-runtime", "run"]);
   const stepZero = summary.stepZero as Json;
   assert.equal(stepZero.executionConfig, `the instance's interpreter ${instanceInterpreter} (no program runs)`);
-  assert.match(stepZero.installedPackages, /^not listed at the save: the interpreter could not be started \(spawn [A-Z]+\)$/);
+  assert.match(stepZero.installedPackages, /^not listed at the save: the interpreter could not be started \(spawn (?:<the interpreter> )?[A-Z]+\)$/);
   assert.equal(JSON.parse(await fs.readFile(path.join(selftest, "app-data", "lightweight", "tasks", e.taskId, "service", "execution-config.json"), "utf8")).pythonExecutable, instanceInterpreter);
   const config = JSON.parse(await fs.readFile(path.join(run, "run.json"), "utf8"));
   assert.deepEqual([config.mode, config.carriedCalls.calls, config.carriedCalls.manifest, config.instruction.version], ["offline", e.callIds.length,

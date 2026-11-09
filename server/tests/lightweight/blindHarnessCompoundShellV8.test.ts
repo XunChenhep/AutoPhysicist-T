@@ -27,7 +27,7 @@ const transcripts = await import(blindUrl("transcripts.mjs")) as {
   classifyMetaText(text: string): { kind: string; source: string; continues: boolean };
 };
 const BACKSLASH = String.fromCharCode(92);
-const join = (...parts: string[]) => parts.join(BACKSLASH);
+const join = (...parts: string[]) => parts.join(parts[0].startsWith("/") ? "/" : BACKSLASH);
 const forward = (file: string) => file.split(BACKSLASH).join("/");
 
 /** The five M9 commands, as the authors wrote them (command text only; the packet path is <packet>). */
@@ -80,7 +80,7 @@ async function audited(run: OfflineRun, prompt: string, calls: Call[]) {
 interface Where { fwd: string; win: string; gitBash: string; outside: string; outsideWin: string }
 const whereOfRun = (run: OfflineRun): Where => {
   const win = packetOf(run, "req-0001"), fwd = forward(win), outsideWin = path.join(run.runDir, "state", "req-0001", "request.txt");
-  return { fwd, win, gitBash: `/${fwd[0].toLowerCase()}${fwd.slice(2)}`, outside: forward(outsideWin), outsideWin };
+  return { fwd, win, gitBash: fwd.startsWith("/") ? fwd : `/${fwd[0].toLowerCase()}${fwd.slice(2)}`, outside: forward(outsideWin), outsideWin };
 };
 
 /** [name, the refused command, its twin without the refused element (clean), what the refusal says]. */
