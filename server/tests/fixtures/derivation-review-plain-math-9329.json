@@ -1,0 +1,138 @@
+{
+  "artifactJson": {
+    "status": "needs_revision",
+    "artifactReadiness": "The negative common-action argument and its explicitly conditional identities are complete enough for an independent readiness decision. The artifact is not a valid equation chain for the contracted physical discrimination calculation: its required nonempty finite common-action family fails under the written assumptions. Retain the unresolved source typography and D3 boundary; do not reinterpret serialization completeness as scientific acceptance.",
+    "projectPublicationReadiness": "needs_repair: CL1-CL3 have not been established. The required finite source-family premise fails and compatible independent E-HOLD/D3 values and errors remain unavailable in the accepted materials. No calibrated family, physical higher-cumulant map, trust/error map, required precision or independent validation has been produced. The existing Research Contract does not authorize replacing these claims with a source audit or the particular singular limiting model.",
+    "journalLevelStatus": "needs_repair",
+    "summary": "Independent hand review finds no substantive algebraic defect in the stated conditional obstruction: common neutral potential forces the source warp to vanish; a common finite nonzero charged kinetic function then requires an exact quadratic E that no regular nondegenerate finite exponential source member supplies. The separate Maxwell test agrees. This is a failure of the original essential target premise, not a sign error that another execution pass or a numerical fit can repair. D3 independently remains unresolved. Return to Research Contract without claiming a journal-ready negative replacement.",
+    "checks": [
+      {
+        "id": "DR-SOURCE",
+        "label": "Source authority, coefficients and transcription boundary",
+        "status": "pass_with_condition",
+        "evidence": "The original source action and metric at main.tex lines 65-77, EOM block at 78-100, fff at 137-139, and AAA at 182-184 ground the derivation. All 75 indexed source-exact formula strings are retained in their unique convention locks; the 126 source-dependency dispositions include the four reported table rows. AAA is the sum of two logarithms, not a logarithm of the unmultiplied sum. The eight printed coefficients are preserved as source-reported values, without invented error bars or covariance. D4-D6 exact supplied text was inspected as separately bounded authority, not imported as replacement dynamics. The duplicated-plus potential typography and generic unparenthesized nested-integral scope remain unresolved; the clean action-derived constraint, not a silent edit of those source expressions, supports the argument. Source Manifest locator metadata is not falsely treated as an inspected full manifest body. Package text coverage is not every binary figure's content."
+      },
+      {
+        "id": "DR-BULK",
+        "label": "Action variation, radial equations and normalization",
+        "status": "pass_with_condition",
+        "evidence": "The common gravitational prefactor gives the stated Einstein equation with one-half of the matter stress tensor. Its five-dimensional trace yields equations[4]; the scalar and Maxwell variations yield equations[5]-[6]. With W=A-log(z/L), B=W' and U=B'+3B^2, the listed Christoffels produce equations[7], and the stated independent Ricci combinations give equations[8]-[9]. Expanding B reproduces the five printed EOMs. The explicit curvature/sign convention is a convention chosen for this calculation and verified against those equations, not something the source prints in full. The source AdS convention L=1 is retained. No boundary counterterm calculation or complete renormalized action has been demonstrated or inferred."
+      },
+      {
+        "id": "DR-SOURCE-SOLUTION",
+        "label": "Horizon data, determinant orientation and restricted consistency",
+        "status": "pass_with_condition",
+        "evidence": "The definitions in equations[10], the derivatives in equations[11] and the signed determinant H(r)J(z)-J(r)H(z) reproduce the accepted source fff, potential and blackening expressions in equations[12]. Both kernels are retained. Direct differentiation gives constant e^W f A_t'=-mu k/Delta and the blackening equation. The horizon and UV conditions are satisfied on their stated nonzero-denominator domain. This verifies those relations, not one common V(phi) or the full scalar equation across all states. Equations[10], [12] and [15] are accurately tagged consistency-verified rather than a newly solved globally valid family."
+      },
+      {
+        "id": "DR-COMMON-V",
+        "label": "Neutral common-potential obstruction and its hypotheses",
+        "status": "pass_with_condition",
+        "evidence": "For fixed finite source coefficients, the same printed scalar branch and UV value give identical phi(z) across neutral horizons, with no scalar inverse needed. In equations[13], H'>0 distinguishes the two horizon denominators; equality of V at the same phi forces C=HU+BH'=0 on their overlap. For y=H'/H, the two logarithmic derivative identities in equations[14] fix B/y=-1/4 from the regular UV asymptotic, then B'=B^2. The UV pole and normalization give A=0. Analyticity extends this only on the connected nonsingular component. The finite AAA alternatives d=0 or a=b=0 are exhaustive there. The scalar-warp relation then gives phi=0 and the neutral potential V(0)=-12. This is a conditional theorem about the stated continuous family with overlapping distinct neutral horizons, not all EMD models, isolated states, disconnected components or changed boundary problems."
+      },
+      {
+        "id": "DR-FLUX-MAXWELL",
+        "label": "Signed density, thermodynamic derivative and independent Maxwell route",
+        "status": "pass_with_condition",
+        "evidence": "Equations[15] preserve the oriented temperature, horizon-area entropy and signed density. Positive mu alone does not justify replacing the absolute-value density: the text additionally requires a connected physical f>0 patch, which makes k/Delta positive. The source rho-prime UV coefficient is distinguished from a radial derivative and equations[28] recover the flux normalization for finite nonzero c; singular UV cases are not divided through. On A=0, direct differentiation of s, T and rho yields equations[16] with the sign, factor six and denominator T_r shown. Integrability on a nonzero-mu, nondegenerate open thermodynamic patch then yields equations[17]. A check only at mu=0, one point or T_r=0 would not establish this result. The global absolute-value continuation remains unresolved and is not used to prove common-f impossibility."
+      },
+      {
+        "id": "DR-COMMON-F",
+        "label": "Independent charged obstruction and complete finite cases",
+        "status": "pass_with_condition",
+        "evidence": "With phi=0, one common finite nonzero kinetic function has only the value f(0)=f0, so the rewritten source fff independently forces E'=kz/f0 and E=1+qz^2. This route does not assume the pressure Maxwell identity or a density sign extension. Equations[18] compare every coefficient of (1+qt)(-c-2ht-3nt^2)=q: nonzero q successively forces n=h=c=0 and contradicts q; zero q forces E=1 and the singular Delta/fff denominators. A zero k at a fixed nonzero denominator is the excluded degenerate gauge sector. Thus no regular nondegenerate finite charged member meets the required common-action neutral-family hypotheses. This establishes the obstruction, not an admissible calibrated family."
+      },
+      {
+        "id": "DR-LIMIT",
+        "label": "Specific singular limit, scalar completion and restricted critical statement",
+        "status": "pass_with_condition",
+        "evidence": "The explicit fixed-scale path c=-epsilon, h=n=0, k=2 f0 epsilon, A=0 gives the written determinant expansion and equations[19]-[21]. Direct hand differentiation verifies the pressure coefficient 1/48 and both dp components in equations[29]. The scalar equation separately requires V_phi(0)=f_phi(0)=0. The derivation correctly states that finite-epsilon formulas are not valid common-action constant-scalar solutions. For the completed planar limiting model, T_r<0 on its physical positive-temperature branch excludes only that competing-horizon endpoint mechanism. It does not classify nonuniform or rescaled limits, extremal boundaries, other geometries, scalar instabilities or other phases. No numerical residual or source CEP reproduction is claimed."
+      },
+      {
+        "id": "DR-HIGHER-CUMULANTS",
+        "label": "Fixed-temperature derivatives, all stated orders and dimensions",
+        "status": "pass_with_condition",
+        "evidence": "The general definition differentiates p/T^4 with respect to dimensionless x=mu_B/T at fixed T. Since L(T)=0 and partial_x at fixed T equals T L, equations[22] have the correct T^(nu-4) factor and one fewer L on rho. Substitution independently gives chi2=T^-2 L rho, chi4=L^3 rho and chi6=T^2 L^5 rho. The second iterate in equations[25] includes both derivatives of v=T_mu/T_r with the correct signs. All three susceptibilities are dimensionless in the adopted normalization; mu_B=3 mu_q is retained. The new order nu is not the fitted source coefficient n. These expressions are conditional on a consistent pressure and regular T_r map; no physical high-order prediction is established on the failed source family."
+      },
+      {
+        "id": "DR-RECONSTRUCTION",
+        "label": "Taylor and Pade specializations and their domain",
+        "status": "pass_with_condition",
+        "evidence": "Equations[23] include the constant pressure term and the (2j)! normalization, with both analyticity and charge-reversal parity stated. Parity is not obtained from an absolute-value density. Equations[30] use Q_l(0)=1 and the declared coefficient-matching order; no unsupported degree, trusted pole domain or convergence result is claimed. Source lower-order reconstructions are not evidence for the current chi4/chi6 map or novelty. Repeated derivatives retain their fixed-T and normalization conditions."
+      },
+      {
+        "id": "DR-INTERVALS",
+        "label": "Conditional error origin and precision bound",
+        "status": "pass_with_condition",
+        "evidence": "Equations[24] and [27] apply to two nonempty scalar intervals at the same fixed thermodynamic point and one preselected nu in {4,6}. Comparing adjacent endpoints after adding nonnegative class-error bounds and two measurement half-widths gives g_nu>e_A+e_B+2u. Positive allowable u requires g_nu-e_A-e_B>0. This is a sufficient pointwise deterministic criterion, not a confidence level, optimal classifier or simultaneous domain guarantee. The direct-minus-reconstructed discrepancy is not a validated error bound. No envelope, tolerance, calibration covariance or precision value is manufactured from an empty family or transplanted from D6's different-model percentage."
+      },
+      {
+        "id": "DR-PLAN-COVERAGE",
+        "label": "All ten planned steps and explicit mathematical outputs",
+        "status": "needs_revision",
+        "evidence": "D-1 records source closure; D-2 displays adopted premises and worked bulk/radial formulas while retaining source typography and renormalization limits. D-3 supplies an explicit negative common-action condition and finite-case proof. D-4 displays flux and Maxwell identities but does not produce a globally valid source-family state function. D-5 displays a bounded singular example. D-6 displays the conditional fixed-T calculus, not a physical family map. D-7 explicitly gives the empty intersection in equations[26], not a fitted family. D-8/D-9 give a conditional discrepancy and interval inequality, not computed trust/precision maps or independent validation. D-10 carries these dispositions. The recorded four covered and six unresolved steps are not ten passes. The absent physical outputs are explicitly not asserted as existing; the root cause is the impossible unchanged-family premise, not an unproved intermediate equation used to pretend a positive result."
+      },
+      {
+        "id": "DR-EVIDENCE",
+        "label": "Current validated data, historical calibration and independent holdout",
+        "status": "needs_revision",
+        "evidence": "Latest DIV remains blocked. D1's 55 EOS rows and D2's 21 absolute baryon-fluctuation rows retain correlated interpolation, scale, ensemble and normalization limitations; printed points or separate articles are not independent samples. All 18 historical calibration-provenance markers remain, without a new fit filling undocumented source weights, optimizer or covariance. Neither acquired D3 source has supplied the contracted compatible independent value/error payload. In 2202.09184v2, continuum chi4 and finite-Nt=8 chi6 spline results cannot be conflated; the author DOI is not the numeric payload, and ensemble independence remains unresolved. D4-D6 are bounded exact-version theory/context authority, not missing covariance, replacement dynamics or current precision bounds. This independent CL3 gap survives the theoretical obstruction."
+      },
+      {
+        "id": "DR-CROSS-CONSISTENCY",
+        "label": "Independent identities and factual pre-computation obligations",
+        "status": "pass_with_condition",
+        "evidence": "The action common-f test and the thermodynamic Maxwell route independently imply the same necessary quadratic E. The limiting pressure is checked against independently supplied entropy/temperature and flux density. The higher-order handoff requires pressure-derived versus flux-derived routes, not repeating one implementation. Source-parameter regression and the reported CEP remain unperformed, with unknown source tolerances retained. Future diagnostics require an actual regular domain, numerical refinement and factually recorded outcomes, not an invented completed run. Absence of computation before its workflow stage is not by itself an algebraic failure; the closed negative premise test is what prevents the contracted computation."
+      },
+      {
+        "id": "DR-JOURNAL-TARGET",
+        "label": "Central claim viability and responsible repair ownership",
+        "status": "needs_revision",
+        "evidence": "The current Target requires a physically valid calibrated source family and an independently validated discrimination/precision result; the derived finite common-action set is empty under its stated hypotheses, and E-HOLD/D3 remains blocked. Neither code, a more flexible fit nor one more derivative repairs this while preserving the same action/family. A different action, boundary problem or negative central claim would require an explicitly accepted Research Contract and renewed target-specific novelty/evidence binding. The correct negative argument is not automatically a journal-level replacement. Therefore the responsible route is research_target_contract, not a fabricated passing calculation handoff or a route chosen to fit a workflow counter."
+      }
+    ],
+    "journalLevelIssues": [
+      "The unchanged essential CL1/CL2 family premise fails: the stated finite, regular, nondegenerate common-action source family has no admissible charged member spanning the required neutral states. The derived conditional obstruction is not the contracted physical map.",
+      "E-HOLD/D3 still lacks compatible independently justified higher-cumulant values and errors in the accepted material; ensemble overlap, covariance and continuum/finite-Nt compatibility remain unresolved, independently blocking CL3.",
+      "The source potential typography, generic nested-integral scope, global absolute-value density convention and unavailable historical calibration details remain explicit limitations. They may not be silently repaired, propagated as validated dynamics or filled by a new fit.",
+      "No actual calibrated family, validated high-order fluctuation/trust/precision map or external test has been generated. The particular singular limit and correct conditional identities do not authorize an audit-only or negative journal replacement of the current Target."
+    ],
+    "requiredJournalActions": [
+      "Research Contract must confront the empty-family premise and the separate D3 evidence gap. Produce a scientifically viable, explicitly authorized replacement if one can be justified; otherwise report no effective change and retain the original nonpassing target. Do not relabel missing inputs as planned, drop CL3 or change the action merely to obtain a pass.",
+      "Any real target/action/claim change must specify its defining equations, physical domain and evidence obligations, refresh target-specific novelty, rebind the Claim-Evidence Contract and revalidate dependent source/data/derivation authority. A changed identity is not the unchanged original target.",
+      "Before claiming independent validation, obtain actual compatible D3 values and errors with machine-readable provenance and establish ensemble independence or a justified dependence/covariance treatment. A DOI, successful archive download or an unrelated article is insufficient.",
+      "Preserve the derived obstruction and its assumptions as auditable evidence. If later Calculation-Need selects a bounded diagnostic, require an explicit lawful scope, regularity domain, independent identity checks and factual refinement/convergence outcomes; do not mistake such a diagnostic for restoration of CL1-CL3.",
+      "Keep original source transcription ambiguities and calibration-provenance limits visible until resolved by actual source authority. Numerical verification, source regression, uncertainty propagation and later manuscript/journal reviews remain future obligations, not completed results."
+    ],
+    "journalLevelChecks": [
+      "Direct source-grounding, all eight printed coefficients and 75 source-formula locks with unresolved typography retained.",
+      "Independent action-to-EOM, radial reduction, neutral common-potential and charged common-function finite-case audit.",
+      "Independent signed-flux/Maxwell identity, UV coefficient normalization and singular-limit pressure/scalar consistency audit.",
+      "Fixed-temperature normalization and dimensional substitution for chi2, chi4 and chi6; conditional Taylor/Pade and interval-bound scope audit.",
+      "All ten planned mathematical-output dispositions and complete 126-item source-dependency coverage, without equating coverage with pass.",
+      "Latest DIV precedence, D1/D2 dependence, 18 calibration markers, separate missing D3 holdout and bounded D4-D6 authority audit.",
+      "Original central claim, novelty/target-change boundary, numerical verification obligations and journal-readiness separation."
+    ],
+    "recommendation": "Return to Research Contract. The current derivation supplies a coherent conditional negative premise test, but it does not support the unchanged essential physics target. The fundamental_or_nonessential classification means fundamental for this essential target, not permission to treat CL1-CL3 as nonessential. Keep the independent D3 failure and all source limitations. Any later explicit workflow continuation must carry this nonpass; it cannot make the target or data scientifically ready.",
+    "repairRoute": "research_target_contract",
+    "blockingFailure": true,
+    "centralClaimDerivationGap": "fundamental_or_nonessential",
+    "loadBearingStepAudit": [
+      {"step":"D-1/D-2: source action, metric, EOM premises, UV/horizon conditions, fff/AAA and printed parameters at their exact Ledger/source locators; adoption is not derivation or global validity.","status":"adopted_from_source","loadBearing":true},
+      {"step":"D-2: common-prefactor variation and explicit radial Ricci combinations, equations[4]-[9], derived with the stated curvature/sign convention; direct derivatives of the source ansatz are separately derived in equations[11].","status":"derived_here","loadBearing":true},
+      {"step":"D-2: H/J source-kernel definitions and signed source solution identities, equations[10] and [12]; the adopted formulas are independently consistency-checked, not a newly solved common-action family.","status":"adopted_from_source","loadBearing":true},
+      {"step":"D-3: same scalar profile, horizon-separated potential and C=0 necessary condition, equations[13], derived without assuming scalar invertibility.","status":"derived_here","loadBearing":true},
+      {"step":"D-3: UV-fixed B/y identity, B'=B^2 and analytic finite-AAA reduction to A=phi=0, equations[14], on the written connected component.","status":"derived_here","loadBearing":true},
+      {"step":"D-4: source-oriented temperature, horizon-area entropy and signed flux density, equations[15], adopted and consistency-checked only on the stated physical/sign domain.","status":"adopted_from_source","loadBearing":true},
+      {"step":"D-4: independently differentiated Maxwell residual and exact quadratic-E identity, equations[16]-[17], on its nondegenerate open patch.","status":"derived_here","loadBearing":true},
+      {"step":"D-3/D-4: common f at constant scalar independently forces quadratic E; the complete coefficient cases in equations[18] exclude the regular nondegenerate finite charged family.","status":"derived_here","loadBearing":true},
+      {"step":"D-5: the one specified fixed-scale singular limit and separate scalar stationarity, equations[19]-[20], not a valid finite-epsilon family or all singular limits.","status":"derived_here","loadBearing":true},
+      {"step":"D-5: limiting pressure and independent thermodynamic derivatives, equations[21] and [29], excluding only its particular finite-temperature competing-horizon mechanism.","status":"derived_here","loadBearing":true},
+      {"step":"D-6: conditional fixed-T operator and explicit chi2/chi4/chi6 specializations, equations[22] and [25], derived but not evaluated on an admissible calibrated source family.","status":"derived_here","loadBearing":true},
+      {"step":"D-6: conditional analytic even Taylor and coefficient-matched Pade relations, equations[23] and [30], with parity and normalization but without convergence or physical prediction claims.","status":"derived_here","loadBearing":true},
+      {"step":"D-7: the empty intersection implication equations[26] follows from the proved common-action obstruction for any subsequently justified calibration set; it is not a claimed successful fit.","status":"derived_here","loadBearing":true},
+      {"step":"D-8/D-9: conditional same-point nonempty-interval separation and discrepancy relations, equations[24] and [27], with nonnegative error bounds and positive-allowance condition; no actual trust or precision map is asserted.","status":"derived_here","loadBearing":true},
+      {"step":"D-4/D-6: UV density coefficient relation equations[28], derived with its finite nonzero-c normalization restriction.","status":"derived_here","loadBearing":true}
+    ]
+  }
+}

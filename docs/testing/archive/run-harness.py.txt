@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+"""Build the real prompt for one stage offline, with any upstream state the fixture can reach.
+
+  python run-harness.py <stageId>
+
+The harness itself lives here, not in the engine tree: it is copied in, executed, and removed, so
+`eslint .`, the release fingerprint and the test glob never see it. The engine holds a paused run
+and a stray file under it is exactly the kind of thing that has cost hours before.
+"""
+import io, os, shutil, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SERVER = "E:/\u8bfe\u9898/autophysicistv4/server"
+LANDED = os.path.join(SERVER, "zzHarness.mts")
+stage = sys.argv[1]
+out = os.path.join(HERE, "harness-prompt-%s.txt" % stage)
+answer = os.path.join(HERE, "api-resp-H%s.txt" % stage)
+
+shutil.copyfile(os.path.join(HERE, "harness.mts"), LANDED)
+try:
+    r = subprocess.run(["npx", "tsx", "zzHarness.mts", stage, out, answer], cwd=SERVER, shell=True,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    sys.stdout.write(r.stdout or "")
+    if r.returncode != 0:
+        sys.stdout.write((r.stderr or "")[-2000:])
+        sys.exit("harness failed (exit %d)" % r.returncode)
+finally:
+    if os.path.exists(LANDED):
+        os.remove(LANDED)
+        print("(harness removed from the engine tree)")

@@ -1,24 +1,60 @@
 import express from "express";
 import cors from "cors";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { gunzipSync } from "node:zlib";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
 import { PDFParse } from "pdf-parse";
+import { DEFAULT_OPERATION_TIMEOUT_MS, resolveWorkflowTimeoutConfigFromEnv } from "../../shared/workflow-timeouts.mjs";
+import { candidateNoveltyMechanicalControl } from "../../shared/candidate-novelty-presentation.mjs";
+import { isAllowedLocalBrowserOrigin, LOCAL_RUNTIME } from "../../shared/local-runtime.mjs";
+import { requireLocalRuntimeWorkingDirectory } from "../../shared/local-runtime-paths.mjs";
+import { MODEL_CAPACITY_HTTP_JSON_BYTES } from "../../shared/model-capacity.mjs";
+import { rejectV4LegacySessionRequest } from "./v4/legacyBoundary.js";
+import { enforceV4RuntimeApiSurface } from "./v4/runtimeBoundary.js";
 import { StorageService } from "./services/storage.js";
 import { OrchestratorService } from "./services/orchestrator.js";
 import { normalizeScientificPlainText } from "./utils/documentText.js";
+import { buildSourceBundleFromArchive } from "./utils/sourceBundle.js";
+import { projectWorkflowNavigator } from "./services/workflowNavigatorProjection.js";
 import { fetchOpenAICompatibleModelCatalog, scanOllamaModelCatalog } from "./services/modelCatalog.js";
-import { RequestRuntimeRegistry } from "./services/requestRuntime.js";
+import {
+  handleRequestRuntimeConflict,
+  RequestRuntimeRegistry,
+} from "./services/requestRuntime.js";
 import { ProgramRunRuntimeRegistry } from "./services/programRunRuntime.js";
 import { PaperRunRuntimeRegistry } from "./services/paperRunRuntime.js";
 import { AutoResearchRuntimeRegistry } from "./services/autoResearchRuntime.js";
 import { WorkflowGenerationRunRuntimeRegistry } from "./services/workflowGenerationRunRuntime.js";
+import { secondsToRuntimeMilliseconds } from "./services/runtimeDeadline.js";
+import { createSessionAccessRouter, enforceSafeSessionId } from "./routes/sessionAccess.js";
+import { createWorkflowGenerationRunConflictHandler } from "./routes/workflowGenerationRunConflict.js";
+import { createStartupServer } from "./services/serverStartup.js";
+import { V4Controller } from "./v4/controller.js";
+import { V4SessionStore } from "./v4/sessionStore.js";
+import { V4MockProvider } from "./v4/mockProvider.js";
+import { createV4Router } from "./v4/routes.js";
+import { sourceLabProtocol } from "./v4/sourceLabProtocol.js";
+import { providedSourceProtocol } from "./v4/providedSourceProtocol.js";
+import { manualResearchProtocol } from "./v4/manualResearchProtocol.js";
+import { V4BlobStore } from "./v4/blobStore.js";
+import { CompactSessionStore } from "./v4/compactSessionStore.js";
+import { createConfigurableExecutionBridge } from "./v4/configurableExecutionBridge.js";
+import { preparePdfExternalEvidence } from "./v4/pdfExternalEvidence.js";
+import { V4SourceLabProvider } from "./v4/sourceLabProvider.js";
+import { V4PresentationService } from "./v4/presentation.js";
+import { V4WorkspaceMetadataStore } from "./v4/workspaceMetadata.js";
+import { createSettingsAuthorDefaults } from "./v4/workspaceAuthorDefaults.js";
+import { V4WorkspaceProjects } from "./v4/workspaceProjects.js";
+import { V4AutomaticDriver } from "./v4/automaticDriver.js";
+import { V4OriginalWorkspaceRuntime } from "./v4/originalWorkspaceRuntime.js";
+import { createOriginalWorkspaceRouter } from "./v4/originalWorkspaceRoutes.js";
+import { BACKEND_RELEASE_CONTRACT } from "./services/releaseContract.js";
+import { createReleaseWriteGuard } from "./services/releaseWriteGuard.js";
+import { resolveModelCatalogCredentials } from "./services/modelCredentialOrigin.js";
+import { DurableWorkflowRequestRegistry, handleWorkflowRequestReceiptConflict, WorkflowRequestReceiptConflictError, type ClaimedWorkflowRequest } from "./services/workflowRequestReceipts.js";
 import type {
-  EarlyFlowRunResult,
   ModelConfig,
   ResearchCitationPlanEntry,
   ResearchDataNeedItem,
@@ -29,9 +65,80 @@ import type {
   ResearchSession,
   SessionDocument,
 } from "./types.js";
+// lightweight-flow:begin
+import { createLightweightAuthorDefaults } from "./lightweight/authorDefaults.js";
+import { createLightweightFlow, mountLegacyGuard, mountLightweight } from "./lightweight/mount.js";
+import { V4StoreConflictError } from "./v4/sessionStore.js";
+import { V4WorkspaceMetadataInputError, V4WorkspaceMetadataNotFoundError } from "./v4/workspaceMetadata.js";
+import { legacyRootsFromEnvironment, mountLightweightLegacyHistory, prepareLightweightLegacyIndex } from "./lightweightLegacyReads.js";
+import { LegacyTaskReader } from "./lightweight/legacy/taskReader.js";
+import { mountLightweightLegacyExports } from "./lightweightLegacyExports.js";
+import { projectFinalDelivery } from "./v4/workspaceViews.js";
+// lightweight-flow:end
 
+const APP_ROOT = requireLocalRuntimeWorkingDirectory(import.meta.url, process.cwd(), "backend");
 const app = express();
+// A separate simulation-only controller; constructors perform no session writes or model calls.
+const v4ControlMock = new V4MockProvider();
+const v4SourceMock = new V4SourceLabProvider();
+const v4Controller = new V4Controller({
+  store: new CompactSessionStore({ store: new V4SessionStore(path.join(APP_ROOT, "app-data", "v4", "sessions")),
+    blobs: new V4BlobStore({ rootPath: path.join(APP_ROOT, "app-data", "v4", "blobs") }) }),
+  stageProtocols: [sourceLabProtocol, providedSourceProtocol, manualResearchProtocol],
+  provider: { mode: "simulation", complete: request => request.preparedInput
+    ? v4SourceMock.complete(request) : v4ControlMock.complete(request) },
+});
+// Explicit absolute configuration only. Constructors perform no execution or package installation.
+const v4WorkspaceProjects = new V4WorkspaceProjects(path.join(APP_ROOT, "app-data", "v4", "projects"));
+const v4Execution = createConfigurableExecutionBridge({ projects: v4WorkspaceProjects, controller: v4Controller,
+  ...(process.env.AUTOPHYSICIST_V4_PYTHON ? { legacy: { rootPath: path.join(APP_ROOT, "app-data", "v4", "executions"),
+    pythonExecutable: process.env.AUTOPHYSICIST_V4_PYTHON } } : {}) });
+const workflowTimeoutConfig = resolveWorkflowTimeoutConfigFromEnv(process.env);
 const storage = new StorageService();
+const v4AuthorDefaults = createSettingsAuthorDefaults(storage);
+const v4WorkspaceMetadata = new V4WorkspaceMetadataStore({ rootPath: path.join(APP_ROOT, "app-data", "v4", "workspace-metadata") });
+const v4Presentation = new V4PresentationService({ rootPath: path.join(APP_ROOT, "app-data", "v4", "presentations"),
+  readSession: id => v4Controller.read(id),
+  readAuthors: async id => (await v4WorkspaceMetadata.read()).items.find(item => item.sessionId === id)?.authors ?? [] });
+const v4Automatic = new V4AutomaticDriver({ rootPath: path.join(APP_ROOT, "app-data", "v4", "automatic-provider"), controller: v4Controller,
+  requestTimeoutMs: DEFAULT_OPERATION_TIMEOUT_MS,
+  readModels: () => storage.readModelsForDisplay(), resolveModel: async id => {
+    const model = (await storage.loadModelsForRuntime()).find(item => item.id === id);
+    if (!model) throw new Error("The selected API model is no longer registered."); return model;
+  } });
+const v4OriginalWorkspace = new V4OriginalWorkspaceRuntime({ controller: v4Controller, driver: v4Automatic, metadata: v4WorkspaceMetadata,
+  authorDefaults: v4AuthorDefaults,
+  projects: v4WorkspaceProjects, execution: v4Execution,
+  existingPython: async workspacePath => {
+    const python = (await storage.getRuntimeInfo(false, workspacePath)).python;
+    return python.detected && python.executable && path.isAbsolute(python.executable) ? python.executable : null;
+  },
+  readModels: () => storage.readModelsForDisplay(), workspacePath: async () => (await storage.loadSettings()).workspacePath });
+// lightweight-flow:begin
+// Lightweight forward flow (implementation plan 1.3, M5): only with AP_LIGHTWEIGHT_FLOW=1. With the flag
+// off, lightweight is null, the legacy router gets v4Presentation and v4WorkspaceMetadata as before, the
+// config answer is unchanged and mountLegacyGuard and mountLightweight do nothing, so every route behaves as in M4.
+const LIGHTWEIGHT_FLOW = process.env.AP_LIGHTWEIGHT_FLOW === "1";
+const lightweightAuthorDefaults = createLightweightAuthorDefaults(storage);
+const lightweight = LIGHTWEIGHT_FLOW ? createLightweightFlow({
+  appDataRoot: path.join(APP_ROOT, "app-data"), applicationRoot: APP_ROOT, models: storage, readDefaultAuthors: lightweightAuthorDefaults.read,
+  saveDefaultAuthors: lightweightAuthorDefaults.save,
+  detectPython: async () => {
+    const python = (await storage.getRuntimeInfo(false)).python;
+    return python.detected && python.executable && path.isAbsolute(python.executable) ? python.executable : null;
+  },
+  legacyMetadata: v4WorkspaceMetadata, readLegacySession: id => v4Controller.read(id),
+  readLegacyDraft: async id => Boolean(await v4WorkspaceProjects.read(id)),
+  legacyErrors: { input: message => new V4WorkspaceMetadataInputError(message), notFound: message => new V4WorkspaceMetadataNotFoundError(message),
+    conflict: message => new V4StoreConflictError(message) },
+  legacyPresentation: v4Presentation,
+  createLegacyPresentation: (rootPath, readAuthors) => new V4PresentationService({ rootPath, readSession: id => v4Controller.read(id), readAuthors }),
+}) : null;
+const v4RouterPresentation = lightweight ? lightweight.legacy.presentation as unknown as V4PresentationService : v4Presentation;
+const v4RouterMetadata = lightweight ? lightweight.legacy.metadata as unknown as V4WorkspaceMetadataStore : v4WorkspaceMetadata;
+const lightweightConfig = lightweight ? { lightweightFlow: true } : {};
+const lightweightLegacyReader = lightweight ? new LegacyTaskReader(legacyRootsFromEnvironment(path.join(APP_ROOT, "app-data", "v4"), process.env.AP_LW_LEGACY_ROOTS)) : null;
+// lightweight-flow:end
 const requestRuntimeRegistry = new RequestRuntimeRegistry();
 const programRunRuntimeRegistry = new ProgramRunRuntimeRegistry();
 const paperRunRuntimeRegistry = new PaperRunRuntimeRegistry();
@@ -49,19 +156,13 @@ const upload = multer({
     fileSize: 25 * 1024 * 1024,
   },
 });
-const DEFAULT_REQUEST_TIMEOUT_SECONDS = 1_800;
+const DEFAULT_REQUEST_TIMEOUT_SECONDS = Math.ceil(workflowTimeoutConfig.requestMs / 1000);
 const MAX_SESSION_MESSAGES_IN_RESPONSE = 400;
-const AUTO_RESEARCH_STALE_LOCK_MS = 30 * 60 * 1000;
+const AUTO_RESEARCH_STALE_LOCK_MS = workflowTimeoutConfig.requestMs;
 const AUTO_RESEARCH_IDLE_LOCK_MS = 20 * 1000;
 const VALID_MODEL_PROVIDERS = new Set<ModelConfig["provider"]>(["openai-compatible", "ollama"]);
-const APP_ROOT = path.resolve(process.cwd(), "..");
-const DEFAULT_EARLY_FLOW_ROOT = path.join(APP_ROOT, "early-flow");
-const EARLY_FLOW_ROOT = path.resolve(process.env.AUTOPHYSICIST_EARLY_FLOW_ROOT ?? DEFAULT_EARLY_FLOW_ROOT);
-const EARLY_FLOW_SCRIPT = path.join(EARLY_FLOW_ROOT, "src", "early_api_flow.py");
-const EARLY_FLOW_PYTHON = process.env.AUTOPHYSICIST_EARLY_FLOW_PYTHON ?? "python";
-const EARLY_FLOW_MODEL = process.env.APV2_EARLY_API_MODEL ?? "moonshot-v1-32k";
-const EARLY_FLOW_NOVELTY_MODEL = process.env.APV2_EARLY_NOVELTY_MODEL ?? "moonshot-v1-32k";
-const EARLY_FLOW_TIMEOUT_MS = Number(process.env.AUTOPHYSICIST_EARLY_FLOW_TIMEOUT_MS ?? 30 * 60 * 1000);
+const workflowRequestReceiptRegistry = new DurableWorkflowRequestRegistry(path.join(APP_ROOT, "app-data", "workflow-request-receipts"));
+const SERVER_HOST = "127.0.0.1";
 const ARXIV_API_URL = "https://export.arxiv.org/api/query";
 const ARXIV_EPRINT_URL = "https://export.arxiv.org/e-print";
 const ARXIV_SOURCE_TIMEOUT_MS = 5 * 60_000;
@@ -73,12 +174,17 @@ type WorkflowArtifactKind =
   | "tex"
   | "bib"
   | "pdf"
+  | "source_file"
+  | "repair_packet_json"
+  | "repair_receipt_json"
   | "source_digest_pdf"
   | "source_manifest_json"
   | "source_bibliography_bib"
   | "source_citation_keys_json"
   | "source_formula_ledger_pdf"
   | "derivation_pdf"
+  | "derivation_plan_pdf"
+  | "derivation_execution_pdf"
   | "derivation_review_pdf"
   | "derivation_review_json"
   | "derivation_addendum_pdf"
@@ -96,6 +202,7 @@ type WorkflowArtifactKind =
   | "data_contract_csv"
   | "data_auto_acquisition_pdf"
   | "data_auto_acquisition_json"
+  | "data_auto_acquisition_raw_manifest_json"
   | "data_upload_manifest_json"
   | "data_intake_validation_pdf"
   | "data_intake_validation_json"
@@ -119,8 +226,6 @@ type WorkflowArtifactKind =
   | "manuscript_draft_json"
   | "manuscript_review_pdf"
   | "manuscript_review_json"
-  | "repair_router_pdf"
-  | "repair_router_json"
   | "journal_fit_review_pdf"
   | "journal_fit_review_json"
   | "final_report_pdf"
@@ -157,6 +262,75 @@ function workspacePathCandidates(session: ResearchSession): string[] {
     .filter((entry): entry is string => Boolean(entry))
     .map((entry) => path.resolve(entry));
   return Array.from(new Set(candidates));
+}
+
+function isPathInsideRoot(candidatePath: string, rootPath: string): boolean {
+  const relative = path.relative(path.resolve(rootPath), path.resolve(candidatePath));
+  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+}
+
+function isAllowedWorkflowArtifactPath(session: ResearchSession, candidatePath: string): boolean {
+  const allowedRoots = workspacePathCandidates(session).map((workspacePath) =>
+    path.join(workspacePath, "autophysicist-output", session.id),
+  );
+  return allowedRoots.some((rootPath) => isPathInsideRoot(candidatePath, rootPath));
+}
+
+async function isAllowedWorkflowArtifactRealPath(session: ResearchSession, candidatePath: string): Promise<boolean> {
+  if (!isAllowedWorkflowArtifactPath(session, candidatePath)) {
+    return false;
+  }
+  const candidateRealPath = await realpath(candidatePath).catch(() => undefined);
+  if (!candidateRealPath) {
+    return true;
+  }
+  for (const workspacePath of workspacePathCandidates(session)) {
+    const rootPath = path.join(workspacePath, "autophysicist-output", session.id);
+    const rootRealPath = await realpath(rootPath).catch(() => path.resolve(rootPath));
+    if (isPathInsideRoot(candidateRealPath, rootRealPath)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sessionDocumentArtifactPaths(session: ResearchSession): string[] {
+  return Array.from(
+    new Set(
+      session.documents.flatMap((document) =>
+        [
+          document.sourceTexPath,
+          document.sourceArchivePath,
+          document.filePath,
+          document.pdfPath,
+          document.textPath,
+        ].filter((entry): entry is string => Boolean(entry)),
+      ),
+    ),
+  );
+}
+
+async function isAllowedSessionDocumentRealPath(
+  session: ResearchSession,
+  candidatePath: string,
+): Promise<boolean> {
+  const resolvedCandidate = path.resolve(candidatePath);
+  const registeredPaths = sessionDocumentArtifactPaths(session);
+  if (!registeredPaths.some((entry) => path.resolve(entry) === resolvedCandidate)) {
+    return false;
+  }
+
+  const candidateRealPath = await realpath(resolvedCandidate).catch(() => undefined);
+  if (!candidateRealPath) {
+    return false;
+  }
+  for (const registeredPath of registeredPaths) {
+    const registeredRealPath = await realpath(registeredPath).catch(() => undefined);
+    if (registeredRealPath && path.resolve(registeredRealPath) === path.resolve(candidateRealPath)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function relativeWorkflowArtifactTail(candidatePath: string): string | undefined {
@@ -210,20 +384,10 @@ type ParsedUploadFile = {
   sourceResolutionNote?: string;
 };
 
-type EarlyFlowArtifactLinks = {
-  literatureSurveyPdf?: string;
-  literatureSurveyMarkdown?: string;
-  ideaConfirmationPdf?: string;
-  researchTargetContractPdf?: string;
-  ideaConfirmationMarkdown?: string;
-  researchTargetContractMarkdown?: string;
-};
-
 function buildSourceUploadReadyMessage(
   uploadKind: string,
   documentName: string,
   autoResearchEnabled: boolean,
-  earlyFlow?: EarlyFlowRunResult,
   sourceResolutionNote?: string,
 ): string {
   const sourceLine = `Source file: ${documentName}`;
@@ -241,42 +405,15 @@ function buildSourceUploadReadyMessage(
     ].join("\n");
   }
 
-  if (earlyFlow?.status === "passed") {
-    const artifactLines = [
-      earlyFlow.artifacts.literatureSurveyPdf
-        ? `- Literature Survey PDF: ${earlyFlow.artifacts.literatureSurveyPdf}`
-        : "",
-      earlyFlow.artifacts.ideaConfirmationPdf
-        ? `- Idea confirmation PDF: ${earlyFlow.artifacts.ideaConfirmationPdf}`
-        : "",
-      earlyFlow.artifacts.researchTargetContractPdf
-        ? `- Research Target Contract PDF: ${earlyFlow.artifacts.researchTargetContractPdf}`
-        : "",
-    ].filter(Boolean);
-
-    return [
-      "### Research Target Contract Completed",
-      `Uploaded ${uploadKind}: ${documentName}.`,
-      ...sourceResolutionLines,
-      "",
-      "Auto Research completed the early skeleton flow through Research Target Contract.",
-      "",
-      ...artifactLines,
-      "",
-      "> Next step: review the PDFs, then reply `continue` or `1` to move to the next stage, or reply `rerun` or `2` to rerun the current stage.",
-    ].join("\n");
-  }
-
   return [
-    "### Source Uploaded",
-    `Uploaded ${uploadKind}: ${documentName}.`,
+    "### Reference Intake Completed",
+    "Completed stage: Reference Intake.",
+    `Source file: ${documentName}`,
     ...sourceResolutionLines,
     "",
-    earlyFlow?.error
-      ? `The early skeleton flow did not complete cleanly: ${earlyFlow.error}`
-      : "The early skeleton flow did not complete cleanly.",
+    `Auto Research is On. AutoPhysicist will continue autonomously from this ${uploadKind} through the complete canonical workflow.`,
     "",
-    "> Next step: reply `continue` or `1` to retry or continue from the uploaded source, or reply `rerun` or `2` to rerun the current stage.",
+    "> No further user action is required. The API will perform data search, acquisition, filling, validation, repair routing, and all later stage transitions.",
   ].join("\n");
 }
 
@@ -331,39 +468,6 @@ function parseCsvRows(text: string): Array<Record<string, string>> {
   });
 }
 
-function dataNeedText(input: ResearchDataNeedItem): string {
-  return [
-    input.id,
-    input.label,
-    input.purpose,
-    input.expectedFields.join(" "),
-    input.sourceCandidates.join(" "),
-    input.extractionRoute,
-    input.validationCheck,
-    input.fallbackIfMissing,
-  ].join(" ").toLowerCase();
-}
-
-function dataNeedLooksOptionalForUserUpload(input: ResearchDataNeedItem): boolean {
-  const primaryText = [
-    input.id,
-    input.label,
-    input.purpose,
-    input.status,
-    input.expectedFields.join(" "),
-    input.sourceCandidates.join(" "),
-    input.extractionRoute,
-    input.validationCheck,
-  ].join(" ").toLowerCase();
-  if (input.status === "deferred" || /\b(optional|conditional|context only|if available)\b/i.test(primaryText)) {
-    return true;
-  }
-  return (
-    input.status === "requires_user_or_external_data" &&
-    /\b(proceed without|omit|keep .*conditional|remain conditional|conditional)\b/i.test(input.fallbackIfMissing)
-  );
-}
-
 function classifyDataNeedForCsvUpload(
   dataNeeds: ResearchDataNeedItem[],
   document: SessionDocument,
@@ -373,7 +477,6 @@ function classifyDataNeedForCsvUpload(
   const normalizedColumns = columnNames.map(normalizeCsvColumnName).filter(Boolean);
   const columnSet = new Set(normalizedColumns);
   const fileName = document.name.toLowerCase();
-  const findNeed = (pattern: RegExp) => dataNeeds.find((input) => pattern.test(dataNeedText(input)));
   const makeMatch = (input: ResearchDataNeedItem | undefined, status: ResearchDataUploadMatch["status"], fields: string[], warnings: string[], notes: string[]): ResearchDataUploadMatch => {
     const recognizedColumns = fields.filter((field) => columnSet.has(normalizeCsvColumnName(field)));
     const missingColumns = fields.filter((field) => !columnSet.has(normalizeCsvColumnName(field)));
@@ -396,9 +499,7 @@ function classifyDataNeedForCsvUpload(
     };
   };
 
-  const hasColumns = (fields: string[]) => fields.every((field) => columnSet.has(normalizeCsvColumnName(field)));
   const hasAnyColumn = (fields: string[]) => fields.some((field) => columnSet.has(normalizeCsvColumnName(field)));
-  const quantityValues = new Set(rows.map((row) => (row.quantity ?? row.name ?? row.parameter ?? "").trim().toLowerCase()).filter(Boolean));
   const validNeedIds = new Map(dataNeeds.map((input) => [input.id.toLowerCase(), input]));
   const fileNameNeed = dataNeeds.find((input) => {
     const id = input.id.toLowerCase();
@@ -421,7 +522,7 @@ function classifyDataNeedForCsvUpload(
   if (fileNameNeed || explicitNeedIds.size === 1) {
     const input = fileNameNeed ?? Array.from(explicitNeedIds)[0];
     const requiredFields = ["value", "source"];
-    const hasMeasuredValue = hasAnyColumn(["value", "y", "observable", "model_value", "reference_value", "rho", "chi_2_b", "c_s_2"]);
+    const hasMeasuredValue = hasAnyColumn(["value", "y", "observable", "measurement", "model_value", "reference_value"]);
     const hasSource = hasAnyColumn(["source", "source_title", "source_url", "source_location", "provenance_status"]);
     const warnings = [
       ...(rows.length ? [] : ["CSV contains no data rows."]),
@@ -445,77 +546,8 @@ function classifyDataNeedForCsvUpload(
     ]);
   }
 
-  if (
-    /cornell|baseline/i.test(fileName) ||
-    (hasColumns(["quantity", "value", "unit"]) && ["a", "b", "c", "epsilon", "r0", "r1"].some((entry) => quantityValues.has(entry)))
-  ) {
-    const input = findNeed(/cornell|baseline/);
-    const requiredFields = ["quantity", "value", "unit"];
-    const expectedQuantities = ["A", "B", "C", "epsilon", "r0", "r1"];
-    const presentQuantities = expectedQuantities.filter((entry) => quantityValues.has(entry.toLowerCase()));
-    const missingQuantities = expectedQuantities.filter((entry) => !quantityValues.has(entry.toLowerCase()));
-    const warnings = [
-      ...(!hasColumns(requiredFields) ? [`Missing required CSV columns: ${requiredFields.filter((field) => !columnSet.has(field)).join(", ")}.`] : []),
-      ...(missingQuantities.length ? [`Missing baseline quantity rows: ${missingQuantities.join(", ")}.`] : []),
-    ];
-    return makeMatch(
-      input,
-      warnings.length ? "needs_revision" : "accepted",
-      requiredFields,
-      warnings,
-      presentQuantities.length
-        ? [`Recognized baseline quantity rows: ${presentQuantities.join(", ")}.`]
-        : ["Matched as a baseline-parameter CSV from filename and columns."],
-    );
-  }
-
-  if (
-    /curve|digit|sample|series/i.test(fileName) ||
-    (columnSet.has("l_fm") && hasAnyColumn(["value", "y", "observable", "model_value", "reference_value"]))
-  ) {
-    const input =
-      dataNeeds.find((entry) => /(?:potential\s+curve|curve\s+sample)/i.test(`${entry.label} ${entry.purpose}`)) ??
-      findNeed(/potential curve|curve samples|digit/);
-    const requiredFields = ["L_fm"];
-    const valueColumns = ["value", "y", "observable", "model_value", "reference_value"];
-    const warnings = [
-      ...(!hasColumns(requiredFields) ? ["Missing required curve coordinate column: L_fm."] : []),
-      ...(!hasAnyColumn(valueColumns) ? ["Missing at least one curve value column, such as value, y, observable, model_value, or reference_value."] : []),
-    ];
-    return makeMatch(
-      input,
-      warnings.length ? "needs_revision" : "accepted",
-      [...requiredFields, ...valueColumns],
-      warnings,
-      ["Matched as a curve-sample CSV. Semantic acceptance still belongs to the API/Data Intake Validation stage."],
-    );
-  }
-
-  if (
-    /source|parameter|equation|normalization|model|benchmark/i.test(fileName) ||
-    hasColumns(["parameter_group", "name", "value", "unit"]) ||
-    (hasColumns(["name", "value", "unit"]) && hasAnyColumn(["source_location", "notes"]))
-  ) {
-    const input = findNeed(/parameter|equation|surrogate|normalization|baseline|model|benchmark/);
-    const requiredFields = hasColumns(["parameter_group", "name", "value", "unit"])
-      ? ["parameter_group", "name", "value", "unit"]
-      : ["name", "value", "unit"];
-    const warnings = !hasColumns(requiredFields)
-      ? [`Missing required parameter columns: ${requiredFields.filter((field) => !columnSet.has(normalizeCsvColumnName(field))).join(", ")}.`]
-      : [];
-    return makeMatch(
-      input,
-      warnings.length ? "needs_revision" : "accepted_with_warnings",
-      requiredFields,
-      warnings,
-      [
-        "Matched as a source-parameter or model-input CSV. Semantic acceptance still belongs to the API/Data Intake Validation stage.",
-      ],
-    );
-  }
-
   return makeMatch(undefined, "unmapped", [], ["Could not map this CSV to an existing Data-Need item."], [
-    "Upload kept as a data file; the API can still inspect it in a later turn.",
+    "Local code does not infer scientific meaning from filenames, symbols, or domain-specific column names. The upload is retained for API-authored Data Intake Validation.",
   ]);
 }
 
@@ -531,7 +563,15 @@ async function applyCsvDataUploadMiniValidation(
 
   const csvText = await readFile(document.textPath, "utf8").catch(() => document.excerpt ?? "");
   const rows = parseCsvRows(csvText);
-  const match = classifyDataNeedForCsvUpload(dataNeeds, document, document.columnNames ?? [], rows);
+  const classifiedMatch = classifyDataNeedForCsvUpload(dataNeeds, document, document.columnNames ?? [], rows);
+  const match: ResearchDataUploadMatch = {
+    ...classifiedMatch,
+    status: "pending_api_review",
+    notes: [
+      ...classifiedMatch.notes,
+      "Local upload handling records file structure and an explicit data-need identifier only. Scientific acceptance is pending API-authored Data Intake Validation.",
+    ],
+  };
   const previousUploads = session.workflow.dataUploadManifest?.uploads ?? [];
   const uploads = [
     match,
@@ -548,24 +588,10 @@ async function applyCsvDataUploadMiniValidation(
       return true;
     }),
   ];
-  const acceptedDataNeedIds = Array.from(
-    new Set(
-      uploads
-        .filter((upload) => upload.matchedDataNeedId && ["accepted", "accepted_with_warnings"].includes(upload.status))
-        .map((upload) => upload.matchedDataNeedId as string),
-    ),
-  );
-  const missingRequired = dataNeeds
-    .filter((input) => input.status === "missing" || input.status === "requires_user_or_external_data")
-    .filter((input) => !dataNeedLooksOptionalForUserUpload(input))
-    .filter((input) => !acceptedDataNeedIds.includes(input.id))
-    .map((input) => `${input.id}: ${input.label}`);
-  const missingOptional = dataNeeds
-    .filter((input) => ["requires_user_or_external_data", "deferred"].includes(input.status))
-    .filter((input) => dataNeedLooksOptionalForUserUpload(input))
-    .filter((input) => !acceptedDataNeedIds.includes(input.id))
-    .map((input) => `${input.id}: ${input.label}`);
-  const readyForNextStage = missingRequired.length === 0 && match.status !== "needs_revision" && match.status !== "unmapped";
+  const acceptedDataNeedIds: string[] = [];
+  const missingRequired: string[] = [];
+  const missingOptional: string[] = [];
+  const readyForNextStage = false;
   const manifest: ResearchDataUploadManifest = {
     id: session.workflow.dataUploadManifest?.id ?? `data-upload-manifest-${session.id}`,
     updatedAt: new Date().toISOString(),
@@ -576,9 +602,8 @@ async function applyCsvDataUploadMiniValidation(
     missingRequired,
     missingOptional,
     readyForNextStage,
-    summary: readyForNextStage
-      ? "CSV upload was mapped to a data need and no required user-provided CSV is blocking the next stage."
-      : "CSV upload needs revision or could not yet satisfy all required user-provided data needs.",
+    summary:
+      "The CSV payload and any explicit data-need identifier were recorded mechanically. API-authored Data Intake Validation must decide scientific sufficiency and the next-stage route.",
   };
 
   const manifestDirectory = path.join(APP_ROOT, "autophysicist-output", session.id, "data-upload-manifest");
@@ -591,184 +616,22 @@ async function applyCsvDataUploadMiniValidation(
   const matchedLine = match.matchedDataNeedId
     ? `${match.matchedDataNeedId} - ${match.matchedDataNeedLabel ?? "matched data need"}`
     : "unmapped";
-  const missingRequiredLines = missingRequired.length ? missingRequired.map((item) => `- ${item}`) : ["- None"];
-  const missingOptionalLines = missingOptional.length ? missingOptional.map((item) => `- ${item}`) : ["- None"];
   const warningLines = match.warnings.length ? match.warnings.map((item) => `- ${item}`) : ["- None"];
 
   return [
-    "### CSV Data Intake Mini-Check Completed",
+    "### CSV Data Intake Registration Completed",
     `Uploaded CSV: ${document.name}`,
     `Matched data need: ${matchedLine}`,
-    `Status: ${match.status}`,
+    "Status: pending API review",
     `Rows checked: ${match.rowCount}`,
     "",
     "Warnings:",
     ...warningLines,
     "",
-    "Still missing required user-provided CSV data:",
-    ...missingRequiredLines,
-    "",
-    "Optional or conditional data still missing:",
-    ...missingOptionalLines,
-    "",
     `Data Upload Manifest: ${manifestPath}`,
     "",
-    readyForNextStage
-      ? "> Next step: upload another CSV if you want to support optional claims, or reply `continue` / `1` to enter Data Contract or Data Intake Validation."
-      : "> Next step: revise this CSV or upload another file that matches the missing data need. You can also ask the API to inspect an unmapped CSV.",
+    "> AutoPhysicist will validate this optional payload and continue automatically; no further user upload or confirmation is required.",
   ].join("\n");
-}
-
-function sanitizeUploadName(originalName: string): string {
-  const fallback = "source.tex";
-  const normalized = path.basename(originalName || fallback).replace(/[^\w.-]+/g, "_");
-  return normalized || fallback;
-}
-
-function createEarlyFlowRunId(originalName: string): string {
-  const stem = sanitizeUploadName(originalName).replace(/\.[^.]+$/, "") || "source";
-  const compactStem = stem.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "source";
-  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
-  return `web_${stamp}_${compactStem}_${randomUUID().slice(0, 8)}`;
-}
-
-function resolveEarlyFlowRunDir(runId: string): string {
-  if (!/^[a-zA-Z0-9_.-]+$/.test(runId)) {
-    throw new Error("Invalid early-flow run id.");
-  }
-  const resolved = path.resolve(EARLY_FLOW_ROOT, "runs", runId);
-  const runsRoot = path.resolve(EARLY_FLOW_ROOT, "runs");
-  if (!resolved.startsWith(`${runsRoot}${path.sep}`)) {
-    throw new Error("Invalid early-flow run path.");
-  }
-  return resolved;
-}
-
-function earlyFlowArtifactPath(runId: string, kind: string): string {
-  const runDir = resolveEarlyFlowRunDir(runId);
-  const knownArtifacts: Record<string, string> = {
-    literature_survey_pdf: path.join(runDir, "stages", "literature_survey", "literature_survey.pdf"),
-    literature_survey_md: path.join(runDir, "stages", "literature_survey", "literature_survey.tex"),
-    literature_survey_tex: path.join(runDir, "stages", "literature_survey", "literature_survey.tex"),
-    idea_confirmation_pdf: path.join(runDir, "stages", "novelty_context_check", "idea_confirmation.pdf"),
-    idea_confirmation_md: path.join(runDir, "stages", "novelty_context_check", "idea_confirmation.tex"),
-    idea_confirmation_tex: path.join(runDir, "stages", "novelty_context_check", "idea_confirmation.tex"),
-    research_target_contract_pdf: path.join(runDir, "stages", "research_target_contract", "research_target_contract.pdf"),
-    research_target_contract_md: path.join(runDir, "stages", "research_target_contract", "research_target_contract.tex"),
-    research_target_contract_tex: path.join(runDir, "stages", "research_target_contract", "research_target_contract.tex"),
-    state: path.join(runDir, "state.json"),
-  };
-  const target = knownArtifacts[kind];
-  if (!target) {
-    throw new Error("Unknown early-flow artifact kind.");
-  }
-  return target;
-}
-
-function readEarlyFlowArtifactLinks(runId: string): EarlyFlowArtifactLinks {
-  return {
-    literatureSurveyPdf: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/literature_survey_pdf`,
-    literatureSurveyMarkdown: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/literature_survey_md`,
-    ideaConfirmationPdf: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/idea_confirmation_pdf`,
-    researchTargetContractPdf: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/research_target_contract_pdf`,
-    ideaConfirmationMarkdown: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/idea_confirmation_md`,
-    researchTargetContractMarkdown: `/api/early-flow/runs/${encodeURIComponent(runId)}/artifacts/research_target_contract_md`,
-  };
-}
-
-async function runEarlyFlowPython(sourcePath: string, runId: string): Promise<{ stdout: string; stderr: string }> {
-  const args = [
-    EARLY_FLOW_SCRIPT,
-    "--source-file",
-    sourcePath,
-    "--run-id",
-    runId,
-    "--model",
-    EARLY_FLOW_MODEL,
-    "--novelty-model",
-    EARLY_FLOW_NOVELTY_MODEL,
-  ];
-
-  return await new Promise((resolve, reject) => {
-    const child = spawn(EARLY_FLOW_PYTHON, args, {
-      cwd: EARLY_FLOW_ROOT,
-      env: process.env,
-      windowsHide: true,
-    });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`Early-flow run timed out after ${Math.round(EARLY_FLOW_TIMEOUT_MS / 1000)} seconds.`));
-    }, EARLY_FLOW_TIMEOUT_MS);
-
-    child.stdout.on("data", (chunk) => {
-      stdout += String(chunk);
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += String(chunk);
-    });
-    child.on("error", (error) => {
-      clearTimeout(timer);
-      reject(error);
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      if (code === 0) {
-        resolve({ stdout, stderr });
-        return;
-      }
-      reject(new Error(`Early-flow Python exited with code ${code}.\n${stderr || stdout}`));
-    });
-  });
-}
-
-async function readEarlyFlowResult(
-  runId: string,
-  sourcePath: string,
-  stdout = "",
-  stderr = "",
-): Promise<EarlyFlowRunResult> {
-  const runDir = resolveEarlyFlowRunDir(runId);
-  const stateRaw = await readFile(path.join(runDir, "state.json"), "utf8");
-  const state = JSON.parse(stateRaw) as {
-    stageStatuses?: Record<string, string>;
-    currentStage?: string;
-    updatedAt?: string;
-  };
-
-  return {
-    runId,
-    runDirectory: runDir,
-    sourcePath,
-    status: "passed",
-    currentStage: state.currentStage,
-    updatedAt: state.updatedAt,
-    stageStatuses: state.stageStatuses ?? {},
-    artifacts: readEarlyFlowArtifactLinks(runId),
-    stdout,
-    stderr,
-  };
-}
-
-async function runEarlyFlowForUploadedSource(sourcePath: string, originalName: string): Promise<EarlyFlowRunResult> {
-  const runId = createEarlyFlowRunId(originalName);
-  const runDir = resolveEarlyFlowRunDir(runId);
-  try {
-    const { stdout, stderr } = await runEarlyFlowPython(sourcePath, runId);
-    return await readEarlyFlowResult(runId, sourcePath, stdout, stderr);
-  } catch (error) {
-    return {
-      runId,
-      runDirectory: runDir,
-      sourcePath,
-      status: "failed",
-      currentStage: "failed",
-      stageStatuses: {},
-      artifacts: {},
-      error: error instanceof Error ? error.message : "Early skeleton flow failed.",
-    };
-  }
 }
 
 async function extractPdfText(buffer: Buffer): Promise<{ text: string; pageCount: number }> {
@@ -1047,6 +910,44 @@ async function fetchWithTimeout(url: string, timeoutMs: number): Promise<Respons
   }
 }
 
+function arxivRetryDelayMs(retryAfter: string | null, attempt: number): number {
+  const headerSeconds = retryAfter ? Number(retryAfter.trim()) : NaN;
+  if (Number.isFinite(headerSeconds) && headerSeconds > 0) {
+    return Math.min(headerSeconds * 1000, 30_000);
+  }
+  return Math.min(2_000 * 2 ** (attempt - 1), 20_000);
+}
+
+// arXiv's e-print endpoint rate-limits automated requests with HTTP 429. A single failure must NOT be
+// treated as "no TeX source exists" — retry 429/5xx and transient network errors with backoff that
+// respects Retry-After, so a rate-limited source download recovers instead of silently falling back to
+// the PDF. A non-retryable status (e.g. 404 = genuinely no source) is returned immediately.
+async function fetchArxivEprintWithRetry(url: string, timeoutMs: number, maxAttempts = 4): Promise<Response | null> {
+  let lastResponse: Response | null = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let response: Response;
+    try {
+      response = await fetchWithTimeout(url, timeoutMs);
+    } catch {
+      if (attempt >= maxAttempts) {
+        return null;
+      }
+      await new Promise((resolve) => setTimeout(resolve, arxivRetryDelayMs(null, attempt)));
+      continue;
+    }
+    if (response.ok) {
+      return response;
+    }
+    lastResponse = response;
+    const retryable = response.status === 429 || response.status >= 500;
+    if (!retryable || attempt >= maxAttempts) {
+      return response;
+    }
+    await new Promise((resolve) => setTimeout(resolve, arxivRetryDelayMs(response.headers.get("retry-after"), attempt)));
+  }
+  return lastResponse;
+}
+
 async function lookupArxivIdByTitle(title: string): Promise<string | null> {
   const compactTitle = title.replace(/["]/g, " ").replace(/\s+/g, " ").trim();
   if (compactTitle.length < 12) {
@@ -1072,100 +973,29 @@ async function lookupArxivIdByTitle(title: string): Promise<string | null> {
   return best && best.score >= ARXIV_TITLE_MATCH_THRESHOLD ? best.id : null;
 }
 
-function isGzipBuffer(buffer: Buffer): boolean {
-  return buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b;
-}
-
-function isTarBuffer(buffer: Buffer): boolean {
-  if (buffer.length < 512) {
-    return false;
+function extractMainTexFromArxivSource(buffer: Buffer): {
+  text: string;
+  fileName: string;
+  archiveExtension: string;
+  sourceTextFileCount: number;
+  sourceCoverageStatus: "complete" | "incomplete";
+} | null {
+  const bundle = buildSourceBundleFromArchive(buffer);
+  if (!bundle) {
+    return null;
   }
-  if (buffer.slice(257, 262).toString("ascii") === "ustar") {
-    return true;
+  const mainFile = bundle.mainFile;
+  const mainEntry = mainFile ? bundle.files.find((entry) => entry.path === mainFile) : undefined;
+  if (!mainEntry?.content.trim()) {
+    return null;
   }
-  const name = readTarString(buffer, 0, 100);
-  const sizeRaw = buffer.slice(124, 136).toString("ascii");
-  return Boolean(name) && /^[\x20-\x7e]+$/.test(name) && /^[0-7\0 ]+$/.test(sizeRaw);
-}
-
-function readTarString(buffer: Buffer, start: number, length: number): string {
-  const slice = buffer.slice(start, start + length);
-  const end = slice.indexOf(0);
-  return slice.slice(0, end >= 0 ? end : slice.length).toString("utf8").trim();
-}
-
-function readTarOctal(buffer: Buffer, start: number, length: number): number {
-  const raw = readTarString(buffer, start, length).replace(/[^0-7]/g, "");
-  return raw ? Number.parseInt(raw, 8) : 0;
-}
-
-function extractTexEntriesFromTar(buffer: Buffer): Array<{ name: string; text: string }> {
-  const entries: Array<{ name: string; text: string }> = [];
-  for (let offset = 0; offset + 512 <= buffer.length;) {
-    const name = readTarString(buffer, offset, 100);
-    if (!name) {
-      break;
-    }
-    const size = readTarOctal(buffer, offset + 124, 12);
-    const typeFlag = readTarString(buffer, offset + 156, 1);
-    const prefix = readTarString(buffer, offset + 345, 155);
-    const fullName = prefix ? `${prefix}/${name}` : name;
-    const contentStart = offset + 512;
-    const contentEnd = Math.min(contentStart + size, buffer.length);
-    if ((typeFlag === "" || typeFlag === "0") && /\.tex$/i.test(fullName)) {
-      entries.push({
-        name: fullName,
-        text: buffer.slice(contentStart, contentEnd).toString("utf8"),
-      });
-    }
-    offset = contentStart + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-function chooseMainTexEntry(entries: Array<{ name: string; text: string }>): { name: string; text: string } | null {
-  let best: { name: string; text: string; score: number } | null = null;
-  for (const entry of entries) {
-    const lowerName = entry.name.toLowerCase();
-    const text = entry.text;
-    let score = Math.min(60, text.length / 1200);
-    if (/\\documentclass\b/.test(text)) score += 120;
-    if (/\\begin\{document\}/.test(text)) score += 90;
-    if (/\\title\b/.test(text)) score += 20;
-    if (/\\bibliography\b|\\begin\{thebibliography\}/.test(text)) score += 10;
-    if (/supp|appendix|response|reply|cover|revise|diff/.test(lowerName)) score -= 45;
-    if (!best || score > best.score) {
-      best = { ...entry, score };
-    }
-  }
-  return best ? { name: best.name, text: best.text } : null;
-}
-
-function extractMainTexFromArxivSource(buffer: Buffer): { text: string; fileName: string; archiveExtension: string } | null {
-  const candidates: Array<{ buffer: Buffer; archiveExtension: string }> = [{ buffer, archiveExtension: ".src" }];
-  if (isGzipBuffer(buffer)) {
-    try {
-      candidates.unshift({ buffer: gunzipSync(buffer), archiveExtension: ".tar.gz" });
-    } catch {
-      // Keep the raw candidate below.
-    }
-  }
-
-  for (const candidate of candidates) {
-    if (isTarBuffer(candidate.buffer)) {
-      const entry = chooseMainTexEntry(extractTexEntriesFromTar(candidate.buffer));
-      if (entry) {
-        return { text: entry.text, fileName: path.basename(entry.name), archiveExtension: candidate.archiveExtension };
-      }
-    }
-
-    const text = candidate.buffer.toString("utf8");
-    if (/\\documentclass\b|\\begin\{document\}/.test(text)) {
-      return { text, fileName: "source.tex", archiveExtension: candidate.archiveExtension };
-    }
-  }
-
-  return null;
+  return {
+    text: mainEntry.content,
+    fileName: path.posix.basename(mainEntry.path),
+    archiveExtension: buffer.length >= 2 && buffer[0] === 0x1f && buffer[1] === 0x8b ? ".tar.gz" : ".src",
+    sourceTextFileCount: bundle.files.length,
+    sourceCoverageStatus: bundle.coverageStatus,
+  };
 }
 
 async function downloadArxivTexSource(arxivId: string): Promise<{
@@ -1174,13 +1004,15 @@ async function downloadArxivTexSource(arxivId: string): Promise<{
   texFileName: string;
   archiveBuffer: Buffer;
   archiveExtension: string;
+  sourceTextFileCount: number;
+  sourceCoverageStatus: "complete" | "incomplete";
 } | null> {
   const normalizedId = normalizeArxivId(arxivId);
   if (!normalizedId) {
     return null;
   }
-  const response = await fetchWithTimeout(`${ARXIV_EPRINT_URL}/${encodeURIComponent(normalizedId)}`, ARXIV_SOURCE_TIMEOUT_MS);
-  if (!response.ok) {
+  const response = await fetchArxivEprintWithRetry(`${ARXIV_EPRINT_URL}/${encodeURIComponent(normalizedId)}`, ARXIV_SOURCE_TIMEOUT_MS);
+  if (!response || !response.ok) {
     return null;
   }
   const archiveBuffer = Buffer.from(await response.arrayBuffer());
@@ -1197,6 +1029,8 @@ async function downloadArxivTexSource(arxivId: string): Promise<{
     texFileName: extracted.fileName,
     archiveBuffer,
     archiveExtension: extracted.archiveExtension,
+    sourceTextFileCount: extracted.sourceTextFileCount,
+    sourceCoverageStatus: extracted.sourceCoverageStatus,
   };
 }
 
@@ -1243,7 +1077,7 @@ async function resolvePdfPreferredSource(
     sourceArchiveExtension: source.archiveExtension,
     sourceArxivId: source.arxivId,
     sourceResolution: "arxiv_tex",
-    sourceResolutionNote: `arXiv:${source.arxivId} TeX source was downloaded and will be used for source digest.`,
+    sourceResolutionNote: `arXiv:${source.arxivId} source archive resolved ${source.sourceTextFileCount} text file(s); dependency coverage is ${source.sourceCoverageStatus}.`,
   };
 }
 
@@ -1265,11 +1099,40 @@ async function parseUploadedSourceFile(
     return parseDelimitedUpload(buffer, delimitedType);
   }
 
+  const looksLikeSourceArchive =
+    /\.(?:tar|tar\.gz|tgz|src)$/i.test(loweredName) ||
+    ["application/gzip", "application/x-gzip", "application/x-tar"].includes(mimeType);
+  if (looksLikeSourceArchive) {
+    const bundle = buildSourceBundleFromArchive(buffer);
+    const mainEntry = bundle?.mainFile
+      ? bundle.files.find((entry) => entry.path === bundle.mainFile)
+      : undefined;
+    if (!bundle || !mainEntry) {
+      throw new Error("The uploaded source archive does not contain a readable main TeX document.");
+    }
+    const archiveExtension = loweredName.endsWith(".tar.gz")
+      ? ".tar.gz"
+      : loweredName.endsWith(".tgz")
+        ? ".tgz"
+        : path.extname(loweredName) || ".src";
+    return {
+      text: latexSourceToReadableText(mainEntry.content),
+      pageCount: 0,
+      fileType: "source",
+      sourceTexText: mainEntry.content,
+      sourceTexFileName: path.posix.basename(mainEntry.path),
+      sourceArchiveBuffer: buffer,
+      sourceArchiveExtension: archiveExtension,
+      sourceResolution: "uploaded_source",
+      sourceResolutionNote: `Uploaded source archive resolved ${bundle.files.length} text file(s); dependency coverage is ${bundle.coverageStatus}.`,
+    };
+  }
+
   if (/\.(tex|ltx|txt)$/i.test(loweredName) || (mimeType.startsWith("text/") && mimeType !== "text/markdown")) {
     return parseTextSourceUpload(buffer, originalName);
   }
 
-  throw new Error("Only PDF, TeX, plain text, and CSV uploads are supported right now.");
+  throw new Error("Only PDF, TeX, plain text, arXiv-style source archives, and CSV uploads are supported right now.");
 }
 
 async function buildArxivUploadPayload(arxivId: string): Promise<{
@@ -1298,14 +1161,18 @@ async function buildArxivUploadPayload(arxivId: string): Promise<{
         sourceArchiveExtension: source.archiveExtension,
         sourceArxivId: source.arxivId,
         sourceResolution: "arxiv_tex",
-        sourceResolutionNote: `arXiv:${source.arxivId} TeX source was downloaded and will be used for source digest.`,
+        sourceResolutionNote: `arXiv:${source.arxivId} source archive resolved ${source.sourceTextFileCount} text file(s); dependency coverage is ${source.sourceCoverageStatus}.`,
       },
     };
   }
 
-  const response = await fetchWithTimeout(`https://arxiv.org/pdf/${encodeURIComponent(normalizedId)}`, ARXIV_SOURCE_TIMEOUT_MS);
-  if (!response.ok) {
-    throw new Error(`Could not download arXiv:${normalizedId}.`);
+  const response = await fetchArxivEprintWithRetry(`https://arxiv.org/pdf/${encodeURIComponent(normalizedId)}`, ARXIV_SOURCE_TIMEOUT_MS);
+  if (!response || !response.ok) {
+    throw new Error(
+      response?.status === 429
+        ? `arXiv is rate-limiting downloads right now (HTTP 429), so arXiv:${normalizedId} could not be fetched even after retries. Please wait a few minutes and try again, or upload the paper's PDF/TeX file directly.`
+        : `Could not download arXiv:${normalizedId} (HTTP ${response?.status ?? "no response"}). Please try again shortly, or upload the file directly.`,
+    );
   }
   const buffer = Buffer.from(await response.arrayBuffer());
   const parsed = await parseUploadedSourceFile(buffer, `arxiv-${safeId}.pdf`, "application/pdf");
@@ -1335,6 +1202,33 @@ function readChairAiModelId(body: unknown): string {
   return nextValue.trim();
 }
 
+type ManualCanonicalRepairTransport = {
+  repairReceipt?: Record<string, unknown>;
+  canonicalRepairOperationScope?: string;
+};
+
+function readManualCanonicalRepairTransport(body: unknown): ManualCanonicalRepairTransport {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return {};
+  }
+
+  const payload = body as Record<string, unknown>;
+  const repairReceipt =
+    payload.repairReceipt &&
+    typeof payload.repairReceipt === "object" &&
+    !Array.isArray(payload.repairReceipt)
+      ? payload.repairReceipt as Record<string, unknown>
+      : undefined;
+  const canonicalRepairOperationScope =
+    typeof payload.canonicalRepairOperationScope === "string"
+      ? payload.canonicalRepairOperationScope.trim()
+      : "";
+  return {
+    ...(repairReceipt ? { repairReceipt } : {}),
+    ...(canonicalRepairOperationScope ? { canonicalRepairOperationScope } : {}),
+  };
+}
+
 function readRouteParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
     return String(value[0] ?? "").trim();
@@ -1347,7 +1241,7 @@ function resolveWorkflowArtifactPath(
   session: Awaited<ReturnType<StorageService["getSession"]>>,
   kind: WorkflowArtifactKind,
   requestedArtifactFile?: string,
-): string {
+): string | undefined {
   const artifact = session.workflow.exportArtifact;
   const topPlan =
     session.workflow.plans.find((entry) => entry.id === session.workflow.selectedPlanId) ??
@@ -1379,35 +1273,55 @@ function resolveWorkflowArtifactPath(
     return candidates.find((candidate) => existsSync(candidate)) ?? candidates[0];
   };
   const looksLikeProgramFigurePath = (value: string): boolean => {
+    // Entries reaching this filter come from the program's declared outputs and
+    // generated files, which is already a figure contract: a declared PDF counts
+    // unless it carries an administrative name. The fig/plot-style name allowlist
+    // must not veto declared outputs (it silently 404'd every declared figure whose
+    // name lacked a fig/plot token).
     const normalized = value.replace(/\\/g, "/");
     const fileName = path.basename(normalized).toLowerCase();
     if (!/\.pdf$/i.test(fileName)) {
       return false;
     }
-    if (/(?:report|review|ledger|contract|summary|diagnostic_report|calculation_diagnostic_report)/i.test(fileName)) {
-      return false;
-    }
-    return /(?:^|\/)figures?\//i.test(normalized) || /(?:^fig(?:ure)?|[_-]fig(?:ure)?|plot|chart|residual|curve)/i.test(fileName);
+    return !/(?:report|review|ledger|contract|summary|manifest|diagnostic_report|calculation_diagnostic_report)/i.test(fileName);
   };
   const resolveFirstExistingProgramFigurePath = (): string | undefined => {
     const workspacePath = session.workspacePath || process.cwd();
-    const requestedFigureCandidates = requestedArtifactFile && looksLikeProgramFigurePath(requestedArtifactFile)
-      ? [requestedArtifactFile]
-      : [];
-    const outputCandidates = [
-      ...requestedFigureCandidates,
+    // A specific ?file= request (kind === "figures") scopes resolution to EXACTLY that file,
+    // regardless of whether its name looks figure-y -- declared figures like validation_V_vs_L.pdf
+    // carry no fig/plot token, and the figures route already established the intent. Mixing in the
+    // broad outputs list let a request for a figure the program never produced (it crashed) fall
+    // through to the FIRST existing figure, so every missing declared figure was served as a
+    // duplicate of the one real figure. Do NOT figure-name-filter a specific request (that would
+    // also drop a genuinely-produced figure whose name has no fig/plot token).
+    const hasSpecificFigureRequest = Boolean(requestedArtifactFile);
+    const declaredFigureOutputs = [
       ...(topProgram?.outputs ?? []),
       ...(session.workflow.programRun?.generatedFiles ?? []),
-    ].filter(looksLikeProgramFigurePath);
+    ];
+    // Prefer a declared-output entry whose basename matches the request: it carries the correct
+    // relative path (e.g. figures/foo.pdf) so the file resolves on disk. The bare requested name is
+    // only a fallback. The basename gate below still refuses to serve any DIFFERENT figure, so a
+    // figure the program never produced returns not-found instead of a duplicate of the real one.
+    const outputCandidates = hasSpecificFigureRequest
+      ? [
+          ...declaredFigureOutputs.filter(
+            (entry) => path.basename(entry).toLowerCase() === path.basename(requestedArtifactFile as string).toLowerCase(),
+          ),
+          requestedArtifactFile as string,
+        ]
+      : declaredFigureOutputs.filter(looksLikeProgramFigurePath);
     const cwdCandidates = [
       artifact?.programPath ? path.dirname(artifact.programPath) : undefined,
       session.workflow.programRun?.absoluteCwd,
       session.workflow.programRun?.relativeCwd ? path.resolve(session.workflow.programRun.relativeCwd) : undefined,
       path.resolve(workspacePath, "autophysicist-output", session.id, "program"),
       path.resolve(workspacePath, "autophysicist-output", session.id, "bounded-program"),
+      path.resolve(workspacePath, "autophysicist-output", session.id, "program-check"),
       path.resolve(workspacePath, "autophysicist-output", session.id),
       path.resolve("autophysicist-output", session.id, "program"),
       path.resolve("autophysicist-output", session.id, "bounded-program"),
+      path.resolve("autophysicist-output", session.id, "program-check"),
       path.resolve("autophysicist-output", session.id),
     ].filter((entry): entry is string => Boolean(entry));
     const candidates = outputCandidates
@@ -1423,6 +1337,15 @@ function resolveWorkflowArtifactPath(
           ...cwdCandidates.map((cwd) => path.resolve(cwd, path.basename(entry))),
         ];
       });
+    if (hasSpecificFigureRequest) {
+      // Fail-distinct: only return a path whose basename matches the requested file. Never
+      // substitute a DIFFERENT figure -- that is what produced the misleading identical duplicates
+      // in the UI when most declared figures were never generated (the program crashed early).
+      const requestedBase = path.basename(requestedArtifactFile as string).toLowerCase();
+      return candidates.find(
+        (candidate) => existsSync(candidate) && path.basename(candidate).toLowerCase() === requestedBase,
+      );
+    }
     return (
       candidates.find((candidate) => /(?:^|[\\/])figures?[\\/]/i.test(candidate) && existsSync(candidate)) ??
       candidates.find((candidate) => existsSync(candidate)) ??
@@ -1431,8 +1354,25 @@ function resolveWorkflowArtifactPath(
   };
   let target: string | undefined;
   switch (kind) {
+    case "source_file": {
+      const sourceDocument =
+        session.documents.find((document) => Boolean(document.sourceTexPath)) ??
+        session.documents.find((document) => document.fileType === "source" && Boolean(document.filePath)) ??
+        session.documents.find((document) => Boolean(document.filePath || document.pdfPath));
+      target =
+        sourceDocument?.sourceTexPath ??
+        sourceDocument?.filePath ??
+        sourceDocument?.pdfPath;
+      break;
+    }
     case "derivation_pdf":
       target = topDerivation?.pdfPath ?? topPlan?.pdfPath;
+      break;
+    case "derivation_plan_pdf":
+      target = topPlan?.pdfPath;
+      break;
+    case "derivation_execution_pdf":
+      target = topDerivation?.pdfPath;
       break;
     case "derivation_review_pdf":
       target = session.workflow.derivationReviewPath;
@@ -1499,6 +1439,9 @@ function resolveWorkflowArtifactPath(
       break;
     case "data_auto_acquisition_json":
       target = session.workflow.dataAutoAcquisitionJsonPath;
+      break;
+    case "data_auto_acquisition_raw_manifest_json":
+      target = session.workflow.dataAutoAcquisitionFetchManifestPath;
       break;
     case "data_upload_manifest_json":
       target = session.workflow.dataUploadManifestPath;
@@ -1569,12 +1512,6 @@ function resolveWorkflowArtifactPath(
     case "manuscript_review_json":
       target = session.workflow.manuscriptReviewJsonPath;
       break;
-    case "repair_router_pdf":
-      target = session.workflow.repairRouterPath;
-      break;
-    case "repair_router_json":
-      target = session.workflow.repairRouterJsonPath;
-      break;
     case "journal_fit_review_pdf":
       target = session.workflow.journalFitReviewPath;
       break;
@@ -1586,6 +1523,12 @@ function resolveWorkflowArtifactPath(
       break;
     case "final_report_json":
       target = session.workflow.finalReportJsonPath;
+      break;
+    case "repair_packet_json":
+      target = session.workflow.activeRepairPacketPath;
+      break;
+    case "repair_receipt_json":
+      target = session.workflow.activeRepairReceiptPath;
       break;
     case "note":
       target = artifact?.notePath;
@@ -1609,11 +1552,7 @@ function resolveWorkflowArtifactPath(
 
   target = resolveStoredWorkflowArtifactPath(session, target) ?? resolveConventionalWorkflowArtifactPath(session, kind) ?? target;
 
-  if (!target) {
-    throw new Error(`No ${kind} artifact is available for this session yet.`);
-  }
-
-  return path.resolve(target);
+  return target ? path.resolve(target) : undefined;
 }
 
 function createRequestAbortSignal(request: express.Request, response: express.Response): AbortSignal {
@@ -1695,7 +1634,7 @@ function shouldScheduleAutoResearchResume(session: ResearchSession): boolean {
     return canAutoResearchStartFromTopicInput(session);
   }
 
-  return session.workflow.stage !== "export_complete";
+  return session.workflow.stage !== "final_report";
 }
 
 function canAutoResearchStartFromTopicInput(session: ResearchSession): boolean {
@@ -1771,6 +1710,13 @@ function prepareSessionResponse(session: ResearchSession): ResearchSession {
   return {
     ...session,
     updatedAt: responseUpdatedAt,
+    workflowProjection: projectWorkflowNavigator(
+      {
+        ...session,
+        updatedAt: responseUpdatedAt,
+      },
+      session.workflowRevision ?? 0,
+    ),
     messages: session.messages.slice(-MAX_SESSION_MESSAGES_IN_RESPONSE),
     workflow: {
       ...session.workflow,
@@ -1803,17 +1749,6 @@ function scheduleAutoResearchResume(session: ResearchSession): void {
     return;
   }
 
-  const hasBackgroundWorkflowRun =
-    session.workflow.programRun?.status === "running" ||
-    session.workflow.paperRun?.status === "running" ||
-    session.workflow.generationRun?.status === "running";
-  const lastAssistantContent =
-    [...session.messages].reverse().find((message) => message.role === "assistant")?.content?.trim() ?? "";
-
-  if (autoResearchRuntimeRegistry.get(session.id) && !hasBackgroundWorkflowRun) {
-    autoResearchRuntimeRegistry.release(session.id);
-  }
-
   if (
     autoResearchRuntimeRegistry.get(session.id) &&
     (isOrphanCompletedPaperStage(session) || isStaleAutoResearchSession(session))
@@ -1828,7 +1763,7 @@ function scheduleAutoResearchResume(session: ResearchSession): void {
     if (
       !latestSession.autoResearchEnabled ||
       (latestSession.workflow.stage === "topic_input" && !canAutoResearchStartFromTopicInput(latestSession)) ||
-      latestSession.workflow.stage === "export_complete" ||
+      latestSession.workflow.stage === "final_report" ||
       latestSession.workflow.programRun?.status === "running" ||
       latestSession.workflow.paperRun?.status === "running" ||
       latestSession.workflow.generationRun?.status === "running"
@@ -1870,7 +1805,7 @@ async function scheduleAutoResearchResumeById(sessionId: string): Promise<void> 
   try {
     while (true) {
       const session = await orchestrator.reconcileWorkflowRuntime(await storage.getSession(sessionId));
-      if (!session.autoResearchEnabled || session.workflow.stage === "export_complete") {
+      if (!session.autoResearchEnabled || session.workflow.stage === "final_report") {
         return;
       }
 
@@ -1911,6 +1846,21 @@ async function scheduleAutoResearchResumeById(sessionId: string): Promise<void> 
   }
 }
 
+async function explicitlyResumeAutoResearch(sessionId: string): Promise<ResearchSession | null> {
+  const currentSession = await storage.getSession(sessionId).catch(() => null);
+  if (!currentSession) {
+    return null;
+  }
+
+  if (autoResearchRuntimeRegistry.get(sessionId) && isStaleAutoResearchSession(currentSession)) {
+    autoResearchRuntimeRegistry.release(sessionId);
+  }
+
+  const session = await storage.updateAutoResearch(sessionId, true);
+  void scheduleAutoResearchResumeById(session.id);
+  return session;
+}
+
 orchestrator.setAutoResearchResumeScheduler(scheduleAutoResearchResumeById);
 
 function asyncRoute(
@@ -1925,25 +1875,52 @@ function asyncRoute(
   };
 }
 
-app.use(cors());
-app.use(express.json({ limit: "3mb" }));
-
-app.use((request, _response, next) => {
-  if (request.body && typeof request.body === "object" && !Array.isArray(request.body)) {
-    const body = request.body as Record<string, unknown>;
-    if (typeof body.pdfLatex === "string" && typeof body.pdfMarkdown !== "string") {
-      body.pdfMarkdown = body.pdfLatex;
-    }
-    if (typeof body.artifactLatex === "string" && typeof body.artifactMarkdown !== "string") {
-      body.artifactMarkdown = body.artifactLatex;
-    }
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, isAllowedLocalBrowserOrigin(origin));
+  },
+}));
+app.use((request, response, next) => {
+  if (!isAllowedLocalBrowserOrigin(request.headers.origin)) {
+    response.status(403).send("Cross-origin access is restricted to the local AutoPhysicist UI.");
+    return;
   }
   next();
 });
-
-app.get("/api/health", (_request, response) => {
-  response.json({ ok: true });
+// Deny all retired scientific transports, including non-v4 IDs, before request parsing or handlers.
+app.use("/api", enforceV4RuntimeApiSurface);
+// Bounded v4 source/response transport includes JSON escaping overhead; shared settings retain their original cap.
+app.use("/api", createReleaseWriteGuard(BACKEND_RELEASE_CONTRACT.fingerprint));
+// lightweight-flow:begin
+mountLegacyGuard(app, lightweight);
+// lightweight-flow:end
+app.use("/api/v4", express.json({ limit: MODEL_CAPACITY_HTTP_JSON_BYTES }));
+app.use(express.json({ limit: "3mb" }));
+// lightweight-flow:begin
+mountLightweight(app, lightweight);
+mountLightweightLegacyHistory(app, lightweight, lightweightLegacyReader, { project: id => v4OriginalWorkspace.read(id), session: id => v4Controller.read(id), list: () => v4Controller.list() });
+mountLightweightLegacyExports(app, lightweight, lightweightLegacyReader, {
+  presentation: ({ rootPath, readSession }) => new V4PresentationService({ rootPath,
+    readSession: async id => await readSession(id) as Parameters<typeof projectFinalDelivery>[0] | null,
+    compiler: async () => { throw new Error("Historical exports never compile or update saved files."); } }),
+  finalDelivery: session => projectFinalDelivery(session as unknown as Parameters<typeof projectFinalDelivery>[0]),
 });
+// lightweight-flow:end
+app.use("/api/v4/workspace/projects", createOriginalWorkspaceRouter(v4OriginalWorkspace, { execution: v4Execution }));
+app.use("/api/v4", createV4Router(v4Controller, { sourceLab: true, providedSource: true, manualResearch: true,
+  beforeInterrupt: id => v4OriginalWorkspace.cancelScheduling(id),
+  presentation: v4RouterPresentation, execution: v4Execution, preparePdfEvidence: preparePdfExternalEvidence,
+  workspaceMetadataStore: v4RouterMetadata, authorDefaults: v4AuthorDefaults }));
+
+// Original frontend configuration, without legacy ensureSession or workflow bootstrap.
+app.get("/api/v4/workspace/config", asyncRoute(async (_request, response) => {
+  const [models, settings, runtime] = await Promise.all([
+    storage.readModelsForDisplay(), storage.loadSettings(), storage.getRuntimeInfo(),
+  ]);
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ models, settings, runtime, timeoutPolicy: workflowTimeoutConfig, workspaceProjects: true,
+    releaseContract: BACKEND_RELEASE_CONTRACT, ...lightweightConfig });
+}));
 
 app.get("/api/bootstrap", asyncRoute(async (_request, response) => {
   await storage.ensureSession();
@@ -1953,51 +1930,12 @@ app.get("/api/bootstrap", asyncRoute(async (_request, response) => {
     storage.listSessions(),
     storage.getRuntimeInfo(),
   ]);
-  response.json({ models, settings, sessions, runtime });
+  response.json({ models, settings, sessions, runtime, timeoutPolicy: workflowTimeoutConfig });
 }));
 
 app.get("/api/runtime", asyncRoute(async (request, response) => {
   const refresh = String(request.query.refresh ?? "") === "1";
   response.json(await storage.getRuntimeInfo(refresh));
-}));
-
-app.post("/api/early-flow/run", upload.single("file"), asyncRoute(async (request, response) => {
-  const file = request.file;
-  if (!file) {
-    response.status(400).send("A TeX or plain-text source file is required.");
-    return;
-  }
-
-  const originalName = String(file.originalname ?? "source.tex").trim();
-  if (!/\.(tex|ltx|txt)$/i.test(originalName)) {
-    response.status(400).send("Please upload a .tex, .ltx, or .txt source file for the skeleton flow.");
-    return;
-  }
-
-  const runId = createEarlyFlowRunId(originalName);
-  const inputDirectory = path.join(EARLY_FLOW_ROOT, "inputs", "web_uploads", runId);
-  await mkdir(inputDirectory, { recursive: true });
-  const sourcePath = path.join(inputDirectory, sanitizeUploadName(originalName));
-  await writeFile(sourcePath, file.buffer);
-
-  const { stdout, stderr } = await runEarlyFlowPython(sourcePath, runId);
-  response.json(await readEarlyFlowResult(runId, sourcePath, stdout, stderr));
-}));
-
-app.get("/api/early-flow/runs/:runId/artifacts/:kind", asyncRoute(async (request, response) => {
-  const runId = readRouteParam(request.params.runId);
-  const kind = readRouteParam(request.params.kind);
-  const artifactPath = earlyFlowArtifactPath(runId, kind);
-  const content = await readFile(artifactPath);
-
-  if (artifactPath.toLowerCase().endsWith(".pdf")) {
-    response.type("application/pdf");
-  } else if (artifactPath.toLowerCase().endsWith(".tex")) {
-    response.type("text/x-tex; charset=utf-8");
-  } else if (artifactPath.toLowerCase().endsWith(".json")) {
-    response.type("application/json; charset=utf-8");
-  }
-  response.send(content);
 }));
 
 app.post("/api/requests/:id/extend", asyncRoute(async (request, response) => {
@@ -2008,7 +1946,7 @@ app.post("/api/requests/:id/extend", asyncRoute(async (request, response) => {
     return;
   }
 
-  const snapshot = requestRuntimeRegistry.extend(requestId, Math.round(additionalSeconds * 1000));
+  const snapshot = requestRuntimeRegistry.extend(requestId, secondsToRuntimeMilliseconds(additionalSeconds));
   if (!snapshot) {
     response.status(404).send("Active request not found.");
     return;
@@ -2072,10 +2010,6 @@ app.post("/api/models/fetch", asyncRoute(async (request, response) => {
   const baseUrl = String(request.body?.baseUrl ?? "").trim();
   const apiKey = typeof request.body?.apiKey === "string" ? request.body.apiKey.trim() : "";
   const apiKeyEnv = typeof request.body?.apiKeyEnv === "string" ? request.body.apiKeyEnv.trim() : "";
-  const provider =
-    typeof request.body?.provider === "string" && VALID_MODEL_PROVIDERS.has(request.body.provider as ModelConfig["provider"])
-      ? (request.body.provider as ModelConfig["provider"])
-      : "openai-compatible";
   const existingModelId = typeof request.body?.existingModelId === "string" ? request.body.existingModelId.trim() : "";
   const allowStoredApiKey = request.body?.allowStoredApiKey !== false;
 
@@ -2084,19 +2018,13 @@ app.post("/api/models/fetch", asyncRoute(async (request, response) => {
     return;
   }
 
-  let storedApiKey: string | undefined;
-  let storedApiKeyEnv: string | undefined;
-  if (!apiKey && allowStoredApiKey && existingModelId) {
-    const storedModels = await storage.loadModelsForRuntime();
-    const existingModel = storedModels.find((model) => model.id === existingModelId);
-    storedApiKey = existingModel?.apiKey;
-    storedApiKeyEnv = existingModel?.apiKeyEnv;
-  }
-
+  const existingModel = existingModelId
+    ? (await storage.loadModelsForRuntime()).find((model) => model.id === existingModelId)
+    : undefined;
+  const credentials = resolveModelCatalogCredentials({ baseUrl, apiKey, apiKeyEnv, existingModel, allowStoredApiKey });
   const models = await fetchOpenAICompatibleModelCatalog({
     baseUrl,
-    apiKey: apiKey || storedApiKey,
-    apiKeyEnv: apiKeyEnv || storedApiKeyEnv,
+    ...credentials,
   });
   response.json(models);
 }));
@@ -2121,26 +2049,50 @@ app.post("/api/sessions", asyncRoute(async (request, response) => {
   response.json(await storage.createSession(title, chairAiModelId));
 }));
 
+// Deleting a session while one of its background runs is still alive lets that run's
+// next storage.getSession() reject with ENOENT on a fire-and-forget promise, which
+// used to crash the whole server process. Always stop every background run (and drop
+// the auto-research lock) BEFORE removing the session files.
+async function stopSessionBackgroundRunsBeforeDelete(sessionId: string): Promise<void> {
+  autoResearchRuntimeRegistry.release(sessionId);
+  const session = await storage.getSession(sessionId).catch(() => null);
+  if (!session) {
+    return;
+  }
+  const stops = [
+    () => orchestrator.stopWorkflowGenerationRun(session),
+    () => orchestrator.stopWorkflowProgramRun(session),
+    () => orchestrator.stopWorkflowPaperRun(session),
+  ];
+  for (const stop of stops) {
+    try {
+      await stop();
+    } catch {
+      // A failed stop must never block deletion; the global rejection guard and the
+      // background runs' own missing-session tolerance cover the remainder.
+    }
+  }
+}
+
 app.delete("/api/sessions", asyncRoute(async (_request, response) => {
   const sessions = await storage.listSessions();
   for (const session of sessions) {
-    autoResearchRuntimeRegistry.release(session.id);
+    await stopSessionBackgroundRunsBeforeDelete(session.id);
   }
   const deleted = await storage.deleteAllSessions();
   const session = await storage.createSession();
   response.json({ ok: true, deleted, session: prepareSessionResponse(session) });
 }));
 
-app.get("/api/sessions/:id", asyncRoute(async (request, response) => {
-  const sessionId = readRouteParam(request.params.id);
-  const session = await storage.getSession(sessionId).catch(() => null);
-  if (!session) {
-    response.status(404).json({ error: "Session not found", sessionId });
-    return;
-  }
-  const reconciledSession = await orchestrator.reconcileWorkflowRuntime(session);
-  scheduleAutoResearchResume(reconciledSession);
-  response.json(prepareSessionResponse(reconciledSession));
+// Every id-bearing session route shares one HTTP boundary before it can reach
+// storage, runtime registries, upload handling, or destructive operations.
+app.use("/api/sessions/:id", enforceSafeSessionId);
+app.use("/api/sessions/:id", rejectV4LegacySessionRequest);
+
+app.use("/api/sessions", createSessionAccessRouter({
+  getSession: (sessionId) => storage.readSession(sessionId).catch(() => null),
+  resumeAutoResearch: explicitlyResumeAutoResearch,
+  prepareSessionResponse,
 }));
 
 app.post("/api/sessions/:id/workflow/program-run/extend", asyncRoute(async (request, response) => {
@@ -2151,7 +2103,29 @@ app.post("/api/sessions/:id/workflow/program-run/extend", asyncRoute(async (requ
   }
 
   const session = await storage.getSession(readRouteParam(request.params.id));
-  response.json(await orchestrator.extendWorkflowProgramRun(session, Math.round(additionalSeconds)));
+  response.json(await orchestrator.extendWorkflowProgramRun(session, additionalSeconds));
+}));
+
+app.post("/api/sessions/:id/workflow/generation-run/extend", asyncRoute(async (request, response) => {
+  const additionalSeconds = Number(request.body?.additionalSeconds ?? 0);
+  if (!Number.isFinite(additionalSeconds) || additionalSeconds <= 0) {
+    response.status(400).send("additionalSeconds must be a positive number.");
+    return;
+  }
+
+  const session = await storage.getSession(readRouteParam(request.params.id));
+  response.json(await orchestrator.extendWorkflowGenerationRun(session, additionalSeconds));
+}));
+
+app.post("/api/sessions/:id/workflow/paper-run/extend", asyncRoute(async (request, response) => {
+  const additionalSeconds = Number(request.body?.additionalSeconds ?? 0);
+  if (!Number.isFinite(additionalSeconds) || additionalSeconds <= 0) {
+    response.status(400).send("additionalSeconds must be a positive number.");
+    return;
+  }
+
+  const session = await storage.getSession(readRouteParam(request.params.id));
+  response.json(await orchestrator.extendWorkflowPaperRun(session, additionalSeconds));
 }));
 
 app.post("/api/sessions/:id/workflow/program-run/stop", asyncRoute(async (request, response) => {
@@ -2186,6 +2160,21 @@ app.put("/api/sessions/:id/authors", asyncRoute(async (request, response) => {
     return;
   }
 
+  const hasAuthorContent = authors.some((author: unknown) => {
+    if (!author || typeof author !== "object") {
+      return false;
+    }
+    const candidate = author as Record<string, unknown>;
+    return ["name", "affiliation", "address", "email", "orcid", "fund"].some((field) => {
+      const value = candidate[field];
+      return typeof value === "string" && value.trim().length > 0;
+    });
+  });
+  if (!hasAuthorContent) {
+    response.status(400).send("Refusing to replace author information with an entirely blank form.");
+    return;
+  }
+
   response.json(await storage.updateAuthors(readRouteParam(request.params.id), authors));
 }));
 
@@ -2200,23 +2189,38 @@ app.patch("/api/sessions/:id/auto-research", asyncRoute(async (request, response
 
   if (!enabled) {
     autoResearchRuntimeRegistry.release(sessionId);
-    const session = await storage.updateAutoResearch(sessionId, false);
-    response.json(session);
+    const session = await storage.getSession(sessionId);
+    response.json(await orchestrator.pauseWorkflowAutomation(session));
     return;
   }
 
-  const currentSessionForLock = await storage.getSession(sessionId);
-  if (autoResearchRuntimeRegistry.get(sessionId) && isStaleAutoResearchSession(currentSessionForLock)) {
-    autoResearchRuntimeRegistry.release(sessionId);
+  const session = await explicitlyResumeAutoResearch(sessionId);
+  if (!session) {
+    response.status(404).json({ error: "Session not found", sessionId });
+    return;
   }
-
-  const session = await storage.updateAutoResearch(sessionId, true);
-  void scheduleAutoResearchResumeById(session.id);
   response.json(prepareSessionResponse(session));
 }));
 
+app.patch("/api/sessions/:id/external-data-acquisition", asyncRoute(async (request, response) => {
+  if (typeof request.body?.externalDataAcquisitionEnabled !== "boolean") {
+    response.status(400).send("externalDataAcquisitionEnabled boolean is required.");
+    return;
+  }
+
+  const session = await storage.getSession(readRouteParam(request.params.id));
+  response.json(
+    await orchestrator.updateExternalDataAcquisitionMode(
+      session,
+      request.body.externalDataAcquisitionEnabled,
+    ),
+  );
+}));
+
 app.delete("/api/sessions/:id", asyncRoute(async (request, response) => {
-  await storage.deleteSession(readRouteParam(request.params.id));
+  const sessionId = readRouteParam(request.params.id);
+  await stopSessionBackgroundRunsBeforeDelete(sessionId);
+  await storage.deleteSession(sessionId);
   response.json({ ok: true });
 }));
 
@@ -2249,27 +2253,61 @@ app.post("/api/sessions/:id/messages", asyncRoute(async (request, response) => {
 
   const requestId = readRequestId(request.body);
   const timeoutSeconds = readTimeoutSeconds(request.body);
-  const requestRuntime = requestRuntimeRegistry.start(requestId, timeoutSeconds * 1000);
+  const requestRuntime = requestRuntimeRegistry.start(requestId, secondsToRuntimeMilliseconds(timeoutSeconds));
 
+  let requestReceipt: ClaimedWorkflowRequest | undefined;
   try {
+    requestReceipt = await workflowRequestReceiptRegistry.claim({
+      sessionId: session.id, requestId, operation: "messages",
+      payload: { ...request.body, requestId, content, modelId, timeoutSeconds },
+    });
+    if (requestReceipt.replayed) {
+      response.json(prepareSessionResponse(await storage.readSession(session.id)));
+      return;
+    }
     const nextSession = await orchestrator.runSingleTurn(session, model, content, requestRuntime.signal);
-    if (!requestRuntime.signal.aborted && !response.headersSent) {
+    await requestReceipt.complete();
+    if (!response.headersSent) {
       response.json(nextSession);
     }
   } catch (error) {
+    if (error instanceof WorkflowRequestReceiptConflictError) throw error;
     if (requestRuntime.signal.aborted) {
+      if (!response.headersSent && !response.writableEnded) {
+        try {
+          response.json(await storage.getSession(readRouteParam(request.params.id)));
+        } catch {
+          // The client likely disconnected after stopping; nothing more to send.
+        }
+      }
+      return;
+    }
+    // Same graceful provider-error checkpoint as the workflow/turn route, so an inline back-half
+    // provider failure (e.g. Insufficient Balance) degrades to a stay-at-stage checkpoint instead
+    // of a raw HTTP 500. A non-provider error returns null and still rethrows.
+    const providerCheckpoint = await orchestrator
+      .tryApplyWorkflowProviderErrorCheckpoint(readRouteParam(request.params.id), error)
+      .catch(() => null);
+    if (providerCheckpoint) {
+      await requestReceipt?.complete();
+      if (!response.headersSent) {
+        response.json(providerCheckpoint);
+      }
       return;
     }
     throw error;
   } finally {
-    requestRuntimeRegistry.release(requestId);
+    requestRuntimeRegistry.release(requestRuntime);
+    // The original failure remains primary; an interrupted durable claim already blocks
+    // automatic replay if recording the failed disposition cannot finish.
+    await requestReceipt?.fail().catch(() => undefined);
   }
 }));
 
 app.post("/api/sessions/:id/documents", upload.single("file"), asyncRoute(async (request, response) => {
   const file = request.file;
   if (!file) {
-    response.status(400).send("A PDF or CSV file is required.");
+    response.status(400).send("A source-paper file or a structured dataset is required.");
     return;
   }
 
@@ -2306,13 +2344,6 @@ app.post("/api/sessions/:id/documents", upload.single("file"), asyncRoute(async 
       sourceResolutionNote: parsed.sourceResolutionNote,
     });
 
-    if (session.autoResearchEnabled && parsed.fileType !== "csv") {
-      const earlyFlowSourcePath =
-        document.sourceTexPath ??
-        (parsed.fileType === "pdf" ? document.textPath : document.filePath ?? document.textPath);
-      document.earlyFlow = await runEarlyFlowForUploadedSource(earlyFlowSourcePath, document.name);
-    }
-
     session.workflow.documentSummary = "";
     const uploadKind = parsed.fileType === "pdf" ? "PDF" : parsed.fileType === "csv" ? "CSV" : "source file";
     const dataUploadMessage = parsed.fileType === "csv"
@@ -2329,7 +2360,6 @@ app.post("/api/sessions/:id/documents", upload.single("file"), asyncRoute(async 
         uploadKind,
         document.name,
         Boolean(session.autoResearchEnabled),
-        document.earlyFlow,
         document.sourceResolutionNote,
       );
     storage.appendMessage(session, {
@@ -2363,24 +2393,37 @@ app.post("/api/sessions/:id/workflow/turn", asyncRoute(async (request, response)
     ? request.body.modelIds.filter((entry: unknown): entry is string => typeof entry === "string")
     : [];
 
-  if (!content || !modelIds.length) {
-    response.status(400).send("content and at least one modelId are required.");
+  if (!content) {
+    response.status(400).send("content is required.");
     return;
   }
 
   const sessionId = readRouteParam(request.params.id);
-  let [session, models] = await Promise.all([storage.getSession(sessionId), storage.loadModelsForRuntime()]);
+  const [loadedSession, models] = await Promise.all([storage.getSession(sessionId), storage.loadModelsForRuntime()]);
+  let session = loadedSession;
   const selectedModels = models.filter((model) => modelIds.includes(model.id));
-  if (!selectedModels.length) {
+  // Explicit internal closure is mechanical. This narrow transport exception
+  // never authorizes a scientific rerun; the engine still checks closure eligibility.
+  const mechanicalCandidateControl = candidateNoveltyMechanicalControl(session.workflow, content);
+  if (!selectedModels.length && !mechanicalCandidateControl) {
     response.status(400).send("No configured workflow models were selected.");
     return;
   }
 
   const requestId = readRequestId(request.body);
   const timeoutSeconds = readTimeoutSeconds(request.body);
-  const requestRuntime = requestRuntimeRegistry.start(requestId, timeoutSeconds * 1000);
+  const requestRuntime = requestRuntimeRegistry.start(requestId, secondsToRuntimeMilliseconds(timeoutSeconds));
 
+  let requestReceipt: ClaimedWorkflowRequest | undefined;
   try {
+    requestReceipt = await workflowRequestReceiptRegistry.claim({
+      sessionId, requestId, operation: "workflow_turn",
+      payload: { ...request.body, requestId, content, modelIds, chairAiModelId, timeoutSeconds },
+    });
+    if (requestReceipt.replayed) {
+      response.json(prepareSessionResponse(await storage.readSession(sessionId)));
+      return;
+    }
     const directArxivId = extractStandaloneArxivInput(content);
     let userMessageAlreadyLogged = false;
     if (
@@ -2424,7 +2467,6 @@ app.post("/api/sessions/:id/workflow/turn", asyncRoute(async (request, response)
           document.fileType === "pdf" ? "PDF" : "source file",
           document.name,
           Boolean(latestSession.autoResearchEnabled),
-          undefined,
           document.sourceResolutionNote,
         );
         storage.appendMessage(latestSession, {
@@ -2435,6 +2477,7 @@ app.post("/api/sessions/:id/workflow/turn", asyncRoute(async (request, response)
         return storage.saveSession(latestSession);
       });
       if (!session.autoResearchEnabled) {
+        await requestReceipt.complete();
         if (!requestRuntime.signal.aborted && !response.headersSent) {
           response.json(session);
         }
@@ -2449,16 +2492,40 @@ app.post("/api/sessions/:id/workflow/turn", asyncRoute(async (request, response)
       requestRuntime.signal,
       { skipUserMessage: userMessageAlreadyLogged },
     );
-    if (!requestRuntime.signal.aborted && !response.headersSent) {
+    await requestReceipt.complete();
+    if (!response.headersSent) {
       response.json(nextSession);
     }
   } catch (error) {
+    if (error instanceof WorkflowRequestReceiptConflictError) throw error;
     if (requestRuntime.signal.aborted) {
+      if (!response.headersSent && !response.writableEnded) {
+        try {
+          response.json(await storage.getSession(sessionId));
+        } catch {
+          // The client likely disconnected after stopping; nothing more to send.
+        }
+      }
+      return;
+    }
+    // A provider error (e.g. Insufficient Balance, transient overload) thrown by an inline
+    // back-half workflow stage would otherwise bubble to the global error middleware as a raw
+    // HTTP 500. Convert it into a graceful stay-at-stage checkpoint (HTTP 200) instead; a genuine
+    // bug (not a recognised provider error) returns null here and still rethrows.
+    const providerCheckpoint = await orchestrator
+      .tryApplyWorkflowProviderErrorCheckpoint(sessionId, error)
+      .catch(() => null);
+    if (providerCheckpoint) {
+      await requestReceipt?.complete();
+      if (!response.headersSent) {
+        response.json(providerCheckpoint);
+      }
       return;
     }
     throw error;
   } finally {
-    requestRuntimeRegistry.release(requestId);
+    requestRuntimeRegistry.release(requestRuntime);
+    await requestReceipt?.fail().catch(() => undefined);
   }
 }));
 
@@ -2473,8 +2540,18 @@ app.post("/api/sessions/:id/workflow/manual/source-digest", asyncRoute(async (re
   const documentSummary = typeof request.body?.documentSummary === "string" ? request.body.documentSummary.trim() : "";
   const sourceDigestLatexBody =
     typeof request.body?.sourceDigestLatexBody === "string" ? request.body.sourceDigestLatexBody : undefined;
-  const sourceFormulaLedgerMarkdown =
-    typeof request.body?.sourceFormulaLedgerMarkdown === "string" ? request.body.sourceFormulaLedgerMarkdown : undefined;
+  const sourceDigestJson =
+    request.body?.sourceDigestJson && typeof request.body.sourceDigestJson === "object" && !Array.isArray(request.body.sourceDigestJson)
+      ? request.body.sourceDigestJson as Record<string, unknown>
+      : undefined;
+  const sourceFormulaLedgerLatex =
+    typeof request.body?.sourceFormulaLedgerLatex === "string" ? request.body.sourceFormulaLedgerLatex : undefined;
+  const sourceFormulaLedgerJson =
+    request.body?.sourceFormulaLedgerJson &&
+    typeof request.body.sourceFormulaLedgerJson === "object" &&
+    !Array.isArray(request.body.sourceFormulaLedgerJson)
+      ? request.body.sourceFormulaLedgerJson as Record<string, unknown>
+      : undefined;
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
@@ -2486,11 +2563,14 @@ app.post("/api/sessions/:id/workflow/manual/source-digest", asyncRoute(async (re
       topicSummary,
       documentSummary,
       sourceDigestLatexBody,
-      sourceFormulaLedgerMarkdown,
+      sourceDigestJson,
+      sourceFormulaLedgerLatex,
+      sourceFormulaLedgerJson,
       modelId,
       userContent,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2512,8 +2592,14 @@ app.post("/api/sessions/:id/workflow/manual/literature-survey", asyncRoute(async
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
   const appendRound = request.body?.appendRound === true;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactJson =
+    typeof request.body?.artifactJson === "object" &&
+    request.body.artifactJson !== null &&
+    !Array.isArray(request.body.artifactJson)
+      ? request.body.artifactJson as Record<string, unknown>
+      : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2524,8 +2610,10 @@ app.post("/api/sessions/:id/workflow/manual/literature-survey", asyncRoute(async
       modelId,
       userContent,
       appendRound,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactJson,
+      artifactLatex,
+      pdfLatex,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2543,8 +2631,12 @@ app.post("/api/sessions/:id/workflow/manual/ideas", asyncRoute(async (request, r
 
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
+  const artifactJson =
+    request.body?.artifactJson && typeof request.body.artifactJson === "object" && !Array.isArray(request.body.artifactJson)
+      ? (request.body.artifactJson as Record<string, unknown>)
+      : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2553,8 +2645,10 @@ app.post("/api/sessions/:id/workflow/manual/ideas", asyncRoute(async (request, r
       ideas,
       modelId,
       userContent,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactLatex,
+      pdfLatex,
+      artifactJson,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2572,8 +2666,12 @@ app.post("/api/sessions/:id/workflow/manual/idea-check", asyncRoute(async (reque
 
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
+  const artifactJson =
+    request.body?.artifactJson && typeof request.body.artifactJson === "object" && !Array.isArray(request.body.artifactJson)
+      ? (request.body.artifactJson as Record<string, unknown>)
+      : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2588,8 +2686,10 @@ app.post("/api/sessions/:id/workflow/manual/idea-check", asyncRoute(async (reque
       })),
       modelId,
       userContent,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactLatex,
+      pdfLatex,
+      artifactJson,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2600,18 +2700,30 @@ app.post("/api/sessions/:id/workflow/manual/research-target-contract", asyncRout
   const ideaId = typeof request.body?.ideaId === "string" ? request.body.ideaId.trim() : undefined;
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
+  const artifactJson =
+    request.body?.artifactJson && typeof request.body.artifactJson === "object" && !Array.isArray(request.body.artifactJson)
+      ? (request.body.artifactJson as Record<string, unknown>)
+      : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
     const session = await storage.getSession(sessionId);
     return orchestrator.applyManualResearchTargetContract(session, {
       ideaId,
+      ideaSelectionContract:
+        request.body?.ideaSelectionContract &&
+        typeof request.body.ideaSelectionContract === "object" &&
+        !Array.isArray(request.body.ideaSelectionContract)
+          ? request.body.ideaSelectionContract
+          : undefined,
       modelId,
       userContent,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactLatex,
+      pdfLatex,
+      artifactJson,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2633,6 +2745,9 @@ app.post("/api/sessions/:id/workflow/manual/claim-evidence-contract", asyncRoute
       modelId,
       userContent,
       contract,
+      pdfLatex: typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined,
+      artifactLatex: typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2654,6 +2769,9 @@ app.post("/api/sessions/:id/workflow/manual/data-need-check", asyncRoute(async (
       modelId,
       userContent,
       artifact,
+      pdfLatex: typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined,
+      artifactLatex: typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2670,8 +2788,8 @@ app.post("/api/sessions/:id/workflow/manual/data-contract", asyncRoute(async (re
   const csvRows = Array.isArray(request.body?.csvRows)
     ? (request.body.csvRows as Array<Record<string, unknown>>)
     : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2681,8 +2799,9 @@ app.post("/api/sessions/:id/workflow/manual/data-contract", asyncRoute(async (re
       userContent,
       contract,
       csvRows,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactLatex,
+      pdfLatex,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2702,8 +2821,8 @@ app.post("/api/sessions/:id/workflow/manual/data-intake-validation", asyncRoute(
     request.body?.artifact && typeof request.body.artifact === "object" && !Array.isArray(request.body.artifact)
       ? (request.body.artifact as Record<string, unknown>)
       : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2713,8 +2832,9 @@ app.post("/api/sessions/:id/workflow/manual/data-intake-validation", asyncRoute(
       userContent,
       dataCsvPaths,
       artifact,
-      artifactMarkdown,
-      pdfMarkdown,
+      artifactLatex,
+      pdfLatex,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2724,9 +2844,9 @@ app.post("/api/sessions/:id/workflow/manual/data-intake-validation", asyncRoute(
 app.post("/api/sessions/:id/workflow/manual/bounded-derivation-plan", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2736,11 +2856,12 @@ app.post("/api/sessions/:id/workflow/manual/bounded-derivation-plan", asyncRoute
     return orchestrator.applyManualBoundedDerivationPlan(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2750,12 +2871,12 @@ app.post("/api/sessions/:id/workflow/manual/bounded-derivation-plan", asyncRoute
 app.post("/api/sessions/:id/workflow/manual/bounded-derivation-execution", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
-  const addendumMarkdown = typeof request.body?.addendumMarkdown === "string" ? request.body.addendumMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
+  const addendumLatex = typeof request.body?.addendumLatex === "string" ? request.body.addendumLatex : undefined;
   const addendumJson = request.body?.addendumJson;
-  const addendumPdfMarkdown = typeof request.body?.addendumPdfMarkdown === "string" ? request.body.addendumPdfMarkdown : undefined;
+  const addendumPdfLatex = typeof request.body?.addendumPdfLatex === "string" ? request.body.addendumPdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2765,14 +2886,15 @@ app.post("/api/sessions/:id/workflow/manual/bounded-derivation-execution", async
     return orchestrator.applyManualBoundedDerivationExecution(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
-      addendumMarkdown,
+      pdfLatex,
+      addendumLatex,
       addendumJson,
-      addendumPdfMarkdown,
+      addendumPdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2782,9 +2904,9 @@ app.post("/api/sessions/:id/workflow/manual/bounded-derivation-execution", async
 app.post("/api/sessions/:id/workflow/manual/derivation-review", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2794,11 +2916,12 @@ app.post("/api/sessions/:id/workflow/manual/derivation-review", asyncRoute(async
     return orchestrator.applyManualDerivationReview(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2808,9 +2931,9 @@ app.post("/api/sessions/:id/workflow/manual/derivation-review", asyncRoute(async
 app.post("/api/sessions/:id/workflow/manual/calculation-need-check", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2820,11 +2943,12 @@ app.post("/api/sessions/:id/workflow/manual/calculation-need-check", asyncRoute(
     return orchestrator.applyManualCalculationNeedCheck(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2834,9 +2958,9 @@ app.post("/api/sessions/:id/workflow/manual/calculation-need-check", asyncRoute(
 app.post("/api/sessions/:id/workflow/manual/bounded-programming-plan", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2846,11 +2970,12 @@ app.post("/api/sessions/:id/workflow/manual/bounded-programming-plan", asyncRout
     return orchestrator.applyManualBoundedProgrammingPlan(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2875,6 +3000,7 @@ app.post("/api/sessions/:id/workflow/manual/bounded-code-generation", asyncRoute
       artifactJson,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2884,6 +3010,10 @@ app.post("/api/sessions/:id/workflow/manual/bounded-code-generation", asyncRoute
 app.post("/api/sessions/:id/workflow/manual/bounded-program-execution", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
+  const approval =
+    request.body?.approval && typeof request.body.approval === "object" && !Array.isArray(request.body.approval)
+      ? (request.body.approval as Record<string, unknown>)
+      : undefined;
   const sessionId = readRouteParam(request.params.id);
 
   const savedSession = await storage.runSessionMutation(sessionId, async () => {
@@ -2891,6 +3021,8 @@ app.post("/api/sessions/:id/workflow/manual/bounded-program-execution", asyncRou
     return orchestrator.applyManualBoundedProgramExecution(session, {
       modelId,
       userContent,
+      approval,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2901,10 +3033,8 @@ app.post("/api/sessions/:id/workflow/manual/computation-review", asyncRoute(asyn
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
   const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
   const artifactJson = request.body?.artifactJson;
   const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2915,12 +3045,11 @@ app.post("/api/sessions/:id/workflow/manual/computation-review", asyncRoute(asyn
       modelId,
       userContent,
       artifactLatex,
-      artifactMarkdown,
       artifactJson,
       pdfLatex,
-      pdfMarkdown,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2930,9 +3059,9 @@ app.post("/api/sessions/:id/workflow/manual/computation-review", asyncRoute(asyn
 app.post("/api/sessions/:id/workflow/manual/evidence-ledger", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2942,11 +3071,12 @@ app.post("/api/sessions/:id/workflow/manual/evidence-ledger", asyncRoute(async (
     return orchestrator.applyManualEvidenceLedger(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2956,9 +3086,9 @@ app.post("/api/sessions/:id/workflow/manual/evidence-ledger", asyncRoute(async (
 app.post("/api/sessions/:id/workflow/manual/claim-reconciliation", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -2968,11 +3098,12 @@ app.post("/api/sessions/:id/workflow/manual/claim-reconciliation", asyncRoute(as
     return orchestrator.applyManualClaimReconciliation(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -2982,9 +3113,9 @@ app.post("/api/sessions/:id/workflow/manual/claim-reconciliation", asyncRoute(as
 app.post("/api/sessions/:id/workflow/manual/manuscript-draft", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const reviewIssues = Array.isArray(request.body?.reviewIssues)
@@ -2998,13 +3129,14 @@ app.post("/api/sessions/:id/workflow/manual/manuscript-draft", asyncRoute(async 
     return orchestrator.applyManualManuscriptDraft(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
       reviewIssues,
       revisionOfReviewId,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -3014,9 +3146,9 @@ app.post("/api/sessions/:id/workflow/manual/manuscript-draft", asyncRoute(async 
 app.post("/api/sessions/:id/workflow/manual/manuscript-review", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -3026,37 +3158,12 @@ app.post("/api/sessions/:id/workflow/manual/manuscript-review", asyncRoute(async
     return orchestrator.applyManualManuscriptReview(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
-    });
-  });
-
-  response.json(prepareSessionResponse(savedSession));
-}));
-
-app.post("/api/sessions/:id/workflow/manual/repair-router", asyncRoute(async (request, response) => {
-  const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
-  const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
-  const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
-  const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
-  const externalApiCalled = Boolean(request.body?.externalApiCalled);
-  const sessionId = readRouteParam(request.params.id);
-
-  const savedSession = await storage.runSessionMutation(sessionId, async () => {
-    const session = await storage.getSession(sessionId);
-    return orchestrator.applyManualRepairRouter(session, {
-      modelId,
-      userContent,
-      artifactMarkdown,
-      artifactJson,
-      pdfMarkdown,
-      authorLabel,
-      externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -3066,9 +3173,9 @@ app.post("/api/sessions/:id/workflow/manual/repair-router", asyncRoute(async (re
 app.post("/api/sessions/:id/workflow/manual/journal-fit-review", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -3078,11 +3185,12 @@ app.post("/api/sessions/:id/workflow/manual/journal-fit-review", asyncRoute(asyn
     return orchestrator.applyManualJournalFitReview(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -3090,27 +3198,20 @@ app.post("/api/sessions/:id/workflow/manual/journal-fit-review", asyncRoute(asyn
 }));
 
 app.post("/api/sessions/:id/workflow/manual/export-paper", asyncRoute(async (request, response) => {
-  const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
-  const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const sessionId = readRouteParam(request.params.id);
-
-  const savedSession = await storage.runSessionMutation(sessionId, async () => {
-    const session = await storage.getSession(sessionId);
-    return orchestrator.applyManualExportPaper(session, {
-      modelId,
-      userContent,
-    });
+  void request;
+  response.status(410).json({
+    error:
+      "Export Paper is a retired compatibility stage. New runs proceed directly from Journal-Fit Review to Final Report.",
+    nextEndpoint: "/api/sessions/:id/workflow/manual/final-report",
   });
-
-  response.json(prepareSessionResponse(savedSession));
 }));
 
 app.post("/api/sessions/:id/workflow/manual/final-report", asyncRoute(async (request, response) => {
   const modelId = String(request.body?.modelId ?? "codex-manual-api").trim() || "codex-manual-api";
   const userContent = typeof request.body?.userContent === "string" ? request.body.userContent : undefined;
-  const artifactMarkdown = typeof request.body?.artifactMarkdown === "string" ? request.body.artifactMarkdown : undefined;
+  const artifactLatex = typeof request.body?.artifactLatex === "string" ? request.body.artifactLatex : undefined;
   const artifactJson = request.body?.artifactJson;
-  const pdfMarkdown = typeof request.body?.pdfMarkdown === "string" ? request.body.pdfMarkdown : undefined;
+  const pdfLatex = typeof request.body?.pdfLatex === "string" ? request.body.pdfLatex : undefined;
   const authorLabel = typeof request.body?.authorLabel === "string" ? request.body.authorLabel : undefined;
   const externalApiCalled = Boolean(request.body?.externalApiCalled);
   const sessionId = readRouteParam(request.params.id);
@@ -3120,11 +3221,12 @@ app.post("/api/sessions/:id/workflow/manual/final-report", asyncRoute(async (req
     return orchestrator.applyManualFinalReport(session, {
       modelId,
       userContent,
-      artifactMarkdown,
+      artifactLatex,
       artifactJson,
-      pdfMarkdown,
+      pdfLatex,
       authorLabel,
       externalApiCalled,
+      ...readManualCanonicalRepairTransport(request.body),
     });
   });
 
@@ -3280,63 +3382,51 @@ app.post("/api/sessions/:id/workflow/select-plan", asyncRoute(async (request, re
   response.json(await orchestrator.selectWorkflowPlan(session, selectedModels, planId, chairAiModelId || undefined));
 }));
 
-app.post("/api/sessions/:id/workflow/control", asyncRoute(async (request, response) => {
-  const action = String(request.body?.action ?? "").trim();
-  const chairAiModelId = readChairAiModelId(request.body);
-  const modelIds = Array.isArray(request.body?.modelIds)
-    ? request.body.modelIds.filter((entry: unknown): entry is string => typeof entry === "string")
-    : [];
-
-  const [session, models] = await Promise.all([storage.getSession(readRouteParam(request.params.id)), storage.loadModelsForRuntime()]);
-  const selectedModels = models.filter((model) => modelIds.includes(model.id));
-
-  if (action === "resume_auto" || action === "retry_stage" || action === "regenerate_top3") {
-    if (!selectedModels.length) {
-      response.status(400).send("modelIds are required for this workflow control action.");
-      return;
-    }
-  }
-
-  if (action === "pause_auto") {
-    response.json(await orchestrator.pauseWorkflowAutomation(session, chairAiModelId || undefined));
-    return;
-  }
-
-  if (action === "resume_auto") {
-    session.autoResearchEnabled = true;
-    response.json(await orchestrator.resumeWorkflowAutomation(session, selectedModels, chairAiModelId || undefined));
-    return;
-  }
-
-  if (action === "retry_stage") {
-    response.json(await orchestrator.retryWorkflowStage(session, selectedModels, chairAiModelId || undefined));
-    return;
-  }
-
-  if (action === "regenerate_top3") {
-    response.json(await orchestrator.regenerateWorkflowTopThree(session, selectedModels, chairAiModelId || undefined));
-    return;
-  }
-
-  response.status(400).send("Unsupported workflow control action.");
-}));
-
 app.get("/api/sessions/:id/workflow/artifacts/:kind", asyncRoute(async (request, response) => {
   const kind = readRouteParam(request.params.kind);
-  if (!["note", "program", "figures", "tex", "bib", "pdf", "source_digest_pdf", "source_manifest_json", "source_bibliography_bib", "source_citation_keys_json", "source_formula_ledger_pdf", "derivation_pdf", "derivation_review_pdf", "derivation_review_json", "derivation_addendum_pdf", "derivation_addendum_json", "literature_pdf", "idea_report_pdf", "novelty_context_check_pdf", "research_target_contract_pdf", "claim_evidence_contract_pdf", "claim_evidence_contract_json", "data_need_check_pdf", "data_need_check_json", "data_contract_pdf", "data_contract_json", "data_contract_csv", "data_auto_acquisition_pdf", "data_auto_acquisition_json", "data_upload_manifest_json", "data_intake_validation_pdf", "data_intake_validation_json", "calculation_need_check_pdf", "calculation_need_check_json", "program_planning_handoff_pdf", "program_planning_handoff_json", "program_plan_pdf", "program_plan_json", "program_data_preparation_pdf", "program_data_preparation_json", "program_data_binding_manifest_json", "computation_review_pdf", "computation_review_json", "evidence_ledger_pdf", "evidence_ledger_json", "claim_reconciliation_pdf", "claim_reconciliation_json", "manuscript_draft_pdf", "manuscript_draft_tex", "manuscript_draft_json", "manuscript_review_pdf", "manuscript_review_json", "repair_router_pdf", "repair_router_json", "journal_fit_review_pdf", "journal_fit_review_json", "final_report_pdf", "final_report_json"].includes(kind)) {
+  if (!["note", "program", "figures", "tex", "bib", "pdf", "source_file", "repair_packet_json", "repair_receipt_json", "source_digest_pdf", "source_manifest_json", "source_bibliography_bib", "source_citation_keys_json", "source_formula_ledger_pdf", "derivation_pdf", "derivation_plan_pdf", "derivation_execution_pdf", "derivation_review_pdf", "derivation_review_json", "derivation_addendum_pdf", "derivation_addendum_json", "literature_pdf", "idea_report_pdf", "novelty_context_check_pdf", "research_target_contract_pdf", "claim_evidence_contract_pdf", "claim_evidence_contract_json", "data_need_check_pdf", "data_need_check_json", "data_contract_pdf", "data_contract_json", "data_contract_csv", "data_auto_acquisition_pdf", "data_auto_acquisition_json", "data_auto_acquisition_raw_manifest_json", "data_upload_manifest_json", "data_intake_validation_pdf", "data_intake_validation_json", "calculation_need_check_pdf", "calculation_need_check_json", "program_planning_handoff_pdf", "program_planning_handoff_json", "program_plan_pdf", "program_plan_json", "program_data_preparation_pdf", "program_data_preparation_json", "program_data_binding_manifest_json", "computation_review_pdf", "computation_review_json", "evidence_ledger_pdf", "evidence_ledger_json", "claim_reconciliation_pdf", "claim_reconciliation_json", "manuscript_draft_pdf", "manuscript_draft_tex", "manuscript_draft_json", "manuscript_review_pdf", "manuscript_review_json", "journal_fit_review_pdf", "journal_fit_review_json", "final_report_pdf", "final_report_json"].includes(kind)) {
     response.status(400).send("Unknown workflow artifact kind.");
     return;
   }
 
-  const session = await storage.getSession(readRouteParam(request.params.id));
+  const sessionId = readRouteParam(request.params.id);
+  const session = await storage.getSession(sessionId).catch(() => null);
+  if (!session) {
+    response.status(404).json({ error: "Session not found", sessionId });
+    return;
+  }
   const requestedArtifactFile = typeof request.query.file === "string" ? request.query.file : undefined;
   const resolvedPath = resolveWorkflowArtifactPath(session, kind as WorkflowArtifactKind, requestedArtifactFile);
+  if (!resolvedPath || !existsSync(resolvedPath)) {
+    response.status(404).json({
+      error: "Workflow artifact not found",
+      kind,
+      sessionId,
+    });
+    return;
+  }
+  const isAllowedArtifact =
+    kind === "source_file"
+      ? await isAllowedSessionDocumentRealPath(session, resolvedPath)
+      : await isAllowedWorkflowArtifactRealPath(session, resolvedPath);
+  if (!isAllowedArtifact) {
+    response.status(403).send("Artifact access is restricted to the current session output directory.");
+    return;
+  }
   const shouldDownload = String(request.query.download ?? "") === "1";
   if (shouldDownload) {
     response.download(resolvedPath);
     return;
   }
 
+  // sendFile alone sets no Content-Disposition, so when the browser cannot preview an artifact inline
+  // (e.g. a .tex source) it falls back to the URL's last path segment — the artifact KIND, e.g.
+  // "manuscript_draft_tex" — as the saved filename, dropping the real extension. Pin the real basename
+  // (e.g. manuscript-draft.tex) so the file keeps its extension and editors recognize it as LaTeX.
+  response.setHeader(
+    "Content-Disposition",
+    `inline; filename="${path.basename(resolvedPath).replace(/["\\]/g, "")}"`,
+  );
   response.sendFile(resolvedPath);
 }));
 
@@ -3565,23 +3655,30 @@ app.post("/api/sessions/:id/isolated-coding", asyncRoute(async (request, respons
 
   const requestId = readRequestId(request.body);
   const timeoutSeconds = readTimeoutSeconds(request.body);
-  const requestRuntime = requestRuntimeRegistry.start(requestId, timeoutSeconds * 1000);
+  const requestRuntime = requestRuntimeRegistry.start(requestId, secondsToRuntimeMilliseconds(timeoutSeconds));
   const disconnectSignal = createRequestAbortSignal(request, response);
   const abortOnDisconnect = () => requestRuntime.abort("The request was stopped by the client.");
   disconnectSignal.addEventListener("abort", abortOnDisconnect, { once: true });
 
   try {
     const nextSession = await orchestrator.runIsolatedCoding(session, selectedModels, content, chairAiModelId, requestRuntime.signal);
-    if (!requestRuntime.signal.aborted && !response.headersSent) {
+    if (!response.headersSent) {
       response.json(nextSession);
     }
   } catch (error) {
     if (requestRuntime.signal.aborted) {
+      if (!response.headersSent && !response.writableEnded) {
+        try {
+          response.json(await storage.getSession(readRouteParam(request.params.id)));
+        } catch {
+          // The client likely disconnected after stopping; nothing more to send.
+        }
+      }
       return;
     }
     throw error;
   } finally {
-    requestRuntimeRegistry.release(requestId);
+    requestRuntimeRegistry.release(requestRuntime);
   }
 }));
 
@@ -3601,6 +3698,10 @@ app.post("/api/sessions/:id/pending-commands/:proposalId/reject", asyncRoute(asy
   response.json(await storage.rejectCommandProposal(readRouteParam(request.params.id), readRouteParam(request.params.proposalId)));
 }));
 
+app.use(createWorkflowGenerationRunConflictHandler(prepareSessionResponse));
+app.use(handleRequestRuntimeConflict);
+app.use(handleWorkflowRequestReceiptConflict);
+
 app.use(
   (
     error: Error,
@@ -3608,14 +3709,117 @@ app.use(
     response: express.Response,
     _next: express.NextFunction,
   ) => {
+    void _next;
     console.error(error.stack ?? error.message);
     response.status(500).send(error.message);
   },
 );
 
-const port = Number(process.env.PORT ?? 8787);
+const port = Number(process.env.PORT ?? LOCAL_RUNTIME.backendPort);
+const startupServer = createStartupServer({ requestListener: app, projectRoot: APP_ROOT, releaseContract: BACKEND_RELEASE_CONTRACT });
+const server = startupServer.server;
 
-await storage.init();
-app.listen(port, () => {
-  console.log(`AutoPhysicist server listening on http://127.0.0.1:${port}`);
+async function reconcilePersistedWorkflowGenerationRuns(
+  trigger: "startup" | "shutdown",
+  forceActiveRuntime = false,
+): Promise<number> {
+  const sessions = await storage.listSessions();
+  let reconciledCount = 0;
+  for (const session of sessions) {
+    try {
+      const result = await orchestrator.reconcileOrphanedWorkflowGenerationRun(session.id, {
+        trigger,
+        forceActiveRuntime,
+      });
+      if (result.reconciled) {
+        reconciledCount += 1;
+      }
+    } catch (error) {
+      // One unreadable or concurrently deleted project must not prevent the server
+      // from recovering other sessions or completing a best-effort shutdown drain.
+      console.error(`[workflow-generation:${trigger}] failed to reconcile session ${session.id}`, error);
+    }
+  }
+  return reconciledCount;
+}
+
+let shutdownPromise: Promise<void> | undefined;
+
+function beginGracefulShutdown(signalName: "SIGTERM" | "SIGINT"): void {
+  if (shutdownPromise) {
+    return;
+  }
+
+  const forcedExitTimer = setTimeout(() => {
+    console.error(`[shutdown] ${signalName} drain exceeded 10s; forcing exit.`);
+    process.exit(1);
+  }, 10_000);
+  forcedExitTimer.unref();
+
+  shutdownPromise = (async () => {
+    v4OriginalWorkspace.dispose();
+    v4Controller.dispose();
+    v4Presentation.dispose();
+    v4Execution?.dispose();
+    // lightweight-flow:begin
+    lightweight?.dispose();
+    // lightweight-flow:end
+    const closePromise = server
+      ? new Promise<void>((resolve) => {
+          server?.close(() => resolve());
+        })
+      : Promise.resolve();
+    const reconciledCount = await reconcilePersistedWorkflowGenerationRuns("shutdown", true);
+    if (reconciledCount > 0) {
+      console.log(`[shutdown] marked ${reconciledCount} workflow generation run(s) as interrupted.`);
+    }
+    await closePromise;
+  })()
+    .catch((error) => {
+      console.error(`[shutdown] ${signalName} drain failed`, error);
+      process.exitCode = 1;
+    })
+    .finally(() => {
+      clearTimeout(forcedExitTimer);
+      process.exit(process.exitCode ?? 0);
+    });
+}
+
+try {
+  await startupServer.start({
+    port,
+    host: SERVER_HOST,
+    initialize: async () => {
+      await storage.init();
+      // lightweight-flow:begin
+      if (lightweight && lightweightLegacyReader) await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
+        { expectedSha256: process.env.AP_LW_LEGACY_INDEX_SHA256 });
+      if (lightweight) await lightweight.service.start();
+      // lightweight-flow:end
+      const startupOrphanCount = await reconcilePersistedWorkflowGenerationRuns("startup");
+      if (startupOrphanCount > 0) {
+        console.log(`[startup] reconciled ${startupOrphanCount} orphaned workflow generation run(s).`);
+      }
+    },
+  });
+} catch (error) {
+  // Startup failure must terminate; background-work fatal guards are not active yet.
+  // The startup helper has already released any listener owned by this process.
+  console.error(`[startup] Could not start AutoPhysicist on http://${SERVER_HOST}:${port}`, error);
+  process.exit(1);
+}
+
+// Last-resort guards apply only after successful startup: a stray rejection on
+// a background promise must not take down other sessions' active work. Startup
+// exceptions must retain Node's fatal behavior and release the reserved port.
+process.on("unhandledRejection", (reason) => {
+  console.error("[fatal-guard] Unhandled promise rejection (process kept alive):", reason);
 });
+process.on("uncaughtException", (error) => {
+  console.error("[fatal-guard] Uncaught exception (process kept alive):", error);
+});
+console.log(`AutoPhysicist server listening on http://${SERVER_HOST}:${port}`);
+process.once("SIGTERM", () => beginGracefulShutdown("SIGTERM"));
+process.once("SIGINT", () => beginGracefulShutdown("SIGINT"));
+
+// The v4 workspace owns its bounded scheduler. No legacy-session heartbeat is installed.

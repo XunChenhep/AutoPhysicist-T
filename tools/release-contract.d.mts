@@ -1,0 +1,11 @@
+import type { ReleaseContract } from "../shared/release-contract.mjs";
+export const RELEASE_OUTPUTS: Readonly<{ frontend: string; frontendTypes: string; backend: string }>;
+export const RELEASE_SOURCE_ROOTS: readonly string[];
+export const RELEASE_SOURCE_FILES: readonly string[];
+export function getReleaseProjectRoot(): string;
+export function listReleaseSourceNames(root: string): Promise<string[]>;
+export function createReleaseContract(root: string): Promise<ReleaseContract>;
+export function prepareReleaseContract(root: string): Promise<ReleaseContract>;
+export function checkReleaseContract(root: string): Promise<ReleaseContract>;
+export function checkBuiltReleaseContract(root: string): Promise<ReleaseContract>;
+export function renderReleaseOutputs(contract: ReleaseContract): Record<string, string>;

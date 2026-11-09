@@ -1,0 +1,7 @@
+{
+  "profileId": "autophysicist-v4",
+  "frontendPort": 5174,
+  "backendPort": 8788,
+  "relayPort": 9803,
+  "browserStorageNamespace": "autophysicist:v4"
+}

@@ -1,20 +1,163 @@
-import { mkdir, readdir, readFile, stat } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ToolCall, ToolResult, ToolRunContext } from "../types.js";
 import type { StorageService } from "../services/storage.js";
 
-function ensureInsideWorkspace(workspacePath: string, requestedPath: string): string {
-  const absolute = path.resolve(workspacePath, requestedPath);
+const SENSITIVE_DIRECTORY_NAMES = new Set([
+  "app-data",
+  ".aws",
+  ".azure",
+  ".codex",
+  ".credentials",
+  ".docker",
+  ".git",
+  ".gnupg",
+  ".kube",
+  ".secrets",
+  ".ssh",
+  "credential",
+  "credentials",
+  "secret",
+  "secrets",
+]);
+
+const SENSITIVE_FILE_NAMES = new Set([
+  ".netrc",
+  ".npmrc",
+  ".pypirc",
+  "_netrc",
+  "auth.json",
+  "client-secret.json",
+  "client-secrets.json",
+  "credentials",
+  "credentials.json",
+  "id_dsa",
+  "id_ecdsa",
+  "id_ed25519",
+  "id_rsa",
+  "oauth.json",
+  "token.json",
+  "tokens.json",
+]);
+
+const SENSITIVE_FILE_EXTENSIONS = new Set([
+  ".jks",
+  ".key",
+  ".keystore",
+  ".p12",
+  ".pem",
+  ".pfx",
+]);
+
+const SAFE_ENV_TEMPLATE_NAMES = new Set([".env.example", ".env.sample", ".env.template"]);
+const TERMINAL_OPT_IN_ENV = "AP_ALLOW_UNSANDBOXED_MODEL_TERMINAL";
+
+function isOutsideRoot(relativePath: string): boolean {
+  return (
+    relativePath === ".." ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  );
+}
+
+function assertPathIsNotSensitive(relativePath: string): void {
+  if (!relativePath) {
+    return;
+  }
+
+  const rawParts = relativePath.split(path.sep).filter(Boolean);
+  // This function only receives paths relative to an already-resolved root, so a
+  // drive-letter colon is never present. Any colon here is an NTFS alternate-data-
+  // stream selector (or an equally non-portable alias) and must fail closed.
+  if (rawParts.some((part) => part.includes(":"))) {
+    throw new Error("NTFS alternate data stream paths are not allowed.");
+  }
+
+  const parts = rawParts.map((part) => part.toLowerCase());
+  if (parts.some((part) => SENSITIVE_DIRECTORY_NAMES.has(part))) {
+    throw new Error("Access to sensitive workspace paths is not allowed.");
+  }
+
+  const isCredentialLikePart = (part: string): boolean => {
+    const isEnvironmentFile =
+      (part === ".env" || part.startsWith(".env.")) && !SAFE_ENV_TEMPLATE_NAMES.has(part);
+    const isCredentialJson =
+      ((part.startsWith("client-secret") || part.startsWith("service-account")) &&
+        part.endsWith(".json"));
+    return (
+      isEnvironmentFile ||
+      isCredentialJson ||
+      SENSITIVE_FILE_NAMES.has(part) ||
+      SENSITIVE_FILE_EXTENSIONS.has(path.extname(part))
+    );
+  };
+  if (parts.some(isCredentialLikePart)) {
+    throw new Error("Access to credential-like workspace files is not allowed.");
+  }
+}
+
+function isMissingPathError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
+}
+
+async function findNearestExistingPath(absolutePath: string, rootPath: string): Promise<string> {
+  let candidate = absolutePath;
+  while (true) {
+    try {
+      await lstat(candidate);
+      return candidate;
+    } catch (error) {
+      if (!isMissingPathError(error)) {
+        throw error;
+      }
+    }
+
+    if (candidate === rootPath) {
+      return rootPath;
+    }
+    const parent = path.dirname(candidate);
+    if (parent === candidate) {
+      throw new Error("Could not resolve the active workspace root.");
+    }
+    candidate = parent;
+  }
+}
+
+async function ensureAllowedWorkspacePath(
+  workspacePath: string,
+  requestedPath: string,
+  options: { mustExist: boolean },
+): Promise<string> {
   const normalizedWorkspace = path.resolve(workspacePath);
-  const relative = path.relative(normalizedWorkspace, absolute);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+  const absolutePath = path.resolve(normalizedWorkspace, requestedPath);
+  const lexicalRelative = path.relative(normalizedWorkspace, absolutePath);
+  if (isOutsideRoot(lexicalRelative)) {
     throw new Error("Path escapes the active workspace.");
   }
-  return absolute;
+  assertPathIsNotSensitive(lexicalRelative);
+
+  const canonicalWorkspace = await realpath(normalizedWorkspace);
+
+  let canonicalTarget: string;
+  if (options.mustExist) {
+    canonicalTarget = await realpath(absolutePath);
+  } else {
+    const existingAncestor = await findNearestExistingPath(absolutePath, normalizedWorkspace);
+    const canonicalAncestor = await realpath(existingAncestor);
+    canonicalTarget = path.resolve(canonicalAncestor, path.relative(existingAncestor, absolutePath));
+  }
+
+  const canonicalRelative = path.relative(canonicalWorkspace, canonicalTarget);
+  if (isOutsideRoot(canonicalRelative)) {
+    throw new Error("Path escapes the active workspace through a filesystem link.");
+  }
+  assertPathIsNotSensitive(canonicalRelative);
+  return absolutePath;
 }
 
 async function walkDirectory(root: string, base = ""): Promise<string[]> {
-  const directory = path.join(root, base);
+  const directory = await ensureAllowedWorkspacePath(root, base || ".", { mustExist: false });
   let entries;
   try {
     entries = await readdir(directory, { withFileTypes: true });
@@ -24,12 +167,27 @@ async function walkDirectory(root: string, base = ""): Promise<string[]> {
   const files: string[] = [];
 
   for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "dist") {
+    const relative = path.join(base, entry.name);
+    if (entry.name === "node_modules" || entry.name === "dist") {
+      continue;
+    }
+    try {
+      assertPathIsNotSensitive(relative);
+    } catch {
       continue;
     }
 
-    const relative = path.join(base, entry.name);
-    if (entry.isDirectory()) {
+    if (entry.isSymbolicLink()) {
+      try {
+        const linkedPath = await ensureAllowedWorkspacePath(root, relative, { mustExist: true });
+        const linkedStats = await stat(linkedPath);
+        if (!linkedStats.isDirectory()) {
+          files.push(relative.replaceAll("\\", "/"));
+        }
+      } catch {
+        // Escaping, broken, and sensitive links are deliberately invisible.
+      }
+    } else if (entry.isDirectory()) {
       files.push(...(await walkDirectory(root, relative)));
     } else {
       files.push(relative.replaceAll("\\", "/"));
@@ -51,11 +209,14 @@ async function readOptionalText(filePath: string): Promise<string | undefined> {
   }
 }
 
-function resolveOverlayPath(sandboxPath: string | undefined, relativePath: string): string | undefined {
+async function resolveOverlayPath(
+  sandboxPath: string | undefined,
+  relativePath: string,
+): Promise<string | undefined> {
   if (!sandboxPath) {
     return undefined;
   }
-  return ensureInsideWorkspace(sandboxPath, relativePath);
+  return ensureAllowedWorkspacePath(sandboxPath, relativePath, { mustExist: false });
 }
 
 async function resolveReadablePath(
@@ -63,7 +224,7 @@ async function resolveReadablePath(
   sandboxPath: string | undefined,
   relativePath: string,
 ): Promise<{ absolutePath: string; content: string }> {
-  const overlayPath = resolveOverlayPath(sandboxPath, relativePath);
+  const overlayPath = await resolveOverlayPath(sandboxPath, relativePath);
   if (overlayPath) {
     const overlayContent = await readOptionalText(overlayPath);
     if (typeof overlayContent === "string") {
@@ -71,7 +232,7 @@ async function resolveReadablePath(
     }
   }
 
-  const sourcePath = ensureInsideWorkspace(workspacePath, relativePath);
+  const sourcePath = await ensureAllowedWorkspacePath(workspacePath, relativePath, { mustExist: true });
   return {
     absolutePath: sourcePath,
     content: await readFile(sourcePath, "utf8"),
@@ -191,9 +352,9 @@ export async function runWorkspaceTool(
 
     case "list_files": {
       const directory = typeof toolCall.args.dir === "string" ? toolCall.args.dir : ".";
-      ensureInsideWorkspace(workspacePath, directory);
+      await ensureAllowedWorkspacePath(workspacePath, directory, { mustExist: false });
       if (context.sandboxPath) {
-        ensureInsideWorkspace(context.sandboxPath, directory);
+        await ensureAllowedWorkspacePath(context.sandboxPath, directory, { mustExist: false });
       }
       const files = await listWorkspaceFiles(workspacePath, context.sandboxPath, directory);
       return {
@@ -272,8 +433,8 @@ export async function runWorkspaceTool(
       const rationale =
         typeof toolCall.args.rationale === "string" ? toolCall.args.rationale : "Model requested a write.";
       const destinationRoot = context.sandboxPath ?? workspacePath;
-      const absolutePath = ensureInsideWorkspace(destinationRoot, relativePath);
-      const baseAbsolutePath = ensureInsideWorkspace(workspacePath, relativePath);
+      const absolutePath = await ensureAllowedWorkspacePath(destinationRoot, relativePath, { mustExist: false });
+      const baseAbsolutePath = await ensureAllowedWorkspacePath(workspacePath, relativePath, { mustExist: false });
       const existingOverlayContent = context.sandboxPath ? await readOptionalText(absolutePath) : undefined;
       const existingBaseContent = await readOptionalText(baseAbsolutePath);
       const existingContent = existingOverlayContent ?? existingBaseContent;
@@ -302,14 +463,20 @@ export async function runWorkspaceTool(
     }
 
     case "run_terminal": {
-      if (context.allowTerminal === false) {
+      const terminalOptIn = ["1", "true", "yes", "on"].includes(
+        String(process.env[TERMINAL_OPT_IN_ENV] ?? "").trim().toLowerCase(),
+      );
+      if (context.allowTerminal !== true || !terminalOptIn) {
         return {
           tool: "run_terminal",
           ok: false,
           summary: stringifyToolResult({
             tool: "run_terminal",
             ok: false,
-            summary: "run_terminal is disabled for isolated coding sandboxes to keep agents fully separated.",
+            summary:
+              context.allowTerminal !== true
+                ? "run_terminal is disabled for this tool context."
+                : `run_terminal is disabled by default. An operator must explicitly set ${TERMINAL_OPT_IN_ENV}=true to permit unsandboxed model commands.`,
           }),
         };
       }
@@ -320,7 +487,7 @@ export async function runWorkspaceTool(
 
       const requestedCwd =
         typeof toolCall.args.cwd === "string" && toolCall.args.cwd.trim() ? toolCall.args.cwd.trim() : ".";
-      const absoluteCwd = ensureInsideWorkspace(workspacePath, requestedCwd);
+      const absoluteCwd = await ensureAllowedWorkspacePath(workspacePath, requestedCwd, { mustExist: true });
       const rationale =
         typeof toolCall.args.rationale === "string" ? toolCall.args.rationale : "Model requested a terminal command.";
       const proposal = await storage.runCommandDirect(context.session, workspacePath, {

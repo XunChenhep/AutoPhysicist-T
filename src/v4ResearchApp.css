@@ -1,0 +1,22 @@
+/* Scoped additions only: retain the original three-column shell, colors and component styling. */
+.v4-research-workspace a { color: #9ddbec; overflow-wrap: anywhere; }
+.v4-research-workspace .conversation-column, .v4-research-workspace .inspector-column { min-width: 0; }
+.v4-research-workspace .conversation-header h2 { overflow-wrap: anywhere; }
+/* Layout dimensions inherit index.css: 92–98vh conversation, 50vh Projects/Files,
+   100vh artifact panel, desktop four-column stages and an inline Live Run header. */
+.v4-research-workspace .message-list details pre { margin-top: 0.75rem; max-height: 480px; overflow: auto; }
+.v4-research-workspace .message-card p { overflow-wrap: anywhere; }
+.v4-research-workspace .workflow-summary-card { margin-bottom: 1rem; }
+.v4-research-workspace .workflow-stage-chip { text-align: left; color: inherit; font-weight: 400; }
+.v4-research-workspace .workflow-stage-chip small { font-size: 0.7rem; color: #8ca1b3; }
+.v4-research-workspace .session-card-row { grid-template-columns: minmax(0, 1fr); }
+.v4-research-workspace .session-card strong { display: block; overflow-wrap: anywhere; }
+.v4-research-workspace .v4-mode-note { display: grid; gap: 0.25rem; border-color: rgba(18,184,134,0.24); }
+.v4-research-workspace .v4-mode-note span { color: #8ca1b3; font-size: 0.86rem; }
+.v4-research-workspace .v4-attempt-error { color: #ffc3b1; }
+.v4-research-workspace .v4-existing-tools > section[aria-labelledby="full-research-heading"] { display: none; }
+.v4-research-workspace .v4-project-form, .v4-research-workspace .v4-existing-tools { display: grid; gap: 1rem; }
+.v4-research-workspace .v4-presentation-tools { display: grid; gap: 0.5rem; margin-top: 1rem; }
+.v4-research-workspace .composer-tools { flex-wrap: wrap; }
+.v4-research-workspace .composer-actions { flex-wrap: wrap; }
+.v4-research-workspace input[type="checkbox"] { width: auto; }

@@ -1,0 +1,380 @@
+{
+  "schemaVersion": "autophysicist-v4-phase3-source-checkpoint-v1",
+  "createdAtUtc": "2026-09-08T01:56:42.7173054Z",
+  "projectRoot": "E:\\示例\\autophysicistv4",
+  "checkpoint": "phase3a-offline-source-literature-verified",
+  "runtimeAdoption": "pending",
+  "phase3Complete": false,
+  "nextStep": "Phase 3B: general real-source, explicit model capability/usage and bounded retrieval adapters; no automatic research launch",
+  "sourceCopyReceipt": "docs/v4-source-copy-manifest-2026-09-08.json",
+  "priorCheckpoint": "docs/v4-phase2-controller-checkpoint-2026-09-08.json",
+  "acceptanceReport": "docs/v4-phase3-source-checkpoint-2026-09-08.md",
+  "workflowVersion": "v4-forward-mock-2",
+  "definitionSha256": "53d8c39490f0ccb7aae829721874122e1a19d810accc9589dee9ad90975b57e5",
+  "stageProtocolId": "source-literature-offline-v1",
+  "stageProtocolSha256": "f03813dec4c5c207c48a5d855568e5345eac17697b15eb19d3dc40f0119cfdd2",
+  "sourceProfile": {
+    "simulationOnly": true,
+    "source": "fixed synthetic oscillator fixture",
+    "realProvider": false,
+    "liveRetrieval": false,
+    "realApiCalls": 0,
+    "acceptedStages": [
+      "reference_intake",
+      "source_resolution_digest",
+      "source_formula_ledger",
+      "literature_survey"
+    ],
+    "stopBeforeStageId": "idea_generation",
+    "normalSimulatedCalls": 3,
+    "unknownSimulatedCalls": 3,
+    "ledgerFormatOnceSimulatedCalls": 4,
+    "localIntakeCalls": 0,
+    "formatFaultScientificRepairs": 0,
+    "unsupportedStageCommandsPreserveExactSnapshot": true,
+    "fullPreparedInputPersisted": true,
+    "rawResponseRecoveryResends": 0
+  },
+  "verification": {
+    "fullCommand": "npm run verify",
+    "exitCode": 0,
+    "serverTests": {
+      "total": 2163,
+      "passed": 2123,
+      "failed": 0,
+      "skipped": 40,
+      "newTestsSincePhase2": 59,
+      "newSkips": 0,
+      "skipReasons": {
+        "missingIntentionallyUncopiedArchivedResearchFixtures": 39,
+        "windowsFileSymlinkCreationPrivilege": 1
+      }
+    },
+    "runtimePolicyTests": {
+      "passed": 12,
+      "failed": 0
+    },
+    "launcherTests": {
+      "nodeWrappersPassed": 1,
+      "offlineScenariosPassed": 30,
+      "actualProjectServicesStarted": false
+    },
+    "dependencyCheck": "passed",
+    "eslint": "passed",
+    "types": "passed",
+    "generatedWorkflowDocs": "passed",
+    "generatedPromptCatalog": "passed - 1950 inherited catalog lines",
+    "frontendProductionBuild": "passed",
+    "backendProductionBuild": "passed",
+    "afterReportGeneratedChecks": "passed",
+    "httpIntegration": "actual Express/controller/temporary store; no application service retained",
+    "componentMountAndClientTests": "passed",
+    "browserInteractiveVerification": "not run",
+    "realProviderWorkflow": "not run",
+    "scientificExecution": "not run",
+    "journalReadiness": "not evaluated",
+    "earlierFullRun": {
+      "total": 2162,
+      "passed": 2121,
+      "failed": 1,
+      "skipped": 40,
+      "cause": "obsolete phase-2 descriptive-text assertion; updated wording plus stronger protocol-registry assertions, then reran full verification"
+    }
+  },
+  "presentation": {
+    "rendererVersion": "v4-source-presentation-v3-local_deterministic_json_to_tex-v4",
+    "maxAttemptsPerAuthority": 3,
+    "rendererUpgradeRenewsBudget": false,
+    "attemptDeadlineMs": 120000,
+    "scientificSessionMutated": false,
+    "modelFallback": false,
+    "compiler": "fixed local XeLaTeX two passes; no shell escape; isolated short scratch directory",
+    "qaReceipt": "output/pdf/v4-source-lab-qa/run-p236sf/qa-receipt.json",
+    "qaSessionId": "v4-935bc625-214b-4941-a957-efc66bc558e4",
+    "checkpointRevision": 11,
+    "scienceSnapshotSha256": "fe664a52c347e0cad4b869cc5994e3409af9ae370c26e69a689de815c489c09f",
+    "preparedRequests": [
+      {
+        "stageId": "source_resolution_digest",
+        "kind": "author",
+        "inputBytes": 13305,
+        "inputTokenUpperBound": 13305,
+        "promptSha256": "a18f48b655f745b59633eedf8f2351b4efa1fdab8a10034d183e2fe9b4d0fbcc",
+        "contextTokens": 65536,
+        "maxOutputTokens": 16384,
+        "safetyTokens": 2048
+      },
+      {
+        "stageId": "source_formula_ledger",
+        "kind": "author",
+        "inputBytes": 30770,
+        "inputTokenUpperBound": 30770,
+        "promptSha256": "34c31b5c97ffc34e7ae4df475bfacc324a94784a77ff9954a4eb13d3886127c4",
+        "contextTokens": 65536,
+        "maxOutputTokens": 16384,
+        "safetyTokens": 2048
+      },
+      {
+        "stageId": "literature_survey",
+        "kind": "author",
+        "inputBytes": 27686,
+        "inputTokenUpperBound": 27686,
+        "promptSha256": "e1a0508c5c365b15293155d0f8b201b3636158dba840401d30616fbbf4c7136c",
+        "contextTokens": 65536,
+        "maxOutputTokens": 16384,
+        "safetyTokens": 2048
+      }
+    ],
+    "visualQA": {
+      "method": "Poppler PNG at 110 dpi; all pages viewed individually",
+      "allPagesInspected": true,
+      "totalPages": 11,
+      "missingGlyphDiagnostics": 0,
+      "overfullDiagnostics": 0,
+      "visibleClippingOrOverlap": false,
+      "ambiguousBareExponentMisrenderingFixed": true,
+      "orphanSectionAndPreviewLabelsFixed": true,
+      "scientificJsonByteIdenticalAcrossThreeQaRuns": true,
+      "limits": [
+        "Simple synthetic formulas only; no real-paper complexity validation",
+        "Unicode portable literal carriers are not full CJK typography validation",
+        "Page-break continuations in long entries are retained; no science is removed"
+      ],
+      "supersededQaRoots": [
+        "output/pdf/v4-source-lab-qa/run-2EMUQq",
+        "output/pdf/v4-source-lab-qa/run-ubMOhV"
+      ]
+    },
+    "outputs": [
+      {
+        "stageId": "source_resolution_digest",
+        "path": "E:\\示例\\autophysicistv4\\output\\pdf\\v4-source-lab-qa\\run-p236sf\\source-digest.pdf",
+        "authoritySha256": "b5dc00feb95e3c9daf123634172d5ffa74c7cf3b359d25195b7307b6ebc925ea",
+        "pdfSha256": "dcf238217049a0cc5dda108c9cae9211245c305f481f5311889f1d7545c87c7b",
+        "pdfBytes": 35298,
+        "pages": 4,
+        "visualInspected": true
+      },
+      {
+        "stageId": "source_formula_ledger",
+        "path": "E:\\示例\\autophysicistv4\\output\\pdf\\v4-source-lab-qa\\run-p236sf\\source-formula-ledger.pdf",
+        "authoritySha256": "d9a734dc094255873ede79fb2362cd7c39e240d8b9da4a959416f76b9f33625f",
+        "pdfSha256": "849a8a5b4b69719e263cbae431aec3be8f91415f09e9c2b1bb9aa88d93c756d9",
+        "pdfBytes": 71552,
+        "pages": 7,
+        "visualInspected": true
+      }
+    ]
+  },
+  "sourceProtection": {
+    "filesChecked": 287,
+    "sessionsChecked": 9,
+    "fileMismatches": [],
+    "sessionMismatches": []
+  },
+  "retainedTestEvidence": {
+    "relativePath": "app-data/workflow-call-inputs/2026-09-08T00-26-26-204Z-data-contract-repair-receipt-99020700/call-input-manifest.json",
+    "bytes": 1591,
+    "sha256": "ab5f87cea9f12e838716b9e37d409ebc623d186eef98eb24a03e59928e440660",
+    "newDefaultAuditArtifacts": 0
+  },
+  "runtimeIsolation": {
+    "formalV4SessionRootAbsent": true,
+    "formalPresentationRootAbsent": true,
+    "realCredentialsNotImported": true,
+    "runtimeRootAbsent": true,
+    "scientificPythonVenvAbsent": true,
+    "qaStoredOnlyUnderOutput": true
+  },
+  "notes": [
+    "No source or session in the v3 project was modified.",
+    "Prepared input/read receipts are not proof a real model read or understood the source.",
+    "Explicit protocol versions must change when template/validation meaning changes.",
+    "Offline capacity bounds are not real usage or cost.",
+    "Prior preparation/phase2/copy receipts are retained as historical evidence."
+  ],
+  "changedFiles": [
+    {
+      "path": ".gitignore",
+      "bytes": 1094,
+      "sha256": "35e4e261e29271bbafac65e5cc06ca69ca8c90916a73beb83537920d25de6f0e",
+      "baselineSha256": "8107c88cd2fac7e4c75750c308354f1e819dbbff75d086c037b125bf7cb9627c"
+    },
+    {
+      "path": "docs/autophysicist-architecture-overview.md",
+      "bytes": 66834,
+      "sha256": "bf5e0b1305965794b347bf65cff7e29d639fa559b741942f15b0c66dc7fdd180",
+      "baselineSha256": "80d1cfaf000ae271a61c1553212a026290a6714c2b3885ef700a24c925b178e5"
+    },
+    {
+      "path": "docs/autophysicist-design-charter.md",
+      "bytes": 21437,
+      "sha256": "b36a55fc647a148941130f26440d7debb471174f28b384079443f396d3e84527",
+      "baselineSha256": "2abefc8ac105f2ffd7c88d3c6d426564a2a6a38af758b285e88a4376b74d00f8"
+    },
+    {
+      "path": "README.md",
+      "bytes": 20121,
+      "sha256": "730b2fc495db9527a6dc7228b71bd5d4d44ae3a60aa6b6ee7e0d4080505f81fd",
+      "baselineSha256": "c77666f15638ba6df1df8b3c2d8f4e3474ceabf4ca5e87a6ba6eccd94ae1a423"
+    },
+    {
+      "path": "server/src/generated/workflowDefinition.generated.ts",
+      "bytes": 18591,
+      "sha256": "d2cf39ef1858d7113abff84eb27615d020534ca16ed4e1076144398688cae99b",
+      "baselineSha256": "a8dbe10ab900fa2a4d2b0a7dbdd44d948eca4dee89e1e5de56e8abf4ea1c960d"
+    },
+    {
+      "path": "server/src/index.ts",
+      "bytes": 153903,
+      "sha256": "bfdc5fc66336b576e03f495fde82cb9bd46ab86ef9ccb21cd514329f77fc06e3",
+      "baselineSha256": "86894793a9acf34b4d23a892d701502f717acc8dea1622512faba95a68bc413a"
+    },
+    {
+      "path": "server/src/services/sourceAuthorityLatexRenderer.ts",
+      "bytes": 104116,
+      "sha256": "4aa1344aab220860127524e74cb8f4ec53267ae76add1f923fba1ab1f1ecc7ac",
+      "baselineSha256": "9e9f6515cdb1948e8fc5ef327b84bc8336035f6d6102269a68cd6a8294c457f5"
+    },
+    {
+      "path": "server/src/v4/contract.ts",
+      "bytes": 17064,
+      "sha256": "40bb299b705ff022ff55141d0a08f6f9aed851ba8397db913ae01cae0877f98a",
+      "baselineSha256": "328133a2abb94af46b32ede304a01d50c895ed5ec27c4c326eb712c00c211caf"
+    },
+    {
+      "path": "server/src/v4/controller.ts",
+      "bytes": 39253,
+      "sha256": "ef84e9748c2039f49cc8e729195df8c2018b98cf74ab83b8b2278e994718d0df",
+      "baselineSha256": "3e37e10eb8141ab9e14f5e3fccd715ef07f365bbcd8b97543cdadb71239f199e"
+    },
+    {
+      "path": "server/src/v4/routes.ts",
+      "bytes": 7588,
+      "sha256": "4db2e58e3afc4208a4cb0f705815e430267a2a557c7c90dfe37a83e097c16d01",
+      "baselineSha256": "3d2b5beb0a32cf9294ff1ccc1f11078d9528d314bcc780fdb7a46dc4a92213e7"
+    },
+    {
+      "path": "server/src/v4/sessionStore.ts",
+      "bytes": 11784,
+      "sha256": "5c4b06817d77ecc29daa9064aa1e470772ebc785e3d6299fd2cc493712d0045d",
+      "baselineSha256": "0994a9f07ca50d092eed15149097f8ca020e29eb87d9754d40bb55cf5abb4a57"
+    },
+    {
+      "path": "server/src/v4/types.ts",
+      "bytes": 5191,
+      "sha256": "c4b1fbac41a76b774bed38389e1c345c6a4fb3d7da8fd03f9ad3585ffb70be85",
+      "baselineSha256": "2ce0ec3b951bd7530e6e667bf11b89f3cf5d77ee1f2ceb938048e73f1c00a997"
+    },
+    {
+      "path": "server/tests/sourceAuthorityLatexRenderer.test.ts",
+      "bytes": 76854,
+      "sha256": "0678c7d4a5b3e7c40121ba9daf039ace22da1d7743c8ba538e376c8c715c9eff",
+      "baselineSha256": "a6b072149a4bbaf6369d44f035cedadecb8602491828bcff66f0481bc6e36994"
+    },
+    {
+      "path": "server/tests/v4ControlLab.test.ts",
+      "bytes": 10322,
+      "sha256": "d6ac0eda181701a86d7ce51a8b49678b7eec745a2afb9f1eaaede92f28d09939",
+      "baselineSha256": "6ea09196ae4b83f69467f3fc36ee03dd08062fbd116a3e70b13f1c61d6f7ab80"
+    },
+    {
+      "path": "server/tests/v4ForwardContract.test.ts",
+      "bytes": 22205,
+      "sha256": "d2d61339f312cee7dd723b376c10ea976a80aad228e882d20ce9b789eb7c6095",
+      "baselineSha256": "82fda1947a1661cd1d86f5a94ffc9eaa471385be758414fa6adc73d0844c9311"
+    },
+    {
+      "path": "src/V4ControlLab.tsx",
+      "bytes": 16677,
+      "sha256": "aadc587fee78052625b95172319e8c081db4141005b6d0f5029d651ec3101d7b",
+      "baselineSha256": "a13a0f1dc547ae0a77aecdcd7cd3aaf66cf52d83f4910fc795a4dc486e902caa"
+    },
+    {
+      "path": "src/v4ControlLabClient.ts",
+      "bytes": 4838,
+      "sha256": "59053ff92f1c12d53793518a115467a046f9f475ee5273b6ea044323f0f5259f",
+      "baselineSha256": "722ecac614ae1b5083d96c175fc95811f60d1ceb4fd69786a3e0794330db6e32"
+    },
+    {
+      "path": "tools/sync-workflow-docs.mjs",
+      "bytes": 10893,
+      "sha256": "13f5c5dd449b0530966d89e1bd74251cd6af90179a6b004028d96b5983e9ef92",
+      "baselineSha256": "b224f6e5fbaf12df9b327a9f7eca426355dd58524c2b44c7f8971b978b0b7460"
+    },
+    {
+      "path": "V4_EXECUTION_PLAN.md",
+      "bytes": 10948,
+      "sha256": "ec75215b8a823b1cab6d71493204e401242d82050410d580616ca580f3c5f054",
+      "baselineSha256": "81c30daa225387ae4fec93eee447154e52d102895bce06a9f1b51c615b25ceab"
+    },
+    {
+      "path": "workflow-definition.json",
+      "bytes": 16344,
+      "sha256": "85d2678e47b1c668f3337cbb34e0927947fe09835b2989a0ec167eeb890e4cfc",
+      "baselineSha256": "468de7c1e8c418f9a17defc3a1f7d085d4bdc136a79a9153d49a55d083dfadd5"
+    }
+  ],
+  "addedFiles": [
+    {
+      "path": "server/src/v4/stageProtocol.ts",
+      "bytes": 1291,
+      "sha256": "38b285bee43ab2533600405921671e4c37df540e2930627bccb17aae5d2e57b1"
+    },
+    {
+      "path": "server/src/v4/sourceLabFixture.ts",
+      "bytes": 10913,
+      "sha256": "d08ed5a6c20ad860a86737aedbac527769c3dc37bbfc00ab9fb548b89e3711bd"
+    },
+    {
+      "path": "server/src/v4/sourceLabProtocol.ts",
+      "bytes": 20019,
+      "sha256": "56d4d71fab09a5beef4a9bdd6bed05efd2b242b776794a3efbe4bbee856603cd"
+    },
+    {
+      "path": "server/src/v4/sourceLabProvider.ts",
+      "bytes": 1400,
+      "sha256": "0afcf15aa69ff37de0577c8777e819d4d0c4f14deefd16029dab86f82aaa468a"
+    },
+    {
+      "path": "server/src/v4/presentation.ts",
+      "bytes": 28754,
+      "sha256": "dc0549d17e0fecf91c0b7962e2118b46cf6cb3358499475f19fefd040205da78"
+    },
+    {
+      "path": "server/tests/v4StageProtocol.test.ts",
+      "bytes": 18435,
+      "sha256": "99443205a523cb7a0f4eb41e95a375f65f0af16968e0489156f9fecc318a33b5"
+    },
+    {
+      "path": "server/tests/v4SourceLabProtocol.test.ts",
+      "bytes": 12495,
+      "sha256": "1bb3f761b74cc8b7c4facb50ad7b67a71c771e456de12468c3369011dae658d7"
+    },
+    {
+      "path": "server/tests/v4SourceLabIntegration.test.ts",
+      "bytes": 10862,
+      "sha256": "39ed3c3e258c0fbd3ec53b427df6a401720a262dcb048e62d24517fa751ddad3"
+    },
+    {
+      "path": "server/tests/v4SourceLabClient.test.ts",
+      "bytes": 2290,
+      "sha256": "b52893fe14e89302c12c277b41ff2114c24154b109d4723b291a3b43742a80fe"
+    },
+    {
+      "path": "server/tests/v4Presentation.test.ts",
+      "bytes": 18895,
+      "sha256": "883b3b05ce6f494a592489643ceb79eb3a026fa10037c7bfcc0d319b25723ddb"
+    },
+    {
+      "path": "tools/v4-source-lab-qa.ts",
+      "bytes": 3884,
+      "sha256": "7145988a0f0e1c730c6506e0f7b8faaaf13d1a2a7ff0178f43360e38a4fa8647"
+    },
+    {
+      "path": "docs/v4-phase3-source-checkpoint-2026-09-08.md",
+      "bytes": 7801,
+      "sha256": "342def78bacdeb0bc556386c2592ac7db2b715aa66258e9c09c1847de9dede3d"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "autophysicist-maintenance-checkpoint-v1",
+  "date": "2026-09-20",
+  "originalSourceCommit": "6a5fd20dbefeab780a9dbd5a7bf044cd8cd1b5d4",
+  "originalSourceTag": "baseline/2026-09-20-handover",
+  "unchangedProductionRelease": "dec1e6fa779ab6ffb14987f5332e39b6efe1088bf38a640408bd2c8bc3e00229",
+  "productionCodeChanged": false,
+  "researchProgressRequested": false,
+  "providerCallsRequested": 0,
+  "servicesRestarted": false,
+  "remoteConfigured": false,
+  "privateBackup": {
+    "manifestSha256": "58792b66b1ed6485f09329eb2352f3e0faee12983176f49dd514f28a3a30fc6e",
+    "verifiedFiles": 63786,
+    "verifiedBytes": 5712293841,
+    "containsPrivateData": true,
+    "installedEnvironmentsExcludedAndUntouched": true
+  },
+  "recovery": {
+    "restoredAndHashCheckedFiles": 10625,
+    "restoredSourceFiles": 789,
+    "historicalSessionRevision": 97,
+    "hydratedArtifacts": 45,
+    "hydratedAttempts": 22,
+    "realJournalAndBlobReaderPassed": true,
+    "cleanMachineInstallTested": false
+  },
+  "checks": {
+    "sourceRelease": "passed",
+    "promptCatalogue": "passed",
+    "workflowDocumentation": "passed",
+    "serverTypeScript": "passed",
+    "originalArxivPreflight": { "passed": 6 },
+    "originalServerSuite": {
+      "status": "incomplete_operator_bounded_stop",
+      "testFilesSelected": 358,
+      "elapsedSeconds": 604.771,
+      "processExitCode": 4294967295,
+      "allPassed": false
+    },
+    "newOfflineHarness": { "passed": 33, "failed": 0, "skipped": 0 },
+    "newOfflineHarnessTypeScript": "passed",
+    "newOfflineHarnessEslint": "passed",
+    "builtRelease": "preexisting_stale_not_repaired"
+  },
+  "offlineAuditScope": {
+    "syntheticAuthorStages": 20,
+    "currentCreationPolicies": 13,
+    "gateScope": "prepare_decode_protocol_validate_only",
+    "controllerAcceptance": "not_tested",
+    "endToEndAcceptance": "not_tested",
+    "scientificReadiness": "not_established"
+  }
+}

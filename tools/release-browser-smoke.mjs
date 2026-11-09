@@ -1,0 +1,337 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+import { FRONTEND_RELEASE_CONTRACT } from "../shared/release-contract.generated.mjs";
+import { assertReleaseCompatibility } from "../shared/release-contract.mjs";
+import { MODEL_CAPACITY_POLICY } from "../shared/model-capacity.mjs";
+
+const moduleRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const hash = value => createHash("sha256").update(value).digest("hex");
+const projectId = /^v4-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const plain = value => value && typeof value === "object" && !Array.isArray(value);
+const SOURCE_NAME = "release-smoke-source.tex";
+const SOURCE_TEXT = String.raw`\documentclass{article}\begin{document}Offline browser smoke fixture, not a scientific paper. Define \(q\) and \(r\).\begin{equation}q=2r.\end{equation}\end{document}`;
+const SOURCE_BYTES = Buffer.from(SOURCE_TEXT);
+const MODEL_NAME = "release-smoke-no-inference";
+export function inside(root, target) { const relative = path.relative(path.resolve(root), path.resolve(target)); return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); }
+export function parseSmokeArguments(args) {
+  const result = {};
+  for (const arg of args) {
+    const match = /^--([a-z-]+)=(.+)$/.exec(arg);
+    if (!match || !["base-url", "expected-app-root", "source-root", "output", "browser"].includes(match[1]) || Object.hasOwn(result, match[1]))
+      throw new Error("Use unique --base-url=, --expected-app-root=, --source-root=, --output= and optional --browser=chromium|msedge arguments.");
+    result[match[1]] = match[2];
+  }
+  for (const key of ["base-url", "expected-app-root", "source-root", "output"]) if (!result[key]) throw new Error(`Explicit --${key}= is required.`);
+  const url = new URL(result["base-url"]);
+  if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || !url.port || url.username || url.password || url.search || url.hash || url.pathname !== "/")
+    throw new Error("Browser smoke requires one exact http://127.0.0.1:<port>/ origin, never an external or implicit live host.");
+  if (result.browser && !["chromium", "msedge"].includes(result.browser)) throw new Error("The browser must be chromium or msedge.");
+  return { baseUrl: url.origin, expectedAppRoot: path.resolve(result["expected-app-root"]), sourceRoot: path.resolve(result["source-root"]),
+    output: path.resolve(result.output), browser: result.browser ?? "chromium" };
+}
+export function exampleDisplayModels(examples) {
+  assert(Array.isArray(examples) && examples.length < 5, "Tracked example models must leave one synthetic smoke slot.");
+  return examples.map(model => {
+    assert(plain(model) && !model.apiKey && !model.apiKeyEnv && !model.encryptedApiKey && !model.hasStoredApiKey,
+      "Tracked smoke defaults cannot reference credentials or an environment secret.");
+    return { id: model.id, label: model.label, provider: model.provider, model: model.model, baseUrl: model.baseUrl,
+      ...(model.temperatureOverride === undefined ? {} : { temperatureOverride: model.temperatureOverride }),
+      contextWindowTokens: MODEL_CAPACITY_POLICY.contextTokens, maxOutputTokens: MODEL_CAPACITY_POLICY.maxOutputTokens, hasStoredApiKey: false };
+  });
+}
+export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels = [] }, health, config, sessions, projects) {
+  assert.notEqual(expectedAppRoot, sourceRoot, "The source checkout is never a browser mutation target.");
+  assert.equal(scriptRoot, expectedAppRoot, "Run the smoke script from the fresh clone's own tool and dependencies.");
+  assert.equal(path.resolve(health?.projectRoot ?? ""), expectedAppRoot, "The listening backend belongs to a different project root.");
+  assert(health?.ok && health.status === "ready" && health.service === "autophysicist" && health.role === "backend", "The isolated backend must be ready.");
+  assertReleaseCompatibility(FRONTEND_RELEASE_CONTRACT, health.releaseContract);
+  assertReleaseCompatibility(FRONTEND_RELEASE_CONTRACT, config?.releaseContract);
+  assert(config.workspaceProjects === true, "This backend does not expose the original project controls.");
+  assert.deepEqual(sessions?.sessions, [], "Scientific sessions already exist; refusing to mutate a nonempty workspace.");
+  assert.deepEqual(sessions?.issues, [], "Existing scientific state has integrity issues; this is not a fresh clone.");
+  assert.deepEqual(projects?.drafts, [], "Project drafts already exist; refusing to touch an existing workspace.");
+  assert.deepEqual(config.models, exampleDisplayModels(exampleModels), "The registry differs from tracked keyless examples; refusing to touch existing model credentials/configuration.");
+  const workspace = path.resolve(config.settings?.workspacePath ?? "");
+  assert(workspace === expectedAppRoot || inside(expectedAppRoot, workspace), "Fresh-clone settings must not point outside the isolated root.");
+  for (const key of ["id", "contextTokens", "maxOutputTokens", "safetyTokens"]) assert.equal(config.releaseContract.modelCapacity[key], MODEL_CAPACITY_POLICY[key]);
+}
+export function assertOriginalGeometry(fixture, geometry) {
+  for (const [selector, expected] of Object.entries(fixture.geometry)) {
+    assert(geometry[selector], `Missing original workspace component ${selector}.`);
+    for (const coordinate of fixture.comparedCoordinates) assert(Math.abs(geometry[selector][coordinate] - expected[coordinate]) <= fixture.toleranceCssPixels,
+      `${selector} ${coordinate}: ${geometry[selector][coordinate]} does not match original ${expected[coordinate]}.`);
+  }
+}
+const WORKSPACE_PAGES = { Research: "research", Projects: "projects", "Files & Manuscript": "files", Models: "models", Settings: "settings" };
+/** Current single-workspace layout: shared components stay mounted across the five pages. */
+export function assertCurrentWorkspaceLayout(snapshot) {
+  assert.equal(snapshot.dashboard, true, "The current dashboard shell must be present.");
+  assert.equal(snapshot.page, "research", "The initial page must be Research.");
+  assert.deepEqual(snapshot.navigation, Object.keys(WORKSPACE_PAGES), "All five workspace pages must be available.");
+  assert.deepEqual(snapshot.current, ["Research"]);
+  assert.equal(snapshot.navigationVisible, true, "Sidebar navigation must be visible.");
+  assert(["night", "day"].includes(snapshot.theme), "Appearance must resolve to Night or Day.");
+  assert(["night", "day", "system"].includes(snapshot.preference), "Appearance preference must remain available.");
+  assert.equal(snapshot.lang, "en"); assert.equal(snapshot.title, "AutoPhysicist"); assert.equal(snapshot.chips, 25);
+  assert(snapshot.viewportWidth > 0 && snapshot.scrollWidth <= snapshot.viewportWidth + 1, "The workspace must not overflow horizontally.");
+  for (const [selector, box] of Object.entries(snapshot.geometry)) {
+    assert(box && box.width > 0 && box.height > 0, "Missing visible workspace region " + selector);
+    assert(box.x >= -1 && box.x + box.width <= snapshot.viewportWidth + 1, selector + " must fit within the viewport.");
+  }
+  const nav = snapshot.geometry[".workspace-navigation"], header = snapshot.geometry[".conversation-header"];
+  if (snapshot.viewportWidth > 700) assert(nav.x + nav.width <= header.x + 1, "Desktop sidebar must not overlap content.");
+  else assert(nav.y + nav.height <= header.y + 1, "Narrow navigation must precede the content header.");
+}
+async function currentWorkspaceLayout(page) {
+  return page.evaluate(() => {
+    const doc = globalThis.document, shell = doc.querySelector(".codex-shell");
+    const buttons = [...doc.querySelectorAll(".workspace-navigation button")];
+    const geometry = Object.fromEntries([".brand-card", ".workspace-navigation", ".conversation-header", ".conversation-body"].map(selector => {
+      const box = doc.querySelector(selector)?.getBoundingClientRect();
+      return [selector, box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null];
+    }));
+    return { dashboard: shell?.classList.contains("dashboard-shell"), page: shell?.dataset.workspacePage, theme: shell?.dataset.theme, preference: shell?.dataset.appearancePreference,
+      navigation: buttons.map(button => button.textContent.trim()), current: buttons.filter(button => button.getAttribute("aria-current") === "page").map(button => button.textContent.trim()),
+      navigationVisible: buttons.every(button => { const box = button.getBoundingClientRect(); return box.width > 0 && box.height > 0 && globalThis.getComputedStyle(button).visibility !== "hidden"; }),
+      lang: doc.documentElement.lang, title: doc.title, chips: doc.querySelectorAll(".workflow-stage-chip").length,
+      viewportWidth: globalThis.innerWidth, scrollWidth: doc.documentElement.scrollWidth, geometry };
+  });
+}
+async function openWorkspacePage(page, name) {
+  assert(Object.hasOwn(WORKSPACE_PAGES, name), "Unknown smoke workspace page.");
+  await page.locator(".workspace-navigation").getByRole("button", { name, exact: true }).click();
+  await page.waitForFunction(id => globalThis.document.querySelector(".dashboard-shell")?.dataset.workspacePage === id, WORKSPACE_PAGES[name]);
+}
+/** The browser can only mutate a synthetic draft and local display/settings metadata. Scientific/model execution is never whitelisted. */
+export function allowedSmokeWrite(method, pathname, payload, state) {
+  if (!plain(payload)) return false;
+  if (method === "POST" && pathname === "/api/v4/workspace/projects") return Object.keys(payload).length === 0 && !state.id;
+  if (method === "POST" && pathname === "/api/settings/workspace") return Object.keys(payload).join() === "workspacePath" && payload.workspacePath === state.workspace;
+  if (method === "POST" && pathname === "/api/models") {
+    const defaults = state.defaults ?? [];
+    const saveIdentity = model => ({ id: model.id, label: model.label, provider: model.provider, model: model.model, baseUrl: model.baseUrl,
+      ...(model.temperatureOverride === undefined ? {} : { temperatureOverride: model.temperatureOverride }) });
+    return Object.keys(payload).join() === "models" && Array.isArray(payload.models) && payload.models.length >= defaults.length && payload.models.length <= defaults.length + 1
+      && payload.models.every((model, index) => plain(model) && !model.apiKey && !model.apiKeyEnv && !model.hasStoredApiKey && !model.encryptedApiKey
+        && (index < defaults.length ? isDeepStrictEqual(saveIdentity(model), saveIdentity(defaults[index]))
+          : model.provider === "ollama" && model.model === MODEL_NAME && model.baseUrl === `${state.baseUrl}/never-inference`
+            && typeof model.label === "string" && model.label.startsWith("Release smoke")));
+  }
+  if (!projectId.test(state.id ?? "") || !Number.isSafeInteger(payload.expectedRevision)) return false;
+  const prefix = `/api/v4/workspace/projects/${state.id}`;
+  if (method === "PATCH" && pathname === prefix) return Object.keys(payload).every(key => ["expectedRevision", "title", "authors", "archived"].includes(key))
+    && (payload.title === undefined || payload.title === "Release smoke renamed project") && (payload.archived === undefined || payload.archived === true)
+    && (payload.authors === undefined || Array.isArray(payload.authors) && payload.authors.length === 1 && payload.authors[0].name === "Release Smoke Author");
+  if (method === "POST" && pathname === `${prefix}/files`) return Object.keys(payload).every(key => ["expectedRevision", "fileName", "mediaType", "contentBase64"].includes(key))
+    && payload.fileName === SOURCE_NAME && payload.contentBase64 === SOURCE_BYTES.toString("base64");
+  if (method === "DELETE" && pathname === `${prefix}/files/${state.fileId}`) return Boolean(state.fileId) && Object.keys(payload).join() === "expectedRevision";
+  return false;
+}
+function allowedRead(pathname) {
+  return ["/api/health", "/api/v4/workspace/config", "/api/v4/workspace/projects", "/api/v4/sessions", "/api/v4/workspace/metadata", "/api/runtime", "/api/models"].includes(pathname)
+    || /^\/api\/v4\/workspace\/projects\/v4-[0-9a-f-]{36}(?:\/files\/[0-9a-f]{64})?$/i.test(pathname);
+}
+async function emptyDirectory(directory) {
+  try { return (await readdir(directory)).length === 0; } catch (error) { if (error.code === "ENOENT") return true; throw error; }
+}
+async function json(baseUrl, pathname) {
+  assert(allowedRead(new URL(pathname, baseUrl).pathname), "Smoke HTTP reads must stay inside the bounded inspection list.");
+  const response = await fetch(`${baseUrl}${pathname}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
+  assert.equal(response.status, 200, `Read ${pathname} failed (${response.status}).`); return response.json();
+}
+async function uiReady(page) {
+  await page.getByRole("button", { name: "New Project", exact: true }).waitFor();
+  await page.waitForFunction(() => !globalThis.document.body.innerText.includes("Connecting to the local server")
+    && !globalThis.document.body.innerText.includes("Connected. Loading")
+    && [...globalThis.document.querySelectorAll("button")].some(button => button.textContent === "New Project" && !button.disabled));
+  assert.equal(await page.locator(".error-banner").count(), 0, await page.locator(".error-banner").allTextContents().then(values => values.join("; ")));
+}
+async function screenshot(page, output, name, receipt) {
+  await page.screenshot({ path: path.join(output, name), animations: "disabled", fullPage: false }); receipt.screenshots.push(name);
+}
+async function mutation(page, method, pathname, act) {
+  const response = page.waitForResponse(item => item.request().method() === method && new URL(item.url()).pathname === pathname);
+  await act(); const result = await response;
+  assert(result.status() >= 200 && result.status() < 300, `${method} ${pathname} failed with ${result.status()}: ${await result.text()}`);
+  const payload = await result.json(); await uiReady(page); return payload;
+}
+export async function fillSyntheticModelForm(page, baseUrl) {
+  // The actual original UI invalidates its Model ID when Provider or Base URL changes.
+  await page.getByLabel("Provider", { exact: true }).selectOption("ollama");
+  await page.getByLabel("Display name", { exact: true }).fill("Release smoke model");
+  await page.getByLabel("Base URL", { exact: true }).fill(`${baseUrl}/never-inference`);
+  await page.getByLabel("Model ID", { exact: true }).fill(MODEL_NAME);
+  assert.equal(await page.getByLabel("Provider", { exact: true }).inputValue(), "ollama");
+  assert.equal(await page.getByLabel("Base URL", { exact: true }).inputValue(), `${baseUrl}/never-inference`);
+  assert.equal(await page.getByLabel("Model ID", { exact: true }).inputValue(), MODEL_NAME);
+}
+async function guardedContext(browser, options, receipt, state, fixtureConfig) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, serviceWorkers: "block", locale: "en-US" });
+  await context.routeWebSocket("**", route => {
+    const url = new URL(route.url());
+    if (url.host !== new URL(options.baseUrl).host || url.protocol !== "ws:") { receipt.blocked.push({ kind: "websocket", url: route.url() }); route.close({ code: 1008, reason: "Smoke permits only the isolated frontend's own socket." }); }
+    else route.connectToServer();
+  });
+  await context.route("**/*", async route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== options.baseUrl) { receipt.blocked.push({ kind: "external", url: request.url() }); return route.abort("blockedbyclient"); }
+    if (!url.pathname.startsWith("/api/")) {
+      if (request.method() === "GET") return route.continue();
+      receipt.blocked.push({ method: request.method(), path: url.pathname }); return route.abort("blockedbyclient");
+    }
+    receipt.requests.push({ mode: fixtureConfig ? "readonly-layout-fixture" : "real-isolated-backend", method: request.method(), path: url.pathname });
+    if (fixtureConfig) {
+      const fixtures = { "/api/v4/workspace/config": fixtureConfig, "/api/v4/workspace/metadata": { revision: 0, items: [] },
+        "/api/v4/workspace/projects": { drafts: [] }, "/api/v4/sessions": { sessions: [], issues: [] } };
+      if (request.method() === "GET" && Object.hasOwn(fixtures, url.pathname)) return route.fulfill({ json: fixtures[url.pathname] });
+    } else if (request.method() === "GET" && allowedRead(url.pathname)) return route.continue();
+    let payload; try { payload = request.postDataJSON(); } catch { payload = null; }
+    if (!fixtureConfig && allowedSmokeWrite(request.method(), url.pathname, payload, state)) {
+      const write = { method: request.method(), path: url.pathname, payloadSha256: hash(request.postData() ?? ""), status: null }; receipt.writes.push(write);
+      try { const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }); write.status = response.status(); await route.fulfill({ response }); }
+      catch (error) { receipt.errors.push(`Allowed write failed: ${error.message}`); await route.abort("failed"); }
+      return;
+    }
+    receipt.blocked.push({ method: request.method(), path: url.pathname });
+    return route.fulfill({ status: 405, json: { error: "Non-smoke mutation or read was blocked; research and provider execution are forbidden." } });
+  });
+  context.on("page", page => page.on("pageerror", error => receipt.errors.push(error.message)));
+  return context;
+}
+
+/** Portable fresh-checkout UI acceptance. The caller, not this tool, owns isolated server launch and cleanup. */
+export async function runBrowserSmoke(options) {
+  options.signal?.throwIfAborted();
+  const expectedAppRoot = await realpath(options.expectedAppRoot), sourceRoot = await realpath(options.sourceRoot), scriptRoot = await realpath(moduleRoot);
+  assert.notEqual(expectedAppRoot, sourceRoot, "Never run mutating browser smoke against the source checkout.");
+  assert.equal(scriptRoot, expectedAppRoot, "Invoke the fresh clone's own smoke tool.");
+  assert(inside(expectedAppRoot, options.output), "Evidence output must be a dedicated nested directory in the fresh clone.");
+  assert(await emptyDirectory(options.output), "Evidence output is not empty; earlier receipts/screenshots will not be overwritten.");
+  const health = await json(options.baseUrl, "/api/health");
+  // Verify identity before even reading application configuration/state from the claimed service.
+  assert.equal(path.resolve(health.projectRoot), expectedAppRoot, "Backend identity differs from the isolated clone.");
+  const config = await json(options.baseUrl, "/api/v4/workspace/config"), sessions = await json(options.baseUrl, "/api/v4/sessions"), projects = await json(options.baseUrl, "/api/v4/workspace/projects");
+  const exampleModels = JSON.parse(await readFile(path.join(moduleRoot, "data/models.example.json"), "utf8"));
+  assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels }, health, config, sessions, projects);
+  try { await readFile(path.join(expectedAppRoot, "data/models.json")); throw new Error("A private model registry file already exists; a genuine fresh checkout must use its tracked example defaults."); }
+  catch (error) { if (error.code !== "ENOENT") throw error; }
+  for (const relative of ["app-data/v4/sessions", "app-data/v4/projects/records", "app-data/v4/automatic-provider", "app-data/sessions"])
+    assert(await emptyDirectory(path.join(expectedAppRoot, relative)), `Existing private state in ${relative} means this is not a fresh checkout.`);
+  await mkdir(options.output, { recursive: true });
+  const state = { baseUrl: options.baseUrl, id: null, fileId: null, defaults: exampleModels, workspace: path.join(expectedAppRoot, "release-smoke-workspace") };
+  await mkdir(state.workspace, { recursive: true });
+  const receipt = { schemaVersion: "autophysicist-release-browser-smoke-v1", startedAt: new Date().toISOString(), status: "running", browser: options.browser,
+    identity: { projectRoot: health.projectRoot, pid: health.pid, releaseFingerprint: health.releaseContract.fingerprint, sourceFingerprint: health.releaseContract.sourceFingerprint },
+    fixedCapacity: MODEL_CAPACITY_POLICY, coverage: [], requests: [], writes: [], blocked: [], errors: [], screenshots: [], geometry: null,
+    scientificSessionsBefore: 0, scientificSessionsAfter: null, limitations: ["This browser smoke does not call a research model, retrieve external literature, execute research code, compile a manuscript or establish scientific/journal readiness.",
+      "The current layout checks five visible navigation entries, resolved appearance, content bounds and 25 mounted stages; screenshot filenames retain historical compatibility labels, not old geometry or pixel claims.", "Workspace settings refresh may inspect the installed Python runtime; no package installation or scientific execution is requested."] };
+  let browser, activePage;
+  const abortBrowser = () => { void browser?.close().catch(() => undefined); };
+  options.signal?.addEventListener("abort", abortBrowser, { once: true });
+  try {
+    options.signal?.throwIfAborted();
+    const { chromium } = await import("playwright");
+    browser = await chromium.launch({ ...(options.browser === "msedge" ? { channel: "msedge" } : {}), headless: true,
+      args: ["--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-sync", "--no-first-run"] });
+    options.signal?.throwIfAborted();
+    const fixtureConfig = { ...config, models: [], settings: { workspacePath: "/portable/research-workspace" }, runtime: { python: { detected: false, checkedAt: "2026-09-08T00:00:00Z" } } };
+    const fixtureContext = await guardedContext(browser, options, receipt, state, fixtureConfig), fixturePage = await fixtureContext.newPage();
+    fixturePage.setDefaultTimeout(30_000); await fixturePage.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(fixturePage);
+    const workspaceLayout = await currentWorkspaceLayout(fixturePage);
+    assertCurrentWorkspaceLayout(workspaceLayout); receipt.workspaceLayout = workspaceLayout; receipt.geometry = workspaceLayout.geometry;
+    assert.equal(await fixturePage.locator(".workflow-stage-chip").count(), 25);
+    assert.equal(await fixturePage.locator(".model-form").count(), 1); assert.equal(await fixturePage.getByLabel("Context tokens", { exact: true }).count(), 0);
+    assert.equal(await fixturePage.getByLabel("Output tokens", { exact: true }).count(), 0);
+    // Capacity belongs to the verified runtime contract, not a new visible developer banner.
+    assert.equal(fixtureConfig.releaseContract.modelCapacity.contextTokens, MODEL_CAPACITY_POLICY.contextTokens);
+    assert.equal(fixtureConfig.releaseContract.modelCapacity.maxOutputTokens, MODEL_CAPACITY_POLICY.maxOutputTokens);
+    await screenshot(fixturePage, options.output, "original-layout-reference-check.png", receipt); receipt.coverage.push("current five-page English workspace, visible sidebar and appearance, 25 mounted workflow stages, existing model editor and fixed capacity controls");
+    await fixtureContext.close();
+
+    const context = await guardedContext(browser, options, receipt, state), page = await context.newPage(); activePage = page; page.setDefaultTimeout(30_000);
+    page.on("dialog", async dialog => {
+      if (/^(Delete this model config|Delete source file "release-smoke-source\.tex"|Remove project "Release smoke renamed project")/.test(dialog.message())) await dialog.accept();
+      else { receipt.errors.push(`Unexpected confirmation: ${dialog.message()}`); await dialog.dismiss(); }
+    });
+    await page.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(page); assert.equal(await page.title(), "AutoPhysicist"); assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await screenshot(page, options.output, "isolated-backend-empty.png", receipt);
+    await openWorkspacePage(page, "Models");
+    await fillSyntheticModelForm(page, options.baseUrl);
+    await mutation(page, "POST", "/api/models", () => page.locator(".model-form").getByRole("button", { name: "Add Model", exact: true }).click());
+    assert((await json(options.baseUrl, "/api/v4/workspace/config")).models.some(model => model.model === MODEL_NAME));
+    await page.locator(".registry-card").filter({ hasText: "Release smoke model" }).getByRole("button", { name: "Edit", exact: true }).click(); await page.getByLabel("Display name", { exact: true }).fill("Release smoke edited model");
+    await mutation(page, "POST", "/api/models", () => page.getByRole("button", { name: "Save Model", exact: true }).click());
+    assert((await json(options.baseUrl, "/api/v4/workspace/config")).models.some(model => model.label === "Release smoke edited model"));
+    await mutation(page, "POST", "/api/models", () => page.locator(".registry-card").filter({ hasText: "Release smoke edited model" }).getByRole("button", { name: "Delete", exact: true }).click());
+    assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/config")).models, exampleDisplayModels(exampleModels)); receipt.coverage.push("real registry add/edit/remove with synthetic keyless local-provider metadata; tracked defaults preserved, no Check/catalog/provider call");
+    await openWorkspacePage(page, "Settings");
+    await page.locator("#workspace-path").fill(state.workspace);
+    await mutation(page, "POST", "/api/settings/workspace", () => page.getByRole("button", { name: "Save Workspace", exact: true }).click());
+    assert.equal((await json(options.baseUrl, "/api/v4/workspace/config")).settings.workspacePath, state.workspace); receipt.coverage.push("real workspace settings save inside isolated checkout");
+    const created = await mutation(page, "POST", "/api/v4/workspace/projects", () => page.getByRole("button", { name: "New Project", exact: true }).click());
+    state.id = created.draft.id; assert(projectId.test(state.id)); assert.equal(created.session, null); assert.equal(created.runtime.automatic, null);
+    const prefix = `/api/v4/workspace/projects/${state.id}`;
+    await openWorkspacePage(page, "Research");
+    await page.locator(".editable-conversation-title").click(); await page.locator(".conversation-title-input").fill("Release smoke renamed project");
+    await mutation(page, "PATCH", prefix, () => page.locator(".conversation-title-input").press("Enter"));
+    await openWorkspacePage(page, "Settings");
+    await page.locator('input[name="authors.0.name"]').fill("Release Smoke Author"); await page.locator('input[name="authors.0.affiliation"]').fill("Offline release validation only");
+    await mutation(page, "PATCH", prefix, () => page.getByRole("button", { name: "Save Authors", exact: true }).click());
+    const authored = await json(options.baseUrl, prefix); assert.equal(authored.draft.title, "Release smoke renamed project"); assert.equal(authored.draft.authors[0].name, "Release Smoke Author");
+    receipt.coverage.push("real draft creation, inline rename and author save persist without creating research");
+    await openWorkspacePage(page, "Files & Manuscript");
+    const upload = () => page.locator('.upload-control input[type="file"]').setInputFiles({ name: SOURCE_NAME, mimeType: "application/x-tex", buffer: SOURCE_BYTES });
+    const uploaded = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = uploaded.draft.sourceFiles[0].id;
+    assert.equal(uploaded.draft.sourceFiles[0].rawSha256, hash(SOURCE_BYTES)); assert.equal(uploaded.session, null);
+    const download = await fetch(`${options.baseUrl}${prefix}/files/${state.fileId}`, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    assert.equal(download.status, 200); assert.equal(hash(Buffer.from(await download.arrayBuffer())), hash(SOURCE_BYTES));
+    await screenshot(page, options.output, "real-draft-upload-authors.png", receipt);
+    await mutation(page, "DELETE", `${prefix}/files/${state.fileId}`, () => page.getByRole("button", { name: `Delete ${SOURCE_NAME}`, exact: true }).click());
+    assert.deepEqual((await json(options.baseUrl, prefix)).draft.sourceFiles, []);
+    const restored = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = restored.draft.sourceFiles[0].id;
+    assert.equal(restored.draft.sourceFiles[0].rawSha256, hash(SOURCE_BYTES)); receipt.coverage.push("real source upload, exact-byte download, draft unlink and same-byte reupload");
+    assert.equal(await page.getByRole("group", { name: "External Data Acquisition mode" }).count(), 0);
+    const acquisitionView = await json(options.baseUrl, prefix);
+    assert.equal(acquisitionView.runtime.externalDataAcquisitionEnabled, true);
+    assert.equal(acquisitionView.runtime.busy, false); assert.equal(acquisitionView.runtime.autoResearchEnabled, false);
+    assert.equal(acquisitionView.session, null); assert.equal(acquisitionView.runtime.automatic, null);
+    receipt.coverage.push("external acquisition is always available without a toggle, retrieval or model execution on read");
+    await page.reload({ waitUntil: "networkidle" }); await uiReady(page);
+    assert.equal((await json(options.baseUrl, prefix)).draft.authors[0].name, "Release Smoke Author");
+    assert.equal(await page.locator(".workflow-stage-chip.done").count(), 0);
+    await openWorkspacePage(page, "Research");
+    await page.locator(".composer").scrollIntoViewIfNeeded(); await screenshot(page, options.output, "real-draft-fixed-controls.png", receipt);
+    await openWorkspacePage(page, "Projects");
+    await mutation(page, "PATCH", prefix, () => page.getByRole("button", { name: "Delete Release smoke renamed project", exact: true }).click());
+    assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/projects")).drafts, []);
+    const archived = await json(options.baseUrl, prefix); assert.equal(archived.draft.archived, true); assert.equal(archived.draft.sourceFiles.length, 1); assert.equal(archived.session, null);
+    receipt.coverage.push("real project archive hides draft while retaining exact source and author metadata");
+    const after = await json(options.baseUrl, "/api/v4/sessions"); assert.deepEqual(after.sessions, []); assert.deepEqual(after.issues, []); receipt.scientificSessionsAfter = 0;
+    assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/config")).models, exampleDisplayModels(exampleModels));
+    assert(await emptyDirectory(path.join(expectedAppRoot, "app-data/v4/automatic-provider")), "A provider transport journal was unexpectedly created.");
+    receipt.project = { id: state.id, revision: archived.draft.revision, archived: true, sourceSha256: hash(SOURCE_BYTES), scientificSessionCreated: false, providerJournalCreated: false };
+    assert.equal(receipt.blocked.length, 0, `Unexpected attempted requests: ${JSON.stringify(receipt.blocked)}`); assert.deepEqual(receipt.errors, []);
+    assert(receipt.writes.every(write => write.status >= 200 && write.status < 300)); receipt.status = "passed";
+    await context.close();
+  } catch (error) {
+    receipt.status = "failed"; receipt.errors.push(error.stack ?? String(error));
+    if (activePage && !activePage.isClosed()) try {
+      // Only keyless synthetic form fields are captured; password/environment-secret inputs are never read.
+      receipt.failureUi = { alerts: await activePage.locator(".error-banner").allTextContents(),
+        modelForm: Object.fromEntries(await Promise.all(["Provider", "Display name", "Model ID", "Base URL"].map(async label =>
+          [label, await activePage.getByLabel(label, { exact: true }).inputValue()]))), url: activePage.url() };
+      await screenshot(activePage, options.output, "failure-state.png", receipt);
+    } catch (captureError) { receipt.errors.push(`Failure-state capture unavailable: ${captureError.message}`); }
+  }
+  finally { options.signal?.removeEventListener("abort", abortBrowser); await browser?.close(); receipt.finishedAt = new Date().toISOString(); await writeFile(path.join(options.output, "browser-smoke-receipt.json"), JSON.stringify(receipt, null, 2) + "\n", { flag: "wx" }); }
+  return receipt;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { const receipt = await runBrowserSmoke(parseSmokeArguments(process.argv.slice(2))); console.log(JSON.stringify(receipt, null, 2)); if (receipt.status !== "passed") process.exitCode = 1; }
+  catch (error) { console.error(error.stack ?? String(error)); process.exitCode = 1; }
+}

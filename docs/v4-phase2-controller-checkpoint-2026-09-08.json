@@ -1,0 +1,280 @@
+{
+  "schemaVersion": "autophysicist-v4-phase2-checkpoint-v1",
+  "createdAtUtc": "2026-09-08T01:20:42Z",
+  "projectRoot": "E:\\示例\\autophysicistv4",
+  "checkpoint": "phase2-forward-controller-offline-verified",
+  "runtimeAdoption": "pending",
+  "controlKernel": "implemented-and-verified-in-explicit-simulation-only",
+  "nextStep": "Phase 3: Source to Literature template, source-input and JSON/PDF pipeline adoption; real API requires explicit preparation",
+  "sourceCopyReceipt": "docs/v4-source-copy-manifest-2026-09-08.json",
+  "priorCheckpoint": "docs/v4-preparation-checkpoint-2026-09-08.json",
+  "acceptanceReport": "docs/v4-phase2-controller-checkpoint-2026-09-08.md",
+  "definitionSha256": "f60370115d30d65ec715d0c7eda85685516b7eea8fdfcc98d8e1ddb0f3a488c5",
+  "workflowVersion": "v4-forward-mock-1",
+  "artifactProtocolVersion": "autophysicist-v4-stage-result-v1",
+  "budgetVersion": "v4-bounded-dispatch-1",
+  "limits": {
+    "stageRequests": 8,
+    "taskRequests": 100,
+    "scientificRepairs": 1,
+    "formatRepairs": 1,
+    "transportRetries": 2,
+    "artifactAccess": 2,
+    "continuations": 1,
+    "stageMs": 1800000,
+    "taskMs": 28800000,
+    "requestMs": 300000,
+    "retryBackoffMs": 1000
+  },
+  "stageCount": 25,
+  "entry": {
+    "pageQuery": "?v4ControlTest=1",
+    "webPort": 5174,
+    "apiPrefix": "/api/v4",
+    "mode": "simulation",
+    "sessionRoot": "app-data/v4/sessions",
+    "realScientificAdapters": false,
+    "publicationReady": false
+  },
+  "sourceProtection": {
+    "filesChecked": 287,
+    "sessionsChecked": 9,
+    "fileMismatches": [],
+    "sessionMismatches": []
+  },
+  "verification": {
+    "fullCommand": "npm run verify",
+    "exitCode": 0,
+    "serverTests": {
+      "total": 2104,
+      "passed": 2064,
+      "failed": 0,
+      "skipped": 40,
+      "skipReasons": {
+        "missingIntentionallyUncopiedArchivedResearchFixtures": 39,
+        "windowsFileSymlinkCreationPrivilege": 1
+      }
+    },
+    "runtimePolicyTests": {
+      "passed": 12,
+      "failed": 0
+    },
+    "launcherTests": {
+      "nodeWrappersPassed": 1,
+      "offlineScenariosPassed": 30,
+      "actualProjectServicesStarted": false
+    },
+    "dependencyCheck": "passed",
+    "eslint": "passed",
+    "types": "passed",
+    "generatedWorkflowDocs": "passed",
+    "generatedPromptCatalog": "passed - 1950 lines, inherited scientific prompts only",
+    "frontendProductionBuild": "passed",
+    "backendProductionBuild": "passed",
+    "httpIntegration": "real Express/controller/store on isolated temporary local test port; closed after tests",
+    "browserInteractiveVerification": "not run",
+    "realProviderWorkflow": "not run",
+    "scientificExecution": "not run",
+    "journalReadiness": "not evaluated",
+    "pdfScientificVisualQA": "not run"
+  },
+  "retainedTestEvidence": {
+    "relativePath": "app-data/workflow-call-inputs/2026-09-08T00-26-26-204Z-data-contract-repair-receipt-99020700/call-input-manifest.json",
+    "bytes": 1591,
+    "sha256": "ab5f87cea9f12e838716b9e37d409ebc623d186eef98eb24a03e59928e440660",
+    "unchangedSincePreparation": true,
+    "newDefaultAuditArtifacts": 0
+  },
+  "runtimeIsolation": {
+    "formalSessionRootsAbsent": true,
+    "modelConfigurationAbsent": true,
+    "researchWorkspaceAbsent": true,
+    "scientificVirtualEnvironmentAbsent": true,
+    "actualApplicationServicesStarted": false
+  },
+  "notes": [
+    "New scientific stage schemas remain minimal mock fixtures, not scientific acceptance.",
+    "Evidence access and continuation categories exist but real nested-call adapters are not connected.",
+    "Every simulated outcome is non-publication-ready; real token and cost usage remains unknown.",
+    "Synchronous dispose prevents new decision work, but cannot revoke an already-started atomic publication; durable stop is a separate state boundary.",
+    "Complete immutable revision snapshots favor correctness over storage efficiency; large scientific payload performance is not yet accepted.",
+    "Prior copy/preparation receipts are historical and were not rewritten.",
+    "File hashes exclude dependencies, builds, temporary test directories and this receipt itself. Final report-only updates followed the frozen-code full verification."
+  ],
+  "changedFiles": [
+    {
+      "path": "docs/autophysicist-architecture-overview.md",
+      "bytes": 64140,
+      "sha256": "80d1cfaf000ae271a61c1553212a026290a6714c2b3885ef700a24c925b178e5",
+      "baselineSha256": "736aac2d86c45a4b2e6e6f296e1224e9b2bad56c0d7c5d70a3e0caad4279b6c2"
+    },
+    {
+      "path": "docs/autophysicist-design-charter.md",
+      "bytes": 20964,
+      "sha256": "2abefc8ac105f2ffd7c88d3c6d426564a2a6a38af758b285e88a4376b74d00f8",
+      "baselineSha256": "9d0e909a2a8a1ec24841b5c7eaba89abae69a5114e710b11795f730f366744c3"
+    },
+    {
+      "path": "docs/v4-preparation-and-acceptance.md",
+      "bytes": 7609,
+      "sha256": "de40c72f0fca0682e844b95100e05e61ffeac164e1490df2b0860c2983b14e57",
+      "baselineSha256": "139e9af4f7de6f5cce51efd08c27b9a449a8347fb7593c0017730c646412a99b"
+    },
+    {
+      "path": "README.md",
+      "bytes": 18210,
+      "sha256": "c77666f15638ba6df1df8b3c2d8f4e3474ceabf4ca5e87a6ba6eccd94ae1a423",
+      "baselineSha256": "5a219ce2aafabcfdb108093112347ab9945d3ad72e9aa0a39220f8e8ade60b23"
+    },
+    {
+      "path": "server/src/generated/workflowDefinition.generated.ts",
+      "bytes": 18065,
+      "sha256": "a8dbe10ab900fa2a4d2b0a7dbdd44d948eca4dee89e1e5de56e8abf4ea1c960d",
+      "baselineSha256": "86ad9ad6191da0f6e17de4c8a197093d810bce7b0c9c041116ddd182a0e435f2"
+    },
+    {
+      "path": "server/src/index.ts",
+      "bytes": 153220,
+      "sha256": "86894793a9acf34b4d23a892d701502f717acc8dea1622512faba95a68bc413a",
+      "baselineSha256": "ebe97481ef94ae496408a764b2d3375f767dc8f5098ac1b30b86917430ec28ab"
+    },
+    {
+      "path": "server/src/services/storage.ts",
+      "bytes": 323412,
+      "sha256": "2e158f7ae5d1b02e1f18d98d9f4def9a03892231793d46a768836581212bbbef",
+      "baselineSha256": "944b69743f5766f4c87224cfa887c65761814a728e1a5fe201710dca67f2b716"
+    },
+    {
+      "path": "src/App.tsx",
+      "bytes": 213082,
+      "sha256": "ef934dd4b9aa19082b579319187c31c91634db970b5e1b691a93f1888b513adc",
+      "baselineSha256": "c6e8386b7e42daa7d19e48d45380c322ddc34fb79c912caf1560bad944fb3372"
+    },
+    {
+      "path": "src/main.tsx",
+      "bytes": 579,
+      "sha256": "0b67d26f1fe75bcdc1f252e89a9dc332273cd1274b363ce3fdd6d0f9bf8acbf6",
+      "baselineSha256": "6d64ef738d4185c22b804f5ec27ec5adc76d4c90690c91b06557d82961defa57"
+    },
+    {
+      "path": "tools/sync-workflow-docs.mjs",
+      "bytes": 10538,
+      "sha256": "b224f6e5fbaf12df9b327a9f7eca426355dd58524c2b44c7f8971b978b0b7460",
+      "baselineSha256": "a9c648d09461520f00ede12c20aa4d96fca44c7757a1fb38117d95786187cc89"
+    },
+    {
+      "path": "V4_EXECUTION_PLAN.md",
+      "bytes": 10216,
+      "sha256": "81c30daa225387ae4fec93eee447154e52d102895bce06a9f1b51c615b25ceab",
+      "baselineSha256": "7eb988a864163da8d8a308cd37c7b7a72ba5622ce41d7adcfd580c51756a2384"
+    },
+    {
+      "path": "workflow-definition.json",
+      "bytes": 15888,
+      "sha256": "468de7c1e8c418f9a17defc3a1f7d085d4bdc136a79a9153d49a55d083dfadd5",
+      "baselineSha256": "d92bf85d7c9f73a00a4bf17461b1d6791ccc2fc946d33d9f53c6776f96a7c09c"
+    }
+  ],
+  "addedFiles": [
+    {
+      "path": "docs/v4-phase2-controller-checkpoint-2026-09-08.md",
+      "bytes": 8865,
+      "sha256": "ff4fc591f7a0c8082083f65b34856c942b29bfd864bf08412ae3ba5cb6c58c63"
+    },
+    {
+      "path": "server/src/v4/contract.ts",
+      "bytes": 16903,
+      "sha256": "328133a2abb94af46b32ede304a01d50c895ed5ec27c4c326eb712c00c211caf"
+    },
+    {
+      "path": "server/src/v4/controller.ts",
+      "bytes": 28766,
+      "sha256": "3e37e10eb8141ab9e14f5e3fccd715ef07f365bbcd8b97543cdadb71239f199e"
+    },
+    {
+      "path": "server/src/v4/legacyBoundary.ts",
+      "bytes": 1302,
+      "sha256": "1759f455d471e2a7277e5ea39d355536d89126ec620da9e24dc0cb098f8b6df7"
+    },
+    {
+      "path": "server/src/v4/mockProvider.ts",
+      "bytes": 5680,
+      "sha256": "312877623331cfd5993654cdc520aa5ddbee19ee6343fd46539788a77e1fcf83"
+    },
+    {
+      "path": "server/src/v4/routes.ts",
+      "bytes": 3956,
+      "sha256": "3d2b5beb0a32cf9294ff1ccc1f11078d9528d314bcc780fdb7a46dc4a92213e7"
+    },
+    {
+      "path": "server/src/v4/sessionStore.ts",
+      "bytes": 11427,
+      "sha256": "0994a9f07ca50d092eed15149097f8ca020e29eb87d9754d40bb55cf5abb4a57"
+    },
+    {
+      "path": "server/src/v4/types.ts",
+      "bytes": 4980,
+      "sha256": "2ce0ec3b951bd7530e6e667bf11b89f3cf5d77ee1f2ceb938048e73f1c00a997"
+    },
+    {
+      "path": "server/tests/v4CommandBudget.test.ts",
+      "bytes": 6402,
+      "sha256": "0cdb5d787fab9ff9e69e9bef31d33dfdafdaf9d14036b27c3fd110ff9acc35f3"
+    },
+    {
+      "path": "server/tests/v4ControlLab.test.ts",
+      "bytes": 8094,
+      "sha256": "6ea09196ae4b83f69467f3fc36ee03dd08062fbd116a3e70b13f1c61d6f7ab80"
+    },
+    {
+      "path": "server/tests/v4DispatchBoundary.test.ts",
+      "bytes": 11791,
+      "sha256": "8b393471bd203101a5e882ec70483b054caaa9d973f6de38c1acbad615803e34"
+    },
+    {
+      "path": "server/tests/v4ForwardContract.test.ts",
+      "bytes": 21797,
+      "sha256": "82fda1947a1661cd1d86f5a94ffc9eaa471385be758414fa6adc73d0844c9311"
+    },
+    {
+      "path": "server/tests/v4ForwardRecovery.test.ts",
+      "bytes": 21584,
+      "sha256": "6b1404d89e4a9ed2f635bdaac354111daabc50539333c388a5a44caf501efef5"
+    },
+    {
+      "path": "server/tests/v4ForwardWorkflow.test.ts",
+      "bytes": 13017,
+      "sha256": "6c76b4a1547fdf0eb30e0318edf512083f0b1c695ac51560dfd0f20aa80b5d0e"
+    },
+    {
+      "path": "server/tests/v4JsonRepair.test.ts",
+      "bytes": 11065,
+      "sha256": "4fbf999e167d09ea549f59248a59ecd77dc6c8d697354a40c86682d8d9bd3eb5"
+    },
+    {
+      "path": "server/tests/v4Routes.test.ts",
+      "bytes": 13297,
+      "sha256": "56cf1ff11afee52584e3a9423eb8884df1388b1a57ec41f648540cc0f3f1cfb0"
+    },
+    {
+      "path": "server/tests/v4SessionStore.test.ts",
+      "bytes": 21026,
+      "sha256": "bf7d8577236b75043a4145964d4dced8203ad33add979b33ecd36bc9b74edde5"
+    },
+    {
+      "path": "server/tests/v4TerminalBinding.test.ts",
+      "bytes": 4944,
+      "sha256": "756d050cc264b76ccfe2a0f75b6865e92b86a1a777c580709ef02fe558b196af"
+    },
+    {
+      "path": "src/V4ControlLab.tsx",
+      "bytes": 11690,
+      "sha256": "a13a0f1dc547ae0a77aecdcd7cd3aaf66cf52d83f4910fc795a4dc486e902caa"
+    },
+    {
+      "path": "src/v4ControlLabClient.ts",
+      "bytes": 3012,
+      "sha256": "722ecac614ae1b5083d96c175fc95811f60d1ceb4fd69786a3e0794330db6e32"
+    }
+  ]
+}

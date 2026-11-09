@@ -1,0 +1,170 @@
+{
+  "schemaVersion": "autophysicist-v4-release-capabilities-v1",
+  "claim": "engineering_contract_only",
+  "allFunctionalityComplete": false,
+  "scientificReadinessEstablished": false,
+  "behavioralVerification": "not_run_by_static_checker",
+  "workflowPath": "workflow-definition.json",
+  "capacityPath": "shared/model-capacity.mjs",
+  "matrixPath": "docs/v4-release-capability-matrix.md",
+  "fixedModelPolicy": {
+    "id": "autophysicist-deepseek-v4-fixed-v1",
+    "contextTokens": 1000000,
+    "maxOutputTokens": 384000,
+    "safetyTokens": 32000,
+    "inputTokens": 584000,
+    "responseBytes": 8388608,
+    "httpJsonBytes": 67108864
+  },
+  "fixedManualBudget": {
+    "stageRequests": 8, "taskRequests": 100, "scientificRepairs": 1, "formatRepairs": 1,
+    "transportRetries": 2, "artifactAccess": 2, "continuations": 1,
+    "stageMs": 172800000, "taskMs": 1209600000, "requestMs": 86400000, "retryBackoffMs": 1000
+  },
+  "stages": [
+    { "stageId": "reference_intake", "artifactKinds": ["reference_intake"] },
+    { "stageId": "source_resolution_digest", "artifactKinds": ["source_resolution_digest"] },
+    { "stageId": "source_formula_ledger", "artifactKinds": ["source_formula_ledger"] },
+    { "stageId": "literature_survey", "artifactKinds": ["literature_survey"] },
+    { "stageId": "idea_generation", "artifactKinds": ["idea_board"] },
+    { "stageId": "novelty_context_check", "artifactKinds": ["novelty_context_check"] },
+    { "stageId": "idea_confirmation", "artifactKinds": ["idea_selection"] },
+    { "stageId": "research_target_contract", "artifactKinds": ["research_contract_bundle"] },
+    { "stageId": "data_need_check", "artifactKinds": ["data_need_check"] },
+    { "stageId": "data_contract", "artifactKinds": ["data_contract"] },
+    { "stageId": "data_auto_acquisition", "artifactKinds": ["data_auto_acquisition"] },
+    { "stageId": "data_intake_validation", "artifactKinds": ["data_intake_validation"] },
+    { "stageId": "derivation_plan", "artifactKinds": ["derivation_plan"] },
+    { "stageId": "derivation_execution", "artifactKinds": ["derivation_execution"] },
+    { "stageId": "derivation_review", "artifactKinds": ["derivation_review"] },
+    { "stageId": "calculation_need_check", "artifactKinds": ["calculation_need_check"] },
+    { "stageId": "programming_plan", "artifactKinds": ["programming_plan"] },
+    { "stageId": "program_data_preparation", "artifactKinds": ["program_data_preparation"] },
+    { "stageId": "program_execution", "artifactKinds": ["program_execution"] },
+    { "stageId": "computation_review", "artifactKinds": ["computation_review"] },
+    { "stageId": "evidence_synthesis", "artifactKinds": ["evidence_synthesis"] },
+    { "stageId": "manuscript_draft", "artifactKinds": ["manuscript_draft"] },
+    { "stageId": "manuscript_review", "artifactKinds": ["manuscript_review"] },
+    { "stageId": "journal_fit_review", "artifactKinds": ["journal_fit_review"] },
+    { "stageId": "final_report", "artifactKinds": ["final_report"] }
+  ],
+  "capabilities": [
+    {
+      "id": "project_lifecycle", "classification": "required", "scope": "Create an unactivated draft, retain its ID through activation, and edit title with revision checks; reads make no scientific calls.",
+      "sources": [{ "path": "server/src/v4/workspaceProjects.ts", "anchor": "V4WorkspaceProjects" }, { "path": "server/src/v4/originalWorkspaceRuntime.ts", "anchor": "async create(" }, { "path": "src/v4Conversation.ts", "anchor": "attachV4Conversation" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.patch(\"/:id\"" }],
+      "ui": [{ "path": "src/v4OriginalApi.ts", "anchor": "workspace" }, { "path": "src/App.tsx", "anchor": "New Project" }],
+      "regressions": [{ "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: draft JSON lifecycle, exact source download/delete and stale or wrong CAS fail without dispatch" }, { "path": "server/tests/v4OriginalAppBoundary.test.ts", "testName": "the actual original chat hides v4 audit rows while retaining ordinary user and scientific assistant messages" }, { "path": "server/tests/v4WorkspaceConversation.test.ts", "testName": "actual draft activation keeps exact user message IDs/text/timestamps after draft becomes null and across refresh" }]
+    },
+    {
+      "id": "upload_and_arxiv_source", "classification": "required", "scope": "Supplied bytes or an explicit arXiv identity enter bounded TeX/PDF intake with exact provenance, safe archives and honest failures; figures are not claimed read.",
+      "sources": [{ "path": "server/src/v4/sourceAcquisition.ts", "anchor": "acquireArxivSource" }, { "path": "server/src/v4/sourcePackage.ts", "anchor": "buildAcquiredSourcePackage" }, { "path": "server/src/v4/acquisitionHttp.ts", "anchor": "BoundedAcquisitionClient" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.post(\"/:id/files\"" }],
+      "ui": [{ "path": "src/v4OriginalApi.ts", "anchor": "FormData" }, { "path": "src/App.tsx", "anchor": "arXiv" }],
+      "regressions": [{ "path": "server/tests/v4Acquisition.test.ts", "testName": "version-pinned TeX acquisition preserves exact bytes and cannot forge internal admission" }, { "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: real frontend JSON/FormData facade preserves exact fields and never calls legacy scientific routes" }]
+    },
+    {
+      "id": "authors", "classification": "required", "scope": "Author metadata remains editable presentation metadata and is explicitly admitted before future manuscript preparation, never retroactively inserted into accepted evidence. Explicit author saves remember defaults for new projects across refresh and restart; existing projects retain independent author snapshots.",
+      "sources": [{ "path": "server/src/v4/workspaceMetadata.ts", "anchor": "authors" }, { "path": "server/src/v4/originalWorkspaceRuntime.ts", "anchor": "authors" }, { "path": "server/src/v4/workspaceAuthorDefaults.ts", "anchor": "createSettingsAuthorDefaults" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.patch(\"/:id\"" }, { "path": "server/src/v4/workspaceMetadataRoutes.ts", "anchor": "authorDefaults?.save" }],
+      "ui": [{ "path": "src/App.tsx", "anchor": "Authors" }],
+      "regressions": [{ "path": "server/tests/v4OriginalWorkspaceRuntime.test.ts", "testName": "workspace runtime: Auto completes a bounded synthetic no-calculation chain and supplies exact author metadata before manuscript reservation" }, { "path": "server/tests/v4WorkspaceAuthorDefaults.test.ts", "testName": "New Project inherits saved authors before and after a draft save and runtime restart without changing old projects" }, { "path": "server/tests/v4WorkspaceAuthorDefaults.test.ts", "testName": "formal author saves set future defaults; title, archive and internal metadata copies preserve the latest preference and scientific snapshots" }]
+    },
+    {
+      "id": "recoverable_archive", "classification": "required", "scope": "Archive and restore projects without deleting scientific journals or accepted bytes; removing a draft source preserves earlier revisions.",
+      "sources": [{ "path": "server/src/v4/workspaceProjects.ts", "anchor": "archived" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.delete(\"/:id/files/:fileId\"" }],
+      "ui": [{ "path": "src/v4OriginalApi.ts", "anchor": "archived" }],
+      "regressions": [{ "path": "server/tests/v4WorkspaceProjects.test.ts", "testName": "archive and restore are immutable display actions, not source deletion" }, { "path": "server/tests/v4WorkspaceProjects.test.ts", "testName": "source removal only unlinks the new draft revision; original bytes and earlier revisions stay recoverable" }]
+    },
+    {
+      "id": "model_registry_fixed_policy", "classification": "required", "scope": "Selected actual registry model, fixed shared capacity and durable provider binding; unknown models or missing credentials do not silently fall back.",
+      "sources": [{ "path": "shared/model-capacity.mjs", "anchor": "MODEL_CAPACITY_POLICY" }, { "path": "server/src/v4/automaticDriver.ts", "anchor": "V4AutomaticDriver" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.post(\"/:id/action\"" }],
+      "ui": [{ "path": "src/App.tsx", "anchor": "selectedModelId" }],
+      "regressions": [{ "path": "server/tests/v4OriginalWorkspaceRuntime.test.ts", "testName": "workspace runtime: explicit registry selection is exact and unknown model IDs never activate or dispatch" }, { "path": "server/tests/v4CapacityPolicy.test.ts", "testName": "historical reads are byte preserving; explicit adoption preserves all accepted history and budgets" }]
+    },
+    {
+      "id": "provider_raw_first", "classification": "required", "scope": "Claim each exact reserved attempt before one provider dispatch; persist raw HTTP outcome before decoding and scientific validation, with unknown usage left unknown.",
+      "sources": [{ "path": "server/src/v4/automaticDriver.ts", "anchor": "V4AutomaticDriver" }, { "path": "server/src/v4/controller.ts", "anchor": "submitManual" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.get(\"/:id/provider-receipts/:attemptId\"" }],
+      "ui": [{ "path": "src/v4OriginalProjection.ts", "anchor": "V4WorkspaceRuntime" }],
+      "regressions": [{ "path": "server/tests/v4AutomaticProvider.test.ts", "testName": "one saved reservation produces one actual dispatch, fixed capacity, raw-first gate, truthful usage and zero science mutation on retry" }, { "path": "server/tests/v4AutomaticProvider.test.ts", "testName": "raw response survives validation publication failure and explicit recovery adopts it without another HTTP request" }]
+    },
+    {
+      "id": "turn_auto_pause_resume", "classification": "required", "scope": "Original visible Stop interrupts current work recoverably. One-step and bounded Auto share the forward controller; pause fences late calls and restart never starts Auto. Exact receipt clocks and explicit bounded +30m/+1h grants neither refund scientific counts nor repeat uncertain dispatches.",
+      "sources": [{ "path": "server/src/v4/originalWorkspaceRuntime.ts", "anchor": "pendingActions" }, { "path": "server/src/v4/controller.ts", "anchor": "budgetReason" }, { "path": "server/src/v4/automaticRequestDeadline.ts", "anchor": "V4ActiveRequestDeadline" }, { "path": "tools/live-relay-wait.mjs", "anchor": "bounded-user-extension-v1" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.post(\"/:id/action\"" }, { "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "/requests/:attemptId/extend" }],
+      "ui": [{ "path": "src/App.tsx", "anchor": "handleStopRequest" }, { "path": "src/v4RequestTiming.ts", "anchor": "projectV4RequestTiming" }],
+      "regressions": [{ "path": "server/tests/v4OriginalWorkspaceRuntime.test.ts", "testName": "workspace runtime: a fresh runtime never resumes saved Auto state or performs credential/provider work on reads" }, { "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: Pause during pre-dispatch model selection prevents the older Turn from activating or dispatching" }, { "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: explicit Resume repairs a raw-receipt publication boundary without resending the old provider attempt" }, { "path": "server/tests/v4AutomaticExtension.test.ts", "testName": "explicit +30m/+1h grants persist separately, rearm the same HTTP wait and preserve all scientific budgets/evidence" }, { "path": "server/tests/v4RequestTiming.test.ts", "testName": "actual read-only workspace refresh preserves dispatch start and same-revision pause immediately removes timing" }, { "path": "server/tests/v4OriginalWorkspaceClient.test.ts", "testName": "a stale transport poll cannot undo a confirmed extension at the same scientific revision" }]
+    },
+    {
+      "id": "bounded_literature_retrieval", "classification": "required", "scope": "External acquisition permission is always on with no user toggle; it does not dispatch on reads or override frozen requests. Exact arXiv/INSPIRE queries remain bounded to two times ten hits. Data Acquisition permits up to six contracted arXiv full texts. Separate stage-bound capabilities permit bounded search/full text at Novelty Context Check before Contract and at Evidence Synthesis for the same frozen target, with complete reading notes and exact early-source reuse. All share four durable retrieval operations and original stage/task/material allowances; no upstream rewrites or automatic scientific approval.",
+      "sources": [{ "path": "server/src/v4/liveLiterature.ts", "anchor": "retrieveLiveLiterature" }, { "path": "server/src/v4/liveFullText.ts", "anchor": "retrieveLiveFullText" }, { "path": "server/src/v4/workspaceToolRequests.ts", "anchor": "parseWorkspaceToolRequest" }, { "path": "server/src/v4/contributionEvidencePolicy.ts", "anchor": "contributionEvidencePolicyRecord" }, { "path": "server/src/v4/manualResearchProtocol.ts", "anchor": "workspaceToolResponseGuide" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.post(\"/:id/search\"" }],
+      "ui": [{ "path": "src/v4OriginalProjection.ts", "anchor": "WORKSPACE_ACQUISITION_ENABLED" }],
+      "regressions": [{ "path": "server/tests/v4WorkspaceToolRuntime.test.ts", "testName": "workspace tool runtime: always-on permission still requires a Turn for planning, bounded retrieval and a separately counted author call" }, { "path": "server/tests/v4OriginalWorkspaceRuntime.test.ts", "testName": "workspace runtime: acquisition is always enabled, rejects disabling and never dispatches or rewrites historical preferences on read" }, { "path": "server/tests/v4WorkspaceToolRequests.test.ts", "testName": "workspace tool: original budgets prevent retrieval and retain failure receipts through forward degradation or factual Final Report" }, { "path": "server/tests/v4FullTextToolRequests.test.ts", "testName": "full-text tool: only an explicit read engine policy in Data Acquisition grants the exact contracted capability" }, { "path": "server/tests/v4FullTextToolRequests.test.ts", "testName": "full-text tool: actual injected source receipt and every exact record must be admitted; search cannot be upgraded" }, { "path": "server/tests/v4FullTextToolRuntime.test.ts", "testName": "contribution runtime: full text before Contract uses real dispatch, exact receipts and one shared material continuation" }, { "path": "server/tests/v4ContributionEvidence.test.ts", "testName": "contribution capabilities do not expand the stage set or original budgets" }]
+    },
+    {
+      "id": "execution_configuration_approval", "classification": "required", "scope": "Compatibility capability ID: existing interpreter/workspace configuration and task-intent execution without per-run approval, exact code/input binding, retained journal, 30-minute operation deadline and explicit user extensions; no automatic installation or assumed sandbox.",
+      "sources": [{ "path": "server/src/v4/configurableExecutionBridge.ts", "anchor": "createConfigurableExecutionBridge" }, { "path": "server/src/v4/executionBridge.ts", "anchor": "createExecutionBridge" }, { "path": "server/src/v4/executionStore.ts", "anchor": "V4ExecutionStore" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.post(\"/:id/execution-config\"" }],
+      "ui": [{ "path": "src/v4ExecutionConfiguration.ts", "anchor": "execution-config" }],
+      "regressions": [{ "path": "server/tests/v4ConfigurableExecutionBridge.test.ts", "testName": "prepare uses the selected workspace transparently and historical approval retains its exact validation" }, { "path": "server/tests/v4ConfigurableExecutionBridge.test.ts", "testName": "a historical environment journal remains readable and forbids moving to a fresh output root" },
+        { "path": "server/tests/v4Execution.test.ts", "testName": "task Start/Continue intent binds exact scope without inventing a human approval and defaults to thirty minutes" },
+        { "path": "server/tests/v4Execution.test.ts", "testName": "durable explicit extensions update the running watchdog and runtime file, preserve scope and replay exactly" },
+        { "path": "server/tests/v4Execution.test.ts", "testName": "slow extension publication cannot suspend the old deadline and late grants are explicitly not applied" },
+        { "path": "server/tests/v4Execution.test.ts", "testName": "a cancellation journal failure still interrupts only the exact owned process" },
+        { "path": "server/tests/v4ExecutionBridge.test.ts", "testName": "explicit runtime-only amendment keeps old accepted package immutable and binds complete new bytes into scope and receipt" },
+        { "path": "server/tests/v4ExecutionBridge.test.ts", "testName": "trusted runtime-only amendment preserves the paused checkpoint without changing stages, next call or prior history" },
+        { "path": "server/tests/v4WorkspaceExecutionScheduling.test.ts", "testName": "intentional Continue executes once, admits the sealed receipt, then reserves exactly one Program Execution API request" },
+        { "path": "server/tests/v4WorkspaceExecutionScheduling.test.ts", "testName": "existing sealed execution survives restart-style Continue by receipt admission only, never a second process" },
+        { "path": "server/tests/v4OriginalWorkspaceClient.test.ts", "testName": "original program time buttons send exact science and execution CAS without locally granting time" },
+        { "path": "server/tests/v4OriginalWorkspaceClient.test.ts", "testName": "a stale execution poll cannot undo confirmed time or drop the run at the same scientific revision" }]
+    },
+    {
+      "id": "all_stage_artifacts_exports", "classification": "required", "scope": "All 25 official stage/core-artifact aliases remain mapped; exact accepted JSON is authoritative, with explicit safe local text/TeX/PDF rendering and honest render failures.",
+      "sources": [{ "path": "server/src/v4/researchArtifactPresentation.ts", "anchor": "v4PresentationStage" }, { "path": "server/src/v4/presentation.ts", "anchor": "V4PresentationService" }, { "path": "server/src/v4/presentationSourceArchive.ts", "anchor": "buildV4PresentationSourceArchive" }, { "path": "server/src/v4/manuscriptAuthorFormat.ts", "anchor": "MANUSCRIPT_AUTHOR_FORMAT_GUIDANCE" }, { "path": "server/src/v4/manuscriptDeliveryInspection.ts", "anchor": "inspectManuscriptDelivery" }, { "path": "server/src/v4/manuscriptDeliveryGuidance.ts", "anchor": "manuscriptDeliveryGuidance" }, { "path": "tools/export-v4-manuscript-source.mjs", "anchor": "exportSourcePackage" }],
+      "routes": [{ "path": "server/src/v4/routes.ts", "anchor": "router.post(\"/sessions/:id/presentations/:stageId\"" }, { "path": "server/src/v4/manualResearchRoutes.ts", "anchor": "router.get(\"/sessions/:id/artifacts/:artifactId\"" }],
+      "ui": [{ "path": "src/v4OriginalProjection.ts", "anchor": "V4OriginalArtifact" }, { "path": "src/V4OriginalTools.tsx", "anchor": "Copy Path" }],
+      "regressions": [{ "path": "server/tests/v4ResearchPresentation.test.ts", "testName": "all registered accepted non-source stages publish exact JSON, TeX and PDF through the existing immutable receipt service" }, { "path": "server/tests/v4ResearchPresentation.test.ts", "testName": "official stage aliases resolve without inventing alternate workflow or artifact names" }, { "path": "server/tests/v4OriginalArtifactsUi.test.ts", "testName": "all registered accepted artifact stages get original presentation cards; no fake acceptance for repairs or other kinds" }, { "path": "server/tests/v4OriginalArtifactsUi.test.ts", "testName": "Copy Path copies verified local JSON/TEX/TXT/PDF paths, while Open retains each same immutable file" }, { "path": "server/tests/v4PresentationFileLocationRoutes.test.ts", "testName": "presentation Copy Path rejects supplied paths and unknown kinds before invoking the file service" }]
+    },
+    {
+      "id": "browser_identity_source_closure", "classification": "required", "scope": "Original English workspace and actual controls ship with a portable browser smoke test; browser/backend/source identities agree and stale writes fail before handlers. No v3 checkout or host-specific Codex package path is required.",
+      "sources": [{ "path": "tools/release-contract.mjs", "anchor": "createReleaseContract" }, { "path": "shared/release-contract.mjs", "anchor": "assertReleaseCompatibility" }, { "path": "server/src/services/releaseWriteGuard.ts", "anchor": "createReleaseWriteGuard" }, { "path": "tools/release-browser-smoke.mjs", "anchor": "runBrowserSmoke" }, { "path": "tools/v4-request-controls-browser.mjs", "anchor": "allNetworkIntercepted" }, { "path": "tools/fixtures/original-workspace-layout.json", "anchor": "" }],
+      "routes": [{ "path": "server/src/index.ts", "anchor": "createReleaseWriteGuard" }],
+      "ui": [{ "path": "src/App.tsx", "anchor": "New Project" }, { "path": "src/releaseRequest.ts", "anchor": "release" }],
+      "regressions": [{ "path": "server/tests/releaseWriteGuard.test.ts", "testName": "browser release guard rejects stale and unstamped mutations before any stateful handler" }, { "path": "tools/tests/release-contract.test.mjs", "testName": "built artifacts must match each other and the exact source snapshot" }, { "path": "tools/tests/release-browser-smoke.test.mjs", "testName": "portable browser smoke rejects live-root, nonempty-state and release-identity mismatches before writes" }],
+      "acceptanceProcedure": "Run the portable browser smoke command against an explicitly isolated matching build; a static reference does not mean that a browser was launched or the layout passed."
+    },
+    {
+      "id": "forward_only_difference", "classification": "intentional_difference", "scope": "Upstream jumps and accepted-stage reruns are intentionally absent. The original UI is a projection, never a path to the legacy scientific engine.",
+      "sources": [{ "path": "server/src/v4/contract.ts", "anchor": "forwardTransition" }, { "path": "src/v4OriginalProjection.ts", "anchor": "legacyDisplayStage" }, { "path": "server/src/v4/runtimeBoundary.ts", "anchor": "enforceV4RuntimeApiSurface" }],
+      "routes": [{ "path": "server/src/v4/routes.ts", "anchor": "controller.command" }, { "path": "server/src/index.ts", "anchor": "app.use(\"/api\", enforceV4RuntimeApiSurface)" }],
+      "ui": [{ "path": "src/v4OriginalApi.ts", "anchor": "legacy" }],
+      "regressions": [{ "path": "server/tests/v4ForwardContract.test.ts", "testName": "legacy upstream instructions cannot be hidden in top-level or nested content" }, { "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: real frontend JSON/FormData facade preserves exact fields and never calls legacy scientific routes" }, { "path": "server/tests/v4RuntimeBoundary.test.ts", "testName": "retired scientific paths fail before parsing, storage, provider calls or legacy handlers for every ID" }, { "path": "server/tests/v4RuntimeBoundary.test.ts", "testName": "the production boundary precedes parsers and handlers; retired controls and heartbeat are deleted" }]
+    },
+    {
+      "id": "accepted_source_freeze_difference", "classification": "intentional_difference", "scope": "After activation the Source and accepted scientific artifacts are immutable. Draft file removal and project archiving do not authorize deletion or replacement of accepted evidence.",
+      "sources": [{ "path": "server/src/v4/originalWorkspaceRuntime.ts", "anchor": "Accepted sources are frozen" }, { "path": "server/src/v4/controller.ts", "anchor": "accepted artifact cannot be overwritten" }],
+      "routes": [{ "path": "server/src/v4/originalWorkspaceRoutes.ts", "anchor": "router.delete(\"/:id/files/:fileId\"" }],
+      "ui": [{ "path": "src/v4OriginalProjection.ts", "anchor": "isV4DraftDocument" }],
+      "regressions": [{ "path": "server/tests/v4OriginalWorkspaceRoutes.test.ts", "testName": "original routes: activation requires a registered model, freezes source, and provider receipt reads/downloads are passive" }]
+    },
+    {
+      "id": "general_numerical_acquisition_limit", "classification": "limitation", "scope": "General autonomous numerical-data acquisition is not established. The registered data stages and bounded literature connector do not acquire arbitrary scientific datasets, credentials or instruments.",
+      "evidence": [{ "path": "server/src/v4/liveLiterature.ts", "anchor": "metadata" }, { "path": "server/src/v4/scientificSchemas.ts", "anchor": "data_auto_acquisition" }],
+      "completionCondition": "A separately scoped, evidence-bound numerical acquisition implementation and real task-specific validation are required; do not mark complete from this checklist."
+    },
+    {
+      "id": "journal_readiness_limit", "classification": "limitation", "scope": "Journal readiness, novelty and scientific reproducibility are not established by software regression, mock stage acceptance or successful PDF export. Final report publicationReady remains false by contract.",
+      "evidence": [{ "path": "workflow-definition.json", "anchor": "\"publicationReady\": false" }],
+      "completionCondition": "An authorized research run with adequate actual literature, derivations/data, execution when required and independent scientific assessment must justify its conclusions. No publication or submission is implied."
+    },
+    {
+      "id": "provider_compatibility_and_host_safety_limit", "classification": "limitation", "scope": "Fixed configured capacity is not a guarantee that every provider accepts it. Explicit host execution is not an arbitrary-code security sandbox; paid-provider compatibility and task reproducibility are separate acceptance work.",
+      "evidence": [{ "path": "shared/model-capacity.mjs", "anchor": "not proof of a provider" }, { "path": "server/src/v4/manualResearchProtocol.ts", "anchor": "not a security sandbox" }],
+      "completionCondition": "Validate the chosen provider and exact authorized execution environment without hidden fallback, installation or budget renewal."
+    }
+  ]
+}

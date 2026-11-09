@@ -1,0 +1,1 @@
+In this stage {{refunded}} tool rounds were not counted because a local rule of the application could not be satisfied (a local defect, not an error of yours); that is as many as the round cap, so this stage offers no further tools and stays bounded.

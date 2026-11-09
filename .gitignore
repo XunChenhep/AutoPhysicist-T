@@ -1,13 +1,22 @@
 node_modules/
 dist/
+research-workspace/
 server/node_modules/
 server/dist/
+.venv/
+venv/
 app-data/
 autophysicist-output/
 data/models.json
-data/models.json.bak
 .env
 .env.*
+!.env.example
+.runtime/
+.tmp/
+$preview/
+exports/
+output/
+tools/.tmp_*/
 .local-tools/
 dev-logs/
 tmp-*
@@ -16,7 +25,34 @@ tmp_*/
 run-logs/
 autophysicist-dev*.log
 test_inputs/
-early-flow/runs/
-early-flow/inputs/web_uploads/
-early-flow/src/__pycache__/
 *.pyc
+
+# --- safety net additions (added before first git init) ---
+# data/models.json.bak holds the same API keys as data/models.json,
+# but the existing 'data/models.json' rule is an exact match and misses .bak
+data/*.bak
+# dev server logs
+logs/
+# regenerated figure artifacts
+figures/
+# python cache dirs (the *.pyc rule above already covers the files)
+__pycache__/
+
+# --- gen2 rewrite additions ---
+# Codex Live scratch space; grows to hundreds of MB and is never source.
+.codex-tmp/
+# Generated Python programs run with the repo root as cwd and leak their
+# working directories here. These are run outputs, not project sources.
+evidence/
+prepared/
+records/
+
+# latexmk / local compile debris at the repo root
+*.aux
+*.fdb_latexmk
+*.fls
+*.xdv
+/$out/
+/$qa/
+/$tmp/
+/response-candidates/

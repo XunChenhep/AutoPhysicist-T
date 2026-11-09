@@ -1,0 +1,2 @@
+export const WORKSPACE_ACQUISITION_ENABLED: true;
+export const WORKSPACE_ACQUISITION_FIXED_MESSAGE: string;

@@ -1,4 +1,7 @@
+import type { ResearchWorkflowStageId } from "../server/src/generated/workflowDefinition.generated";
+
 export type MessageRole = "user" | "assistant" | "tool";
+export type WorkflowGenerationMessageEvent = "started" | "ready" | "completed";
 export type ProposalStatus = "pending" | "approved" | "rejected";
 export type ActivityStatus = "info" | "success" | "warning" | "error";
 export type IsolatedRunStatus = "running" | "completed" | "failed";
@@ -26,7 +29,10 @@ export interface ModelConfig {
   hasStoredApiKey?: boolean;
   clearStoredApiKey?: boolean;
   temperatureOverride?: number;
+  /** Compatibility field; registry/runtime resolution always uses the fixed project output policy. */
   maxOutputTokens?: number;
+  /** Compatibility field; registry/runtime resolution always uses the fixed total-context policy. */
+  contextWindowTokens?: number;
 }
 
 export interface ModelCatalogEntry {
@@ -34,56 +40,164 @@ export interface ModelCatalogEntry {
   label: string;
 }
 
-export type ResearchWorkflowStage =
-  | "topic_input"
-  | "topic_confirmation"
-  | "paper_style_confirmation"
-  | "literature_confirmation"
-  | "idea_generation_confirmation"
-  | "idea_check_confirmation"
-  | "idea_confirm_selection"
-  | "idea_scoring_choice"
-  | "user_scoring"
-  | "idea_selection"
-  | "idea_custom_confirmation"
-  | "idea_selected"
-  | "claim_evidence_contract"
+export type ResearchWorkflowStage = ResearchWorkflowStageId;
+
+export type ResearchValidationGateId =
   | "data_need_check"
+  | "novelty_context_check"
+  | "publication_viability"
   | "data_contract"
-  | "data_auto_acquisition"
   | "data_intake_validation"
-  | "plan_feedback_choice"
-  | "plan_user_feedback"
-  | "plan_selection"
-  | "plan_custom_confirmation"
-  | "plan_selected"
   | "derivation_review"
   | "calculation_need_check"
-  | "derivation_feedback_choice"
-  | "derivation_user_feedback"
-  | "data_feedback_choice"
-  | "data_revision"
-  | "data_user_feedback"
-  | "program_plan_feedback_choice"
-  | "program_plan_user_feedback"
-  | "program_data_preparation"
-  | "program_feedback_choice"
-  | "program_user_feedback"
-  | "program_scoring_choice"
-  | "program_user_scoring"
   | "computation_review"
   | "evidence_ledger"
   | "claim_reconciliation"
-  | "manuscript_draft"
   | "manuscript_review"
-  | "repair_router"
-  | "journal_fit_review"
-  | "paper_feedback_choice"
-  | "paper_user_feedback"
-  | "paper_scoring_choice"
-  | "paper_user_scoring"
-  | "export_complete"
-  | "final_report";
+  | "journal_fit_review";
+
+/** Engine-owned internal run closure; never a scientific Final Report or target authority. */
+export interface ResearchCandidateNoveltyClosure {
+  schemaVersion: "candidate-novelty-closure-v1";
+  closureId: string;
+  status: "closed" | "reopened";
+  createdAt: string;
+  reopenedAt?: string;
+  reopenRepairId?: string;
+  outcome: "no_publishable_target_selected";
+  terminalClass: "internal_report_closure";
+  artifactPath: string;
+  artifactSha256: string;
+  sourceStage: ResearchWorkflowStage;
+  sourceDecision: ResearchValidationGateDecision;
+}
+
+export interface ResearchValidationGateDecision {
+  /** Explicit operator recovery after an attempted DIV repair produced no effective change; not budget exhaustion. */
+  noEffectiveChange?: { runId: string; repairId: string; packetSha256: string; recordedAt: string; reason: string };
+  gateId: ResearchValidationGateId;
+  gateLabel: string;
+  recommendedRoute: string;
+  continueStage: ResearchWorkflowStage;
+  summary: string;
+  issues: string[];
+  artifactPaths?: string[];
+  /** Lossless API verdict fallback when a stable evidence file cannot be recovered yet. */
+  inlineVerdictJson?: Record<string, unknown>;
+  automaticRepairRounds: number;
+  maxAutomaticRepairRounds: 1;
+  createdAt: string;
+  originSite?: "stage_rerun_fuse";
+}
+
+export type ResearchWorkflowCarriedCaveatOriginSite =
+  | "stage_rerun_fuse"
+  | "validation_gate"
+  | "review_advisory"
+  | "operator_diagnostic_continuation";
+
+export interface ResearchWorkflowCarriedCaveatRecord {
+  gateId?: ResearchValidationGateId;
+  originSite: ResearchWorkflowCarriedCaveatOriginSite;
+  validationId?: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface ResearchRepairPacketIssue {
+  id: string;
+  text: string;
+}
+
+export interface ResearchRepairPacketArtifact {
+  path: string;
+  sha256: string;
+  byteSize: number;
+  mediaType: "utf8" | "binary" | "missing";
+  exactText?: string;
+}
+
+export interface ResearchRepairPayloadSnapshot {
+  hashDomain: "autophysicist-repair-target-payload-v1";
+  sessionId: string;
+  targetRoute: string;
+  artifacts: Array<{ path: string; sourcePath?: string; byteSize: number; sha256: string; payloadSha256: string }>;
+  payloadSha256: string;
+}
+
+export interface ResearchRepairReceiptPayloadBinding {
+  hashDomain: "autophysicist-repair-target-payload-v1";
+  sessionId: string;
+  repairId: string;
+  packetSha256: string;
+  targetRoute: string;
+  before: ResearchRepairPayloadSnapshot;
+  after: ResearchRepairPayloadSnapshot;
+  changedArtifactPaths: string[];
+}
+
+export interface ResearchRepairPacket {
+  /** Engine-only, hash-bound original DIV data handoff; never a replacement scientific verdict. */
+  /** Immutable DIV v1 data handoff or v2 same-selection RC invalidation witness; included in packet hash. */
+  dataIntakeContinuationSnapshot?: { path: string; byteSize: number; sha256: string; schemaVersion?: "data-intake-repair-continuation-v2" };
+  derivationReviewContinuationSnapshot?: { path: string; byteSize: number; sha256: string; schemaVersion: "derivation-review-repair-continuation-v1" };
+  schemaVersion: "autophysicist-repair-packet-v1";
+  repairId: string;
+  sourceGateId: string;
+  sourceGateLabel: string;
+  targetRoute: string;
+  targetStage: ResearchWorkflowStage;
+  mode: "automatic" | "manual";
+  attempt: number;
+  maxAttempts: 1;
+  summary: string;
+  issues: ResearchRepairPacketIssue[];
+  verdictArtifacts: ResearchRepairPacketArtifact[];
+  targetPayloadBaseline?: ResearchRepairPayloadSnapshot;
+  packetSha256: string;
+  status: "active" | "receipt_recorded" | "closed" | "superseded";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResearchRepairReceipt {
+  schemaVersion: "autophysicist-repair-receipt-v1" | "autophysicist-repair-receipt-v2";
+  repairId: string;
+  reviewedPacketSha256: string;
+  reviewedVerdictHashes: string[];
+  addressedIssueIds: string[];
+  unresolvedIssueIds: string[];
+  revisedArtifactIds: string[];
+  effectiveChangeStatus: "changed" | "new_evidence" | "unchanged";
+  payloadBinding?: ResearchRepairReceiptPayloadBinding;
+  revisionEvidence: Array<{
+    artifactId: string;
+    changeKind: "content_changed" | "new_evidence";
+    beforeSha256: string;
+    afterSha256: string;
+    afterSha256Source?: "engine_response_hash";
+    hashDomain?: "autophysicist-repair-target-payload-v1";
+    summary: string;
+  }>;
+  apiModelId?: string;
+  apiModelLabel?: string;
+  stageLabel: string;
+  createdAt: string;
+}
+
+export interface ResearchRepairHistoryRecord {
+  repairId: string;
+  sourceGateId: string;
+  sourceGateLabel: string;
+  targetRoute: string;
+  targetStage: ResearchWorkflowStage;
+  packetPath: string;
+  receiptPath?: string;
+  status: ResearchRepairPacket["status"];
+  createdAt: string;
+  updatedAt: string;
+  closedAt?: string;
+}
 
 export type ResearchWorkflowUserScoringState = "undecided" | "included" | "skipped";
 export type ResearchWorkflowReviewerType = "ai" | "user";
@@ -110,6 +224,7 @@ export interface ResearchReference {
   title: string;
   url: string;
   source?: string;
+  abstract?: string;
   note?: string;
   bibtexKey?: string;
   authors?: string;
@@ -144,6 +259,106 @@ export interface ResearchCitationPlanEntry {
   references: ResearchReference[];
 }
 
+export type ResearchIdeaDependencyAuthorityStatus =
+  | "available_in_source"
+  | "available_in_public_authority"
+  | "requires_new_derivation"
+  | "requires_external_data"
+  | "unresolved";
+
+export interface ResearchIdeaLoadBearingDependency {
+  id: string;
+  description: string;
+  role: string;
+  authorityStatus: ResearchIdeaDependencyAuthorityStatus;
+  evidenceRoute: string;
+  failureConsequence: string;
+}
+
+export interface ResearchIdeaLoadBearingFeasibility {
+  centralDeliverable: string;
+  dependencies: ResearchIdeaLoadBearingDependency[];
+  verdict: "plausible" | "fragile" | "blocked";
+  rationale: string;
+  journalLevelFallback: string;
+  retargetTrigger: string;
+}
+
+export type ResearchIdeaSelectionMode = "none" | "single" | "composite";
+
+export interface ResearchIdeaSelectionConstituent {
+  ideaId: string;
+  ideaTitle: string;
+  ideaSemanticSignature?: string;
+  contribution: string;
+  noveltyStatus: "provisionally_novel" | "incremental" | "too_close" | "needs_human_review";
+  recommendation?: "advance" | "reserve";
+  standaloneRecommendation?: "advance" | "reserve" | "standalone_insufficient";
+  synthesisEligibility?: "constituent_eligible" | "companion_only" | "hard_exclusion";
+  evidenceAnchorIdentifiers: string[];
+  riskAdvisories?: ResearchNoveltyRiskAdvisory[];
+  prohibitedOverclaims?: string[];
+  unresolvedObligations?: string[];
+  remainingRisk: string;
+}
+
+export interface ResearchIdeaSelectionCompanionSection {
+  ideaId: string;
+  ideaTitle: string;
+  ideaSemanticSignature: string;
+  standaloneRecommendation: "advance" | "reserve" | "standalone_insufficient";
+  synthesisEligibility: "constituent_eligible" | "companion_only";
+  sectionScope: string;
+  scientificPurpose: string;
+  incrementalCost: string;
+  costJustification: string;
+  evidenceAnchorIdentifiers: string[];
+  riskAdvisories: ResearchNoveltyRiskAdvisory[];
+  prohibitedOverclaims: string[];
+  unresolvedObligations: string[];
+  removalTest: {
+    centralQuestionUnchanged: true;
+    primaryObservableUnchanged: true;
+    centralClaimUnchanged: true;
+    minimumEvidencePackageUnchanged: true;
+    journalTargetClassUnchanged: true;
+    rationale: string;
+  };
+}
+
+export interface ResearchIdeaSelectionConsolidatedTarget {
+  id: string;
+  title: string;
+  summary: string;
+  motivation: string;
+  firstStep: string;
+  risks: string;
+  requiredSourceData: string;
+  optionalData: string;
+  dataSufficiency: string;
+  loadBearingFeasibility: ResearchIdeaLoadBearingFeasibility;
+  references: ResearchReference[];
+}
+
+export interface ResearchIdeaSelectionContract {
+  schemaVersion: "autophysicist-idea-selection-v1" | "autophysicist-idea-selection-v2";
+  selectionMode: ResearchIdeaSelectionMode;
+  selectedIdeaId: string;
+  selectedIdeaTitle: string;
+  constituentIdeaIds: string[];
+  constituents: ResearchIdeaSelectionConstituent[];
+  synergyIncrement: string;
+  loadBearingIntegrationMechanism?: string;
+  minimalSufficiencyRationale: string;
+  antiBundlingRationale: string;
+  journalLevelPotential: "journal_candidate" | "regenerate_required";
+  consolidatedNoveltyBoundary: string;
+  requiresConsolidatedNoveltyRecheck: boolean;
+  selectionRationale: string;
+  companionSections?: ResearchIdeaSelectionCompanionSection[];
+  consolidatedIdea?: ResearchIdeaSelectionConsolidatedTarget;
+}
+
 export interface ResearchIdea {
   id: string;
   proposerModelId: string;
@@ -161,6 +376,7 @@ export interface ResearchIdea {
   requiredSourceDataLatex?: string;
   optionalDataLatex?: string;
   dataSufficiencyLatex?: string;
+  loadBearingFeasibility?: ResearchIdeaLoadBearingFeasibility;
   revisionNote?: string;
   sourcePaperSummary?: string;
   sourcePaperSummaryLatex?: string;
@@ -174,6 +390,8 @@ export interface ResearchIdea {
 export type ResearchIdeaLedgerStatus =
   | "generated"
   | "prior_art_passed"
+  | "prior_art_unverified"
+  | "prior_art_provisional"
   | "prior_art_rejected"
   | "selected"
   | "not_selected";
@@ -221,6 +439,9 @@ export interface ResearchPlan {
   revisionNote?: string;
   aiScores: ResearchPlanScore[];
   aggregateScore: ResearchPlanDimensionScores;
+  artifactJson?: Record<string, unknown>;
+  artifactLatex?: string;
+  jsonPath?: string;
   texPath?: string;
   pdfPath?: string;
   rank?: number;
@@ -258,6 +479,9 @@ export interface ResearchDerivationNote {
   revisionNote?: string;
   aiScores: ResearchDerivationScore[];
   aggregateScore: ResearchDerivationDimensionScores;
+  artifactJson?: Record<string, unknown>;
+  artifactLatex?: string;
+  jsonPath?: string;
   texPath?: string;
   pdfPath?: string;
   rank?: number;
@@ -320,17 +544,73 @@ export interface ResearchProgramPlanArtifact {
   title: string;
   summary: string;
   objective: string;
+  programSteps: ResearchProgramPlanStep[];
+  finalOutputs: string[];
+  globalConstraints: string[];
   implementationStrategy: string[];
   requiredLocalInputs: string[];
   requiredDataBindings: string[];
   implementationConstraints: string[];
   expectedOutputs: string[];
   smokeTestChecklist: string[];
+  authorityBoundary?: ResearchProgramPlanAuthorityBoundary;
+  handoffCoverage?: ResearchProgramPlanHandoffCoverageEntry[];
+  publicationViabilityGate?: ResearchProgramPublicationViabilityGate;
   revisionNote?: string;
   pdfPath?: string;
   markdownPath?: string;
   jsonPath?: string;
   rank?: number;
+}
+
+export interface ResearchProgramPlanAuthorityBoundary {
+  currentRunDisposition: string;
+  promotionAllowed: boolean;
+  authorizedCalculationIds: string[];
+  prohibitedCalculationIds: string[];
+  executionBindingIds?: string[];
+}
+
+export type ResearchProgramPlanHandoffCoverageKind =
+  | "authorized_calculation"
+  | "prohibited_calculation"
+  | "program_requirement"
+  | "expected_output"
+  | "blocker"
+  | "execution_materialization"
+  | "execution_binding"
+  | "validation_gate"
+  | "repair_route"
+  | "conflict";
+
+export interface ResearchProgramPlanHandoffCoverageEntry {
+  kind: ResearchProgramPlanHandoffCoverageKind;
+  id: string;
+  sourceRefs: string[];
+  planRefs: string[];
+}
+
+export interface ResearchProgramPlanStep {
+  id: string;
+  title: string;
+  goal: string;
+  requiredLocalInputs: string[];
+  codeScope: string;
+  expectedOutputs: string[];
+  acceptanceChecks: string[];
+  fallback: string;
+  authorizedCalculationIds?: string[];
+  materializationIds?: string[];
+  outputIds?: string[];
+  executionBindingIds?: string[];
+}
+
+export interface ResearchProgramPublicationViabilityGate {
+  manuscriptDraftingRequirements: string[];
+  blockingConditions: string[];
+  repairRoutes: string[];
+  currentRunDisposition?: string;
+  promotionAllowed?: boolean;
 }
 
 export interface ResearchProgramDimensionScores {
@@ -377,6 +657,24 @@ export interface ResearchProgramDraft {
   rank?: number;
 }
 
+export interface ResearchProgramExecutionApprovalRequest {
+  schemaVersion: "autophysicist-program-execution-approval-request-v1";
+  status: "awaiting_approval";
+  programId: string;
+  packageSha256: string;
+  requestedAt: string;
+}
+
+export interface ResearchProgramExecutionApprovalReceipt {
+  schemaVersion: "autophysicist-program-execution-approval-receipt-v1";
+  receiptId: string;
+  programId: string;
+  packageSha256: string;
+  approvedAt: string;
+  approvedBy: "user";
+  approvalSource: "workflow_continue" | "manual_endpoint";
+}
+
 export interface ResearchPaperDimensionScores {
   clarity: number;
   completeness: number;
@@ -419,11 +717,74 @@ export interface ResearchPaperEvidencePack {
 export interface ResearchClaimEvidenceRequirement {
   id: string;
   claimIds: string[];
+  /** Exact Target evidenceDependencies[].id when this requirement carries that dependency. */
+  sourceDependencyId?: string;
   kind: "source" | "literature" | "data" | "derivation" | "program" | "review";
+  role?: "load_bearing" | "supporting" | "optional";
   description: string;
   status: "available" | "required" | "candidate" | "missing" | "deferred";
   provenance: string;
+  validationGate?: string;
   nextStage: string;
+}
+
+export interface ResearchClaimEvidenceRepairRoute {
+  target:
+    | "Novelty Context Check"
+    | "Research Contract"
+    | "Research Target Contract"
+    | "Data-Need Check"
+    | "Derivation Plan"
+    | "Calculation-Need Check"
+    | "Manuscript Review";
+  trigger: string;
+  action: string;
+}
+
+export interface ResearchContractNoveltyObligation {
+  sourceObligationIndex: number;
+  id: string;
+  limitation: string;
+  requiredAction: string;
+  validationStage: string;
+  claimConstraint: string;
+  evidenceIds: string[];
+}
+
+export interface ResearchNoveltyRiskAdvisory {
+  identifier: string;
+  title: string;
+  riskLevel: string;
+  reason: string;
+  humanVerificationRecommendation: string;
+}
+
+export interface ResearchNoveltyObligationDisposition {
+  obligationId: string;
+  disposition: "current_target" | "archival_only";
+  rationale: string;
+}
+
+export interface ResearchNoveltyObligationClosure {
+  obligationId: string;
+  status: "abstract_screened" | "metadata_only" | "unresolved";
+  evidenceAnchors: string[];
+  consequence: string;
+}
+
+export interface ResearchPostTargetNoveltyAuthority {
+  authorityKind: "research_target_recheck";
+  researchTargetSignature: string;
+  metadataIdentityScheme: string;
+  metadataCandidateCount: number;
+  providerFailureCount: number;
+  recommendedIdeaId: string;
+  recommendedIdeaTitle: string;
+  targetRecommendation: "advance";
+  unresolvedSearchGaps: string[];
+  riskAdvisories: ResearchNoveltyRiskAdvisory[];
+  obligationDisposition: ResearchNoveltyObligationDisposition[];
+  obligationClosure: ResearchNoveltyObligationClosure[];
 }
 
 export interface ResearchClaimEvidenceItem {
@@ -437,18 +798,30 @@ export interface ResearchClaimEvidenceItem {
 export interface ResearchClaimEvidenceContract {
   id: string;
   createdAt: string;
+  /** Engine-bound identity of the exact accepted Research Target that authorized this CEC. */
+  researchTargetSignature?: string;
+  /** Changes on every accepted Target artifact, including same-science repairs. */
+  researchTargetAcceptanceId?: string;
+  /** SHA binding of the exact Target JSON artifact accepted for this CEC. */
+  researchTargetArtifactSignature?: string;
   selectedIdeaId: string;
   selectedIdeaTitle: string;
   claimBoundarySummary: string;
+  noveltyEvidenceStatus: string;
+  activeNoveltyObligations: ResearchContractNoveltyObligation[];
+  archivalNoveltyObligations: ResearchContractNoveltyObligation[];
+  noveltyRiskAdvisories: ResearchNoveltyRiskAdvisory[];
+  postTargetNoveltyAuthority?: ResearchPostTargetNoveltyAuthority;
   allowedClaims: ResearchClaimEvidenceItem[];
   forbiddenClaims: string[];
   evidenceRequirements: ResearchClaimEvidenceRequirement[];
   dataNeedPreview: string[];
   derivationNeedPreview: string[];
   programNeedPreview: string[];
+  journalEvidencePackage: string[];
   manuscriptRules: string[];
   stopConditions: string[];
-  repairRoutes: string[];
+  repairRoutes: Array<ResearchClaimEvidenceRepairRoute | string>;
   nextStageHandoff: string[];
 }
 
@@ -458,12 +831,31 @@ export interface ResearchDataNeedItem {
   purpose: string;
   requiredForClaimIds: string[];
   requiredEvidenceIds: string[];
+  role?: "load_bearing" | "supporting" | "optional";
+  inputKind?:
+    | "source_material"
+    | "literature_evidence"
+    | "numerical_data"
+    | "theory_authority"
+    | "optional_context";
+  provenanceClass?: "source_explicit" | "source_visual_only" | "source_implicit" | "external";
   expectedFields: string[];
   sourceCandidates: string[];
-  status: "available" | "candidate_needs_extraction" | "requires_user_or_external_data" | "missing" | "deferred";
+  status:
+    | "available"
+    | "candidate_needs_extraction"
+    | "requires_api_acquisition"
+    | "missing"
+    | "deferred";
   extractionRoute: string;
   validationCheck: string;
   fallbackIfMissing: string;
+}
+
+export interface ResearchDataNeedRepairRoute {
+  target: "Research Contract" | "Research Target Contract" | "Idea Generation" | "Data-Need Check";
+  trigger: string;
+  action: string;
 }
 
 export interface ResearchDataNeedCheckArtifact {
@@ -471,29 +863,110 @@ export interface ResearchDataNeedCheckArtifact {
   createdAt: string;
   selectedIdeaId: string;
   selectedIdeaTitle: string;
-  overallStatus: "ready_for_derivation_plan" | "needs_extraction_before_derivation" | "blocked_needs_user_data" | "protocol_only";
+  overallStatus:
+    | "ready_for_derivation_plan"
+    | "ready_for_derivation_plan_no_data_handoff"
+    | "needs_extraction_before_derivation"
+    | "blocked_needs_api_acquisition";
   summary: string;
   inputs: ResearchDataNeedItem[];
   availableEvidenceIds: string[];
+  downstreamGeneratedEvidenceIds: string[];
   blockers: string[];
   userDataTemplate: string[];
   recommendedNextStage: string;
-  repairRoutes: string[];
+  repairRoutes: Array<ResearchDataNeedRepairRoute | string>;
 }
 
 export type ResearchDataAutoAcquisitionStatus =
   | "ready_for_data_intake"
+  | "partial_source_only"
   | "partial_public_sources_only"
-  | "needs_operator_data"
+  | "needs_api_acquisition"
+  | "blocked_no_source"
   | "blocked_no_public_source";
 
 export interface ResearchDataAutoAcquisitionSource {
+  id: string;
   dataNeedId: string;
+  inputKind:
+    | "source_material"
+    | "literature_evidence"
+    | "numerical_data"
+    | "theory_authority"
+    | "optional_context";
   title: string;
   url: string;
-  sourceType: "arxiv" | "zenodo" | "inspire" | "literature" | "source_paper" | "other";
-  status: "candidate" | "usable_for_extraction" | "insufficient" | "missing";
+  sourceType: "arxiv" | "zenodo" | "inspire" | "hepdata" | "doi" | "repository" | "literature" | "source_paper" | "other";
+  status:
+    | "candidate"
+    | "selected_for_download"
+    | "usable_for_extraction"
+    | "already_available"
+    | "insufficient"
+    | "missing";
+  materialType:
+    | "source_package"
+    | "scholarly_full_text"
+    | "numeric_payload"
+    | "repository_record"
+    | "metadata_only"
+    | "other";
+  evidenceLevel: "source_exact" | "full_text" | "excerpt" | "metadata_only" | "none";
+  stableIdentifier?: string;
+  datasetId?: string;
+  version?: string;
+  accessDate?: string;
+  license?: string;
+  schema?: string[];
+  units?: string[];
+  normalization?: string;
+  uncertainty?: string;
+  provenance?: string;
+  sourceMaterialProfile?: {
+    manifestEntryIds: string[];
+    ledgerRecordIds: string[];
+  };
+  scholarlyAuthorityProfile?: {
+    bibliographicIdentifier: string;
+    fullTextUrl: string;
+    requiredInspection: string;
+    validationOwner: string;
+  };
+  numericalDataProfile?: {
+    datasetId: string;
+    version: string;
+    payloadUrl: string;
+    schema: string[];
+    units: string[];
+    normalization: string;
+    uncertainty: string;
+    license: string;
+  };
   notes: string;
+}
+
+export interface ResearchDataAutoAcquisitionNeedResult {
+  dataNeedId: string;
+  inputKind: NonNullable<ResearchDataNeedItem["inputKind"]>;
+  upstreamStatus: ResearchDataNeedItem["status"];
+  disposition:
+    | "already_available"
+    | "selected_for_download"
+    | "candidates_only"
+    | "unresolved"
+    | "deferred";
+  candidateSourceIds: string[];
+  validationOwner: string;
+  notes: string;
+}
+
+export interface ResearchDataAutoAcquisitionCsvBinding {
+  dataNeedId: string;
+  sourceCandidateId: string;
+  fileName: string;
+  filePath: string;
+  sha256: string;
 }
 
 export interface ResearchDataAutoAcquisitionArtifact {
@@ -503,11 +976,91 @@ export interface ResearchDataAutoAcquisitionArtifact {
   selectedIdeaTitle: string;
   status: ResearchDataAutoAcquisitionStatus;
   summary: string;
+  dataNeedResults: ResearchDataAutoAcquisitionNeedResult[];
   candidateSources: ResearchDataAutoAcquisitionSource[];
   generatedCsvFiles: string[];
+  /** Added in v2; legacy persisted artifacts may contain generatedCsvFiles only. */
+  generatedCsvBindings?: ResearchDataAutoAcquisitionCsvBinding[];
   unresolvedDataNeeds: string[];
   issues: string[];
   nextStageRecommendation: string;
+}
+
+export type ResearchExternalDataFileStatus = "saved" | "failed" | "skipped";
+
+export interface ResearchExternalDataDownloadAttempt {
+  attempt: number;
+  url: string;
+  redirectUrls: string[];
+  status?: number;
+  retryReason?: "http_429" | "http_5xx" | "network" | "body_read" | "timeout";
+  retryDelayMs?: number;
+  retryDelaySource?: "retry_after" | "deterministic_default";
+  outcome: "success" | "retry_scheduled" | "terminal" | "aborted";
+  error?: string;
+}
+
+export interface ResearchExternalDataDownloadDiagnostics {
+  operation: "payload" | "hepdata_record" | "hepdata_data";
+  totalBudgetMs: number;
+  maxAttempts: number;
+  redirectCount: number;
+  retryDelaysMs: number[];
+  attempts: ResearchExternalDataDownloadAttempt[];
+  terminationReason?: string;
+}
+
+export interface ResearchExternalDataFile {
+  dataNeedId: string;
+  sourceTitle: string;
+  sourceUrl: string;
+  resolvedUrl?: string;
+  candidateStatus: ResearchDataAutoAcquisitionSource["status"];
+  status: ResearchExternalDataFileStatus;
+  fileName?: string;
+  filePath?: string;
+  contentType?: string;
+  byteSize?: number;
+  sha256?: string;
+  fetchedAt?: string;
+  textRepresentationPath?: string;
+  textRepresentationKind?: "arxiv_source_bundle" | "pdf_text";
+  textRepresentationSha256?: string;
+  downloadDiagnostics?: ResearchExternalDataDownloadDiagnostics[];
+  error?: string;
+}
+
+export interface ResearchExternalDataManifest {
+  id: string;
+  createdAt: string;
+  files: ResearchExternalDataFile[];
+}
+
+export interface ResearchDataIntakeValidationRecord {
+  dataNeedId: string;
+  role: "load_bearing" | "supporting" | "optional";
+  decision: "accepted" | "accepted_with_limitations" | "deferred_optional" | "unresolved";
+  inspectedArtifacts: string[];
+  acceptedEvidenceIds: string[];
+  provenanceChecks: string[];
+  schemaUnitsNormalizationChecks: string[];
+  uncertaintyChecks: string[];
+  acceptedUse: string;
+  materializationRequired?: boolean;
+  usabilityProbe?: {
+    status: "materialized" | "not_required" | "blocked";
+    readerOrTool: string;
+    readerVersionOrDependency: string;
+    objectLocatorOrSchema: string;
+    representativeQuantity: string;
+    observedShapeOrType: string;
+    unitsOrNormalization: string;
+    evidenceArtifact: string;
+    evidenceSha256: string;
+    reason: string;
+    issues: string[];
+  };
+  issues: string[];
 }
 
 export interface ResearchDataIntakeValidationArtifact {
@@ -516,10 +1069,9 @@ export interface ResearchDataIntakeValidationArtifact {
   selectedIdeaId: string;
   selectedIdeaTitle: string;
   status:
-    | "ready_for_derivation"
-    | "ready_for_bounded_diagnostic"
-    | "needs_user_data_revision"
-    | "partial_ready_protocol_only"
+    | "ready_for_declared_scope"
+    | "ready_with_documented_limitations"
+    | "needs_api_data_revision"
     | "blocked_missing_required_data";
   summary: string;
   inputFiles: string[];
@@ -531,14 +1083,31 @@ export interface ResearchDataIntakeValidationArtifact {
   optionalMissingCount: number;
   externalSourceCount: number;
   acceptedEvidence: string[];
-  boundedDiagnosticReady?: boolean;
-  fullRefitReady?: boolean;
-  fullRefitBlockers?: string[];
+  acceptedDataNeedIds?: string[];
+  unresolvedDataNeedIds?: string[];
+  validationRecords: ResearchDataIntakeValidationRecord[];
+  declaredScopeReady: boolean;
+  loadBearingInputsReady: boolean;
+  loadBearingUsabilityStatus?: "demonstrated" | "not_required" | "blocked";
+  authorityChangeImpact?:
+    | "not_applicable"
+    | "transport_only"
+    | "scientific_semantics_changed"
+    | "unresolved";
+  recommendedResumeStage?: "derivation_plan" | "program_data_preparation";
+  reacquisitionRequests?: Array<{ dataNeedId: string; reason: string }>;
+  supportingOrOptionalGaps: string[];
   issues: string[];
+  repairRoute?: string;
   nextStageRecommendation: string;
 }
 
-export type ResearchDataUploadMatchStatus = "accepted" | "accepted_with_warnings" | "needs_revision" | "unmapped";
+export type ResearchDataUploadMatchStatus =
+  | "pending_api_review"
+  | "accepted"
+  | "accepted_with_warnings"
+  | "needs_revision"
+  | "unmapped";
 
 export interface ResearchDataUploadMatch {
   documentId: string;
@@ -565,17 +1134,54 @@ export interface ResearchDataUploadManifest {
   selectedIdeaTitle?: string;
   uploads: ResearchDataUploadMatch[];
   acceptedDataNeedIds: string[];
+  apiAcceptedDataNeedIds?: string[];
+  apiUnresolvedDataNeedIds?: string[];
+  validationStatus?: ResearchDataIntakeValidationArtifact["status"];
+  declaredScopeReady?: boolean;
   missingRequired: string[];
   missingOptional: string[];
   readyForNextStage: boolean;
   summary: string;
 }
 
+export interface ResearchCalculationAssumptionClass {
+  id: string;
+  label: string;
+  provenance: string;
+  assumptions: string[];
+  comparisonRequired: boolean;
+}
+
+export interface ResearchNumericalSpecification {
+  equations: string[];
+  dimensionlessVariables: string[];
+  boundaryInitialConditions: string[];
+  branchParameterizations: string[];
+  eventConditions: string[];
+  convergenceRequirements: string[];
+  outputContracts: string[];
+}
+
+export interface ResearchScopeReconciliation {
+  contractedScope: string;
+  effectiveScope: string;
+  differences: string[];
+  noveltyRefreshRequired: boolean;
+}
+
+export type ResearchCalculationNeedRepairRoute =
+  | "none"
+  | "Derivation Plan"
+  | "Data Intake Validation";
+
 export interface ResearchCalculationNeedCheckArtifact {
   id: string;
   createdAt: string;
   selectedIdeaId: string;
   selectedIdeaTitle: string;
+  originalSelectedIdeaTitle?: string;
+  researchTargetTitle?: string;
+  researchTargetSummary?: string;
   derivationId: string;
   derivationTitle: string;
   status: "bounded_calculation_required" | "no_calculation_required" | "blocked_return_to_derivation";
@@ -585,6 +1191,10 @@ export interface ResearchCalculationNeedCheckArtifact {
   requiredInputs: string[];
   expectedOutputs: string[];
   readinessChecks: string[];
+  assumptionClasses?: ResearchCalculationAssumptionClass[];
+  numericalSpecification?: ResearchNumericalSpecification;
+  scopeReconciliation?: ResearchScopeReconciliation;
+  repairRoute: ResearchCalculationNeedRepairRoute;
   nextStageRecommendation: string;
 }
 
@@ -607,6 +1217,12 @@ export interface ResearchPaperDraft {
   rank?: number;
 }
 
+export interface ResearchManuscriptFigureDisposition {
+  file: string;
+  disposition: "main_text" | "supplemental" | "omitted";
+  rationale: string;
+}
+
 export interface ResearchExportArtifact {
   status: "pending" | "tex_only" | "pdf_generated" | "internal_draft_pdf_generated";
   artifactPolicy?: ResearchArtifactPolicyStamp;
@@ -625,6 +1241,7 @@ export type ResearchProgramCheckStatus =
   | "failed"
   | "blocked_missing_data"
   | "blocked_data_readiness"
+  | "execution_complete"
   | "research_pass"
   | "passed";
 export type ResearchExportGateStatus = "running" | "failed" | "passed";
@@ -641,9 +1258,45 @@ export interface ResearchProgramCheckArtifact {
   scholarlyIssues: string[];
   technicalActions: string[];
   scholarlyActions: string[];
+  repairRoute?: "derivation_plan" | "programming_plan" | "code_generation";
 }
 
 export type ResearchComputationReviewStatus = "passed" | "needs_repair";
+export type ResearchJournalLevelGateStatus = "journal_ready" | "minor_revision" | "needs_repair";
+export type ResearchCentralClaimStatus = "preserved" | "materially_narrowed" | "failed";
+export type ResearchMinimumPublishableProjectStatus = "met" | "not_met_repairable" | "not_met_requires_retargeting";
+export type ResearchImplementationValidityStatus = "validated" | "unresolved" | "failed";
+export type ResearchNegativeResultStatus = "not_applicable" | "scientifically_interpretable" | "validation_failure_only";
+export type ResearchComputationRepairRoute =
+  | "evidence_ledger"
+  | "idea_generation"
+  | "research_target_contract"
+  | "data_need_check"
+  | "data_intake_validation"
+  | "derivation_plan"
+  | "calculation_need_check"
+  | "programming_plan"
+  | "code_generation"
+  | "program_execution";
+export type ResearchContractCriterionStatus = "met" | "partially_met" | "not_met" | "not_applicable";
+
+export interface ResearchContractCriterionAudit {
+  criterionId: string;
+  criterion: string;
+  status: ResearchContractCriterionStatus;
+  evidence: string[];
+  consequence: string;
+}
+
+export type ResearchComputationRepairLineageDisposition = "resolved" | "still_open" | "not_applicable";
+
+export interface ResearchComputationRepairLineageAudit {
+  issueId: string;
+  priorIssue: string;
+  disposition: ResearchComputationRepairLineageDisposition;
+  currentEvidence: string[];
+  consequence: string;
+}
 
 export interface ResearchComputationReviewArtifact {
   id: string;
@@ -658,9 +1311,30 @@ export interface ResearchComputationReviewArtifact {
   missingOutputs: string[];
   passedChecks: string[];
   failedChecks: string[];
+  supplementalComputations?: string[];
   allowedEvidence: string[];
   forbiddenClaims: string[];
   manuscriptUse: string[];
+  journalLevelStatus?: ResearchJournalLevelGateStatus;
+  journalLevelIssues?: string[];
+  requiredJournalActions?: string[];
+  journalLevelChecks?: string[];
+  preRegistrationAudit?: string[];
+  contractCriteriaAudit?: ResearchContractCriterionAudit[];
+  repairLineageAudit?: ResearchComputationRepairLineageAudit[];
+  centralClaimStatus?: ResearchCentralClaimStatus;
+  minimumPublishableProjectStatus?: ResearchMinimumPublishableProjectStatus;
+  implementationValidityStatus?: ResearchImplementationValidityStatus;
+  negativeResultStatus?: ResearchNegativeResultStatus;
+  scopeChangeRequired?: boolean;
+  blockingFailure?: boolean;
+  repairRoute?: ResearchComputationRepairRoute;
+  repairAttempt?: number;
+  maxRepairAttempts?: number;
+  forcedProceedAfterMaxRepairs?: boolean;
+  allowedToProceed?: boolean;
+  artifactReadiness?: string;
+  projectPublicationReadiness?: string;
   nextStageRecommendation: string;
 }
 
@@ -690,6 +1364,12 @@ export interface ResearchEvidenceLedgerArtifact {
   allowedClaims: string[];
   prohibitedClaims: string[];
   unresolvedGaps: string[];
+  repairRoute?:
+    | "claim_evidence_contract"
+    | "research_target_contract"
+    | "data_need_check"
+    | "derivation_plan"
+    | "computation_review";
   nextStageRecommendation: string;
 }
 
@@ -716,6 +1396,19 @@ export interface ResearchClaimReconciliationArtifact {
   decisions: ResearchClaimReconciliationItem[];
   manuscriptClaimSet: string[];
   articleClaims?: string[];
+  centralClaim?: string;
+  secondaryClaims?: string[];
+  keyNumbersToReport?: string[];
+  figureClaimMap?: string[];
+  finalScopeNoveltyAssessment?: string[];
+  contractAlignmentStatus?: "aligned" | "within_authorized_scope" | "requires_retargeting";
+  centralClaimStatus?: ResearchCentralClaimStatus;
+  minimumPublishableProjectStatus?: ResearchMinimumPublishableProjectStatus;
+  implementationValidityStatus?: ResearchImplementationValidityStatus;
+  scopeChangeRequired?: boolean;
+  repairRoute?: "manuscript_draft" | "research_target_contract" | "idea_generation" | "computation_review";
+  limitationsToState?: string[];
+  doNotPhraseAs?: string[];
   guardrails?: string[];
   removedOrForbiddenClaims: string[];
   requiredLimitations: string[];
@@ -724,6 +1417,21 @@ export interface ResearchClaimReconciliationArtifact {
 }
 
 export type ResearchManuscriptReviewStatus = "passed_clean" | "passed_with_minor_issues" | "needs_revision";
+
+export interface ResearchManuscriptReviewFinding {
+  severity: "blocking" | "major" | "minor" | "observation";
+  category: string;
+  location: string;
+  finding: string;
+  requiredAction: string;
+  repairTarget: string;
+}
+
+export interface ResearchManuscriptReviewRepairRoute {
+  target: string;
+  reason: string;
+  action: string;
+}
 
 export interface ResearchManuscriptReviewArtifact {
   id: string;
@@ -734,14 +1442,28 @@ export interface ResearchManuscriptReviewArtifact {
   selectedIdeaTitle?: string;
   manuscriptDraftId?: string;
   manuscriptTitle?: string;
+  manuscriptReadiness?: ResearchManuscriptReadiness;
+  journalLevelStatus?: ResearchJournalLevelGateStatus;
+  journalLevelIssues?: string[];
+  requiredJournalActions?: string[];
+  journalLevelChecks?: string[];
+  contractAlignmentStatus?: "aligned" | "materially_changed" | "failed";
+  scientificContributionReadiness?: "journal_sufficient" | "arxiv_only" | "internal_only";
+  implementationValidityStatus?: ResearchImplementationValidityStatus;
+  centralClaimStatus?: ResearchCentralClaimStatus;
+  minimumPublishableProjectStatus?: ResearchMinimumPublishableProjectStatus;
   summary: string;
   passedChecks: string[];
+  failedChecks: string[];
+  refereeFindings: ResearchManuscriptReviewFinding[];
   issues: string[];
   requiredActions: string[];
+  primaryRepairRoute?: ResearchManuscriptReviewRepairRoute;
   allowedToProceed: boolean;
   nextStageRecommendation: string;
 }
 
+/** @deprecated Read-only compatibility for sessions created before routing moved into Manuscript Review. */
 export type ResearchRepairRouterStatus = "proceed_with_minor_actions" | "repair_required";
 export type ResearchRepairRouteStatus = "inactive" | "recommended" | "required";
 
@@ -770,7 +1492,7 @@ export interface ResearchRepairRouterArtifact {
   nextStageRecommendation: string;
 }
 
-export type ResearchJournalFitReviewStatus = "fit_for_preprint_or_note" | "needs_reframing";
+export type ResearchJournalFitReviewStatus = "journal_ready" | "arxiv_ready" | "internal_only";
 
 export interface ResearchJournalFitReviewArtifact {
   id: string;
@@ -783,10 +1505,15 @@ export interface ResearchJournalFitReviewArtifact {
   maxFitAttempts?: number;
   forcedProceedToExport?: boolean;
   recommendedTarget: string;
+  alternativeTargets: string[];
   unsuitableTargets: string[];
   fitRationale: string;
   requiredPositioning: string[];
   risks: string[];
+  contractAlignmentStatus?: "aligned" | "materially_changed" | "failed";
+  implementationValidityStatus?: ResearchImplementationValidityStatus;
+  scientificContributionReadiness?: "journal_sufficient" | "arxiv_only" | "internal_only";
+  submissionBlockers?: string[];
   routes?: ResearchRepairRoute[];
   activeRouteIds?: string[];
   allowedToExport: boolean;
@@ -798,15 +1525,29 @@ export interface ResearchJournalFitReviewArtifact {
 
 export type ResearchFinalReportStatus = "completed" | "completed_with_warnings";
 
+export interface ResearchFinalReportStageSummaryEntry {
+  id: string;
+  label: string;
+  status: "completed" | "skipped";
+  statusLabel: string;
+}
+
 export interface ResearchFinalReportArtifact {
   id: string;
   createdAt: string;
   artifactPolicy?: ResearchArtifactPolicyStamp;
   status: ResearchFinalReportStatus;
+  achievedLevel: "journal_ready" | "arxiv_ready" | "internal_only";
+  contractAlignmentStatus?: "aligned" | "materially_changed" | "failed";
+  implementationValidityStatus?: ResearchImplementationValidityStatus;
+  scientificContributionReadiness?: "journal_sufficient" | "arxiv_only" | "internal_only";
+  submissionBlockers?: string[];
   selectedIdeaId?: string;
   selectedIdeaTitle?: string;
   summary: string;
   completedStages: string[];
+  skippedStages?: string[];
+  workflowStageSummary?: ResearchFinalReportStageSummaryEntry[];
   keyArtifacts: string[];
   remainingWarnings: string[];
   finalRecommendation: string;
@@ -865,8 +1606,15 @@ export type ResearchWorkflowGenerationKind =
   | "derivation"
   | "derivation_review"
   | "calculation_need_check"
-  | "data"
-  | "program";
+  | "program"
+  | "computation_review"
+  | "evidence_ledger"
+  | "claim_reconciliation"
+  | "manuscript_draft"
+  | "manuscript_review"
+  | "journal_fit_review"
+  | "export"
+  | "final_report";
 export type ResearchWorkflowGenerationRunStatus = "running" | "completed" | "failed" | "stopped";
 
 export interface ResearchProgramRunState {
@@ -903,6 +1651,7 @@ export interface ResearchPaperRunState {
   updatedAt: string;
   finishedAt?: string;
   lastProgressAt?: string;
+  timeoutSeconds?: number;
   summary?: string;
   issues?: string[];
 }
@@ -917,24 +1666,156 @@ export interface ResearchWorkflowGenerationRunState {
   updatedAt: string;
   finishedAt?: string;
   lastProgressAt?: string;
+  timeoutSeconds?: number;
   summary?: string;
   issues?: string[];
+  activity?: "running" | "waiting_for_model" | "resuming" | "finalizing" | "paused";
+  progress?: {
+    phase: string;
+    completed: number;
+    total: number;
+    reused?: number;
+    authored?: number;
+    accepted?: number;
+    activeItem?: string;
+  };
+  /** Exact engine-owned workflow authority after a durable generation checkpoint. */
+  artifactCommitAuthorityCheckpointToken?: string;
+  /**
+   * Audit-only record that a report-class presentation (the API-authored LaTeX of an
+   * accepted artifactJson) failed to compile during this run and the accepted artifact was
+   * rendered by the deterministic local fallback instead. Never routes or counts as a
+   * stage failure; legacy runs omit it.
+   */
+  presentationFailure?: ResearchWorkflowPresentationFailureRecord;
+}
+
+export interface ResearchWorkflowPresentationFailureRecord {
+  stageLabel: string;
+  recordedAt: string;
+  reason: "api_latex_compile_failed";
+  transport?: string;
+  rejectedLatexSha256: string;
+  compileErrorExcerpt?: string;
+  localFallbackUsed: boolean;
+}
+
+export type ResearchWorkflowNavigatorStageStatus =
+  | "done"
+  | "current"
+  | "failed"
+  | "skipped"
+  | "upcoming";
+
+export interface ResearchWorkflowNavigatorStageProjection {
+  id: string;
+  status: ResearchWorkflowNavigatorStageStatus;
+  statusLabel: string;
+}
+
+export interface ResearchWorkflowNavigatorProjection {
+  schemaVersion: "autophysicist-workflow-navigator-projection-v1";
+  revision: number;
+  generatedAt: string;
+  runtimeStage: ResearchWorkflowStage;
+  activeStageId?: string;
+  nextStageId?: string;
+  badge: string;
+  reason:
+    | "waiting_for_source"
+    | "running"
+    | "repair"
+    | "gate_decision"
+    | "checkpoint"
+    | "complete";
+  stages: ResearchWorkflowNavigatorStageProjection[];
+  invariantIssues: string[];
+}
+
+export type ResearchSourceAuthorityStage = "source_digest" | "source_formula_ledger";
+
+export type ResearchSourceJsonResponseReceiptPhase = "primary" | "json_repair";
+
+export type ResearchSourceJsonResponseReceiptStatus =
+  | "provider_pending"
+  | "provider_failed"
+  | "rejected"
+  | "accepted";
+
+export interface ResearchSourceJsonResponseReceiptReference {
+  callId: string;
+  sourceStage: ResearchSourceAuthorityStage;
+  phase: ResearchSourceJsonResponseReceiptPhase;
+  receiptPath: string;
+  status: ResearchSourceJsonResponseReceiptStatus;
+  parseStatus: "pending" | "passed" | "failed";
+  defectCount: number;
+  acceptedArtifactSha256?: string;
+  updatedAt: string;
+}
+
+export interface ResearchWorkflowStageRetryRepairContext {
+  stageLabel: string;
+  retryMode: "repair_from_previous";
+  rejectedArtifactPath: string;
+  requestedAt: string;
+}
+
+export interface ResearchWorkflowDegradedArtifactRunRecord {
+  generationKind: ResearchWorkflowGenerationKind;
+  runId: string;
+  failedRounds: number;
+  directive: "degraded_artifact";
+  committedAt: string;
 }
 
 export interface ResearchWorkflowState {
+  researchTargetRepairContext?: string;
+  scientificRepairContext?: string;
+  stageRetryRepairContexts?: ResearchWorkflowStageRetryRepairContext[];
+  degradedArtifactRuns?: ResearchWorkflowDegradedArtifactRunRecord[];
+  activeRepairPacket?: ResearchRepairPacket;
+  activeRepairPacketPath?: string;
+  activeRepairReceipt?: ResearchRepairReceipt;
+  activeRepairReceiptPath?: string;
+  repairHistory?: ResearchRepairHistoryRecord[];
   stage: ResearchWorkflowStage;
   artifactPolicy?: ResearchArtifactPolicyStamp;
+  carriedCaveats?: string[];
+  carriedCaveatRecords?: ResearchWorkflowCarriedCaveatRecord[];
+  validationGateRepairRounds?: Partial<Record<ResearchValidationGateId, number>>;
+  /** Source JSON contract retries; never part of a scientific validation-gate repair budget. */
+  sourceAuthorityJsonRepairRounds?: Partial<Record<ResearchSourceAuthorityStage, number>>;
+  sourceAuthorityResponseReceipts?: ResearchSourceJsonResponseReceiptReference[];
+  pendingValidationGateDecision?: ResearchValidationGateDecision;
+  candidateNoveltyClosure?: ResearchCandidateNoveltyClosure;
+  activeManualValidationGateRoute?: ResearchValidationGateId;
+  continuedValidationGateIds?: ResearchValidationGateId[];
+  validationGateTargetSignature?: string;
   topicPrompt: string;
   topicNotes: string[];
   topicSummary: string;
+  activeResearchTargetTitle?: string;
+  activeResearchTargetSummary?: string;
+  researchTargetNoveltyCheckRequired?: boolean;
+  researchTargetNoveltyRepairRequired?: boolean;
+  noveltyContextRouteRetryRequired?: boolean;
+  publicationViabilityRouteRetryRequired?: boolean;
+  researchTargetNoveltyCheckedSignature?: string;
   potentialDirections: string[];
   documentSummary: string;
+  /** Source prompt layering policy pinned at session creation; absent on legacy (v1) sessions. */
+  sourcePromptPolicyVersion?: "v1" | "v2";
+  /** Per-stage attachment policy pinned at session creation; absent on legacy (full-attachment) sessions. */
+  attachmentPolicyVersion?: "v1" | "v2";
   sourceManifestPath?: string;
   sourceDigestMarkdownPath?: string;
+  sourceDigestJsonPath?: string;
   sourceDigestPdfPath?: string;
   sourceBibliographyPath?: string;
   sourceCitationKeysPath?: string;
   sourceFormulaLedgerMarkdownPath?: string;
+  sourceFormulaLedgerJsonPath?: string;
   sourceFormulaLedgerPath?: string;
   topicRevisionCount?: number;
   paperStyle?: ResearchPaperStyle;
@@ -945,6 +1826,7 @@ export interface ResearchWorkflowState {
   literatureCandidateReferencesPath?: string;
   literatureSelectedReferencesPath?: string;
   literatureSurveyMarkdownPath?: string;
+  literatureSurveyJsonPath?: string;
   literatureSurveyPdfPath?: string;
   literatureNoGrowthCount?: number;
   manuscriptClaimSchema?: ResearchManuscriptClaimSchema;
@@ -955,10 +1837,13 @@ export interface ResearchWorkflowState {
   ideas: ResearchIdea[];
   ideaLedger: ResearchIdeaLedgerEntry[];
   ideaReportPath?: string;
+  ideaReportJsonPath?: string;
   noveltyContextCheckPath?: string;
   noveltyContextCheckMarkdownPath?: string;
+  noveltyContextCheckJsonPath?: string;
   researchTargetContractPath?: string;
   researchTargetContractMarkdownPath?: string;
+  researchTargetContractJsonPath?: string;
   claimEvidenceContract?: ResearchClaimEvidenceContract;
   claimEvidenceContractPath?: string;
   claimEvidenceContractMarkdownPath?: string;
@@ -976,9 +1861,15 @@ export interface ResearchWorkflowState {
   dataAutoAcquisitionMarkdownPath?: string;
   dataAutoAcquisitionJsonPath?: string;
   dataAutoAcquisitionCsvPaths?: string[];
+  dataAutoAcquisitionRawPaths?: string[];
+  dataAutoAcquisitionFetchManifest?: ResearchExternalDataManifest;
+  dataAutoAcquisitionFetchManifestPath?: string;
   dataAutoAcquisitionAttemptCount?: number;
   dataAutoAcquisitionDowngradeRequired?: boolean;
   dataAutoAcquisitionDowngradeNote?: string;
+  dataAutoAcquisitionDowngradeCount?: number;
+  /** Monotonic, persisted fuse: bounded DIV -> Data Auto Acquisition candidate-rotation returns. */
+  dataIntakeReacquisitionRounds?: number;
   dataIntakeValidation?: ResearchDataIntakeValidationArtifact;
   dataIntakeValidationPath?: string;
   dataIntakeValidationMarkdownPath?: string;
@@ -998,6 +1889,7 @@ export interface ResearchWorkflowState {
   topIdeaIds: string[];
   rejectedIdeaIds?: string[];
   selectedIdeaId?: string;
+  ideaSelectionContract?: ResearchIdeaSelectionContract;
   ideaRevisionCount?: number;
   pendingCustomIdeaText?: string;
   pendingCustomIdea?: ResearchIdea;
@@ -1016,6 +1908,9 @@ export interface ResearchWorkflowState {
   derivationUserFeedbackNotes: string[];
   derivationRevisionCount?: number;
   derivationRevisionFeedbackCount?: number;
+  derivationReviewRepairRounds?: number;
+  /** True while any API-routed Derivation Plan repair is being regenerated; the originating validation gate owns the repair count. */
+  derivationPlanRepairPending?: boolean;
   dataArtifacts: ResearchDataArtifact[];
   topDataId?: string;
   dataFeedbackState: ResearchWorkflowFeedbackState;
@@ -1039,9 +1934,17 @@ export interface ResearchWorkflowState {
   programPlanRevisionCount?: number;
   programPlanRevisionFeedbackCount?: number;
   programs: ResearchProgramDraft[];
+  /** Current exact package awaiting an explicit local-execution approval. */
+  programExecutionApprovalRequest?: ResearchProgramExecutionApprovalRequest;
+  /** Append-only audit receipts. A receipt is usable only for its exact program id and package hash. */
+  programExecutionApprovalReceipts?: ResearchProgramExecutionApprovalReceipt[];
   topProgramId?: string;
   programFeedbackState: ResearchWorkflowFeedbackState;
   programUserFeedbackNotes: string[];
+  /** API-authored upstream owner selected by Code Generation integration review. */
+  programGenerationUpstreamRepairRoute?: string;
+  /** Exact API-authored integration review retained until the upstream replacement is saved. */
+  programGenerationUpstreamRepairArtifact?: Record<string, unknown>;
   programRevisionCount?: number;
   programRevisionFeedbackCount?: number;
   programScoringState: ResearchWorkflowUserScoringState;
@@ -1070,6 +1973,28 @@ export interface ResearchWorkflowState {
   manuscriptDraftMarkdownPath?: string;
   manuscriptDraftTexPath?: string;
   manuscriptDraftJsonPath?: string;
+  manuscriptFigurePaths?: string[];
+  manuscriptFigureDisposition?: ResearchManuscriptFigureDisposition[];
+  manuscriptDraftRepairPending?: boolean;
+  manuscriptDraftRepairCompleted?: boolean;
+  manuscriptDraftCompileFailedRecoverable?: boolean;
+  /** @deprecated Legacy provider/artifact-generation counter; no loop is bounded by it. */
+  manuscriptDraftBestEffortRounds?: number;
+  manuscriptDraftLastIssues?: string[];
+  manuscriptDraftCitationPrecheckRounds?: number;
+  manuscriptDraftCitationShortfall?: string[];
+  /** @deprecated See manuscriptDraftBestEffortRounds. */
+  manuscriptReviewBestEffortRounds?: number;
+  /** @deprecated See manuscriptDraftBestEffortRounds. */
+  repairRouterBestEffortRounds?: number;
+  /** @deprecated See manuscriptDraftBestEffortRounds. */
+  journalFitReviewBestEffortRounds?: number;
+  /** @deprecated See manuscriptDraftBestEffortRounds. */
+  evidenceLedgerBestEffortRounds?: number;
+  computationReviewRepairRounds?: number;
+  programExecutionAttemptsTotal?: number;
+  transportFailureStreak?: number;
+  transportFailureStage?: ResearchWorkflowStage;
   manuscriptReview?: ResearchManuscriptReviewArtifact;
   manuscriptReviewPath?: string;
   manuscriptReviewMarkdownPath?: string;
@@ -1078,6 +2003,7 @@ export interface ResearchWorkflowState {
   repairRouterPath?: string;
   repairRouterMarkdownPath?: string;
   repairRouterJsonPath?: string;
+  repairRouterActivationsTotal?: number;
   journalFitReview?: ResearchJournalFitReviewArtifact;
   journalFitReviewPath?: string;
   journalFitReviewMarkdownPath?: string;
@@ -1090,6 +2016,12 @@ export interface ResearchWorkflowState {
   generationRun?: ResearchWorkflowGenerationRunState;
   paperCheck?: ResearchPaperCheckArtifact;
   paperCheckAttemptCount?: number;
+  literatureSurveyAbortCount?: number;
+  claimEvidenceContractAttempts?: number;
+  stageRerunFailures?: Record<string, number>;
+  stageRerunFuseResetEpochs?: Record<string, number>;
+  stageRerunFailureStageLabels?: Record<string, string[]>;
+  targetNoveltyClosureRetries?: number;
   exportGate?: ResearchExportGateArtifact;
   exportArtifact?: ResearchExportArtifact;
 }
@@ -1110,6 +2042,9 @@ export interface SessionMessage {
   content: string;
   createdAt: string;
   modelId?: string;
+  /** Durable idempotency scope for user-visible background-generation lifecycle messages. */
+  generationRunId?: string;
+  generationRunEvent?: WorkflowGenerationMessageEvent;
   toolName?: string;
   kind?: "tool_request" | "tool_result";
 }
@@ -1159,7 +2094,6 @@ export interface SessionDocument {
   sourceResolution?: "arxiv_tex" | "pdf_text" | "uploaded_source";
   sourceResolutionNote?: string;
   excerpt: string;
-  earlyFlow?: EarlyFlowRunResult;
 }
 
 export interface SessionArtifactContainer {
@@ -1201,6 +2135,7 @@ export interface ActivityEvent {
 }
 
 export interface SessionSummary {
+  schemaVersion: "autophysicist-research-session-v1";
   id: string;
   title: string;
   createdAt: string;
@@ -1215,6 +2150,11 @@ export interface SessionSummary {
 
 export interface ResearchSession extends SessionSummary {
   autoResearchEnabled: boolean;
+  externalDataAcquisitionEnabled: boolean;
+  /** Monotonic server-side workflow state version used to reject stale UI responses. */
+  workflowRevision?: number;
+  /** Canonical server-authored Stage Navigator state. */
+  workflowProjection?: ResearchWorkflowNavigatorProjection;
   workflow: ResearchWorkflowState;
   authors: AuthorProfile[];
   documents: SessionDocument[];
@@ -1228,6 +2168,8 @@ export interface ResearchSession extends SessionSummary {
 export interface AppSettings {
   workspacePath: string;
   defaultAuthors?: AuthorProfile[];
+  /** Lightweight defaults were explicitly saved, including an intentional empty list. */
+  lightweightAuthorDefaultsSaved?: true;
 }
 
 export interface PythonRuntimeInfo {
@@ -1243,32 +2185,19 @@ export interface RuntimeInfo {
   python: PythonRuntimeInfo;
 }
 
-export interface EarlyFlowArtifactLinks {
-  literatureSurveyPdf?: string;
-  literatureSurveyMarkdown?: string;
-  ideaConfirmationPdf?: string;
-  researchTargetContractPdf?: string;
-  ideaConfirmationMarkdown?: string;
-  researchTargetContractMarkdown?: string;
-}
-
-export interface EarlyFlowRunResult {
-  runId: string;
-  runDirectory: string;
-  sourcePath: string;
-  status?: "passed" | "failed";
-  currentStage?: string;
-  updatedAt?: string;
-  stageStatuses: Record<string, string>;
-  artifacts: EarlyFlowArtifactLinks;
-  stdout?: string;
-  stderr?: string;
-  error?: string;
-}
-
 export interface BootstrapResponse {
   models: ModelConfig[];
   settings: AppSettings;
   sessions: SessionSummary[];
+  /** The explicit lightweight project was checked against the current lightweight list. */
+  projectListDeferred?: true;
   runtime: RuntimeInfo;
+  timeoutPolicy: {
+    unit: "milliseconds";
+    workflowStepMs: number;
+    requestMs: number;
+    liveRelayWaitMs: number;
+    safetyMarginMs: number;
+    liveRelaySocketMarginMs: number;
+  };
 }

@@ -1,9 +1,30 @@
 import type { ChatModelAdapter } from "./base.js";
 import type { ModelConfig, NormalizedModelMessage } from "../types.js";
+import {
+  ModelTokenCapabilityError,
+  resolveDefaultMaxOutputTokens,
+  resolveModelTokenCapabilities,
+  resolveOutputRetryCeilingTokens,
+} from "../services/modelTokenBudget.js";
 
-const DEFAULT_MAX_OUTPUT_TOKENS = 16_000;
 const OUTPUT_LIMIT_RETRY_MIN_TOKENS = 32_000;
-const OUTPUT_LIMIT_RETRY_MAX_TOKENS = 48_000;
+
+class ProviderHttpError extends Error {
+  constructor(readonly status: number, detail: string) {
+    super(`HTTP ${status}: ${detail || "The provider rejected the completion request."}`);
+    this.name = "ProviderHttpError";
+  }
+}
+
+function allowsTransientTransportRetry(error: unknown): boolean {
+  if (error instanceof ProviderHttpError) {
+    return error.status === 408 || error.status === 425 || error.status === 429 ||
+      (error.status >= 500 && error.status < 600);
+  }
+  if (error instanceof ModelTokenCapabilityError || error instanceof SyntaxError) return false;
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /fetch failed|failed to fetch|network|socket|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|timed?\s*out/i.test(message);
+}
 
 function joinUrl(baseUrl: string, suffix: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${suffix}`;
@@ -58,6 +79,21 @@ function isZaiCompatibleModel(model: ModelConfig): boolean {
 
 function isOpenAIHostedModel(model: ModelConfig): boolean {
   return model.baseUrl.toLowerCase().includes("api.openai.com");
+}
+
+function isLoopbackHumanRelay(model: ModelConfig): boolean {
+  try {
+    const url = new URL(model.baseUrl);
+    const loopback = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(url.hostname.toLowerCase());
+    return loopback && /(?:^|[-_])live$/i.test(model.id || model.model);
+  } catch {
+    return false;
+  }
+}
+
+export function supportsOpenAICompatibleVisionInput(model: ModelConfig): boolean {
+  void model;
+  return false;
 }
 
 function usesOpenAINewTokenParameter(model: ModelConfig): boolean {
@@ -144,21 +180,20 @@ function buildOutputLimitError(model: ModelConfig, finishReason: string, partial
 }
 
 function getInitialMaxOutputTokens(model: ModelConfig): number {
-  const configured =
-    typeof model.maxOutputTokens === "number" && Number.isFinite(model.maxOutputTokens) && model.maxOutputTokens > 0
-      ? Math.round(model.maxOutputTokens)
-      : 0;
-  return Math.max(configured, DEFAULT_MAX_OUTPUT_TOKENS);
+  return resolveDefaultMaxOutputTokens(model);
 }
 
-function getRetryMaxOutputTokens(initialMaxTokens: number): number {
+function getRetryMaxOutputTokens(model: ModelConfig, initialMaxTokens: number): number {
   return Math.min(
-    OUTPUT_LIMIT_RETRY_MAX_TOKENS,
+    resolveOutputRetryCeilingTokens(model),
     Math.max(OUTPUT_LIMIT_RETRY_MIN_TOKENS, Math.round(initialMaxTokens * 2)),
   );
 }
 
 function providerMessageErrorAllowsUserPromptRetry(error: unknown): boolean {
+  if (error instanceof ProviderHttpError && ![400, 422].includes(error.status)) {
+    return false;
+  }
   const message = error instanceof Error ? error.message : String(error ?? "");
   return /messages?\s+parameter\s+is\s+illegal|invalid\s+messages?|unsupported\s+message\s+role|role.*(?:illegal|invalid)/i.test(
     message,
@@ -173,6 +208,12 @@ function buildUserPromptFallbackMessages(messages: NormalizedModelMessage[]): No
   return prompt ? [{ role: "user", content: prompt }] : messages;
 }
 
+export function toOpenAICompatibleMessages(
+  messages: NormalizedModelMessage[],
+): Array<Record<string, unknown>> {
+  return messages.map((message) => ({ role: message.role, content: message.content }));
+}
+
 async function requestCompletion(
   model: ModelConfig,
   apiKey: string,
@@ -180,11 +221,18 @@ async function requestCompletion(
   signal?: AbortSignal,
   maxOutputTokens?: number,
 ): Promise<OpenAICompatibleCompletionResponse> {
-  const maxTokens = Math.max(1, Math.round(maxOutputTokens ?? getInitialMaxOutputTokens(model)));
+  const runtimeMaxOutputTokens = resolveDefaultMaxOutputTokens(model);
+  const maxTokens = Math.max(1, Math.round(maxOutputTokens ?? runtimeMaxOutputTokens));
+  if (maxTokens > runtimeMaxOutputTokens) {
+    throw new ModelTokenCapabilityError(
+      `Model ${JSON.stringify(model.id || model.model)} request attempted ${maxTokens.toLocaleString("en-US")} output tokens, exceeding the shared ` +
+        `runtime maxOutputTokens=${runtimeMaxOutputTokens.toLocaleString("en-US")}. The request was blocked before contacting the provider.`,
+    );
+  }
   const body: Record<string, unknown> = {
     model: model.model,
     stream: false,
-    messages,
+    messages: toOpenAICompatibleMessages(messages),
   };
   if (supportsTemperatureParameter(model)) {
     body.temperature = resolveTemperature(model);
@@ -206,7 +254,7 @@ async function requestCompletion(
   });
 
   if (!response.ok) {
-    throw new Error(await response.text());
+    throw new ProviderHttpError(response.status, await response.text());
   }
 
   const data = (await response.json()) as unknown;
@@ -219,12 +267,21 @@ async function requestCompletion(
 
 export class OpenAICompatibleAdapter implements ChatModelAdapter {
   async complete(model: ModelConfig, messages: NormalizedModelMessage[], signal?: AbortSignal): Promise<string> {
-    const apiKey = model.apiKey?.trim() || (model.apiKeyEnv ? process.env[model.apiKeyEnv] : undefined);
+    resolveModelTokenCapabilities(model);
+    const apiKey =
+      model.apiKey?.trim() ||
+      (model.apiKeyEnv ? process.env[model.apiKeyEnv] : undefined) ||
+      (isLoopbackHumanRelay(model) ? "local-human-relay" : undefined);
     if (!apiKey) {
       throw new Error(
         `Model ${model.id} needs an apiKey in the GUI config or environment variable ${model.apiKeyEnv ?? "API key"}.`,
       );
     }
+
+    // One additional request for this logical completion, shared by transient recovery,
+    // provider role compatibility, empty-response compatibility, and output-limit retry.
+    // Nested fallback branches must not each create their own retry budget.
+    let additionalRequestUsed = false;
 
     const readResponse = async (payload: NormalizedModelMessage[], allowArkFallback: boolean): Promise<string> => {
       const canRetryAsUserPrompt =
@@ -255,20 +312,28 @@ export class OpenAICompatibleAdapter implements ChatModelAdapter {
       }> => {
         let data: Awaited<ReturnType<typeof requestCompletion>>;
         try {
-          try {
-            data = await requestCompletion(model, apiKey, payload, signal, maxOutputTokens);
-          } catch (firstError) {
-            if (signal?.aborted) {
-              throw firstError;
-            }
-            if (canRetryAsUserPrompt && providerMessageErrorAllowsUserPromptRetry(firstError)) {
-              data = await requestCompletion(model, apiKey, userPromptFallbackPayload, signal, maxOutputTokens);
-            } else {
-            data = await requestCompletion(model, apiKey, payload, signal, maxOutputTokens);
-            }
+          data = await requestCompletion(model, apiKey, payload, signal, maxOutputTokens);
+        } catch (firstError) {
+          if (signal?.aborted) {
+            throw firstError;
           }
-        } catch (error) {
-          throw error;
+          const roleCorrection = canRetryAsUserPrompt && providerMessageErrorAllowsUserPromptRetry(firstError);
+          if (additionalRequestUsed || (!roleCorrection && !allowsTransientTransportRetry(firstError))) {
+            throw firstError;
+          }
+          additionalRequestUsed = true;
+          // Brief jittered pause before the single transport-level retry. The engine
+          // stacks several retry layers on top of this call; with zero delay a failing
+          // provider gets hammered with hundreds of back-to-back requests per stage.
+          await new Promise((resolve) => setTimeout(resolve, 750 + Math.floor(Math.random() * 750)));
+          if (signal?.aborted) {
+            throw firstError;
+          }
+          if (roleCorrection) {
+            data = await requestCompletion(model, apiKey, userPromptFallbackPayload, signal, maxOutputTokens);
+          } else {
+            data = await requestCompletion(model, apiKey, payload, signal, maxOutputTokens);
+          }
         }
 
         if (data.error) {
@@ -289,13 +354,18 @@ export class OpenAICompatibleAdapter implements ChatModelAdapter {
         const initialMaxTokens = getInitialMaxOutputTokens(model);
         result = await readOnce(initialMaxTokens);
         if (result.finishReason && isOutputLimitFinishReason(result.finishReason)) {
-          const retryMaxTokens = getRetryMaxOutputTokens(initialMaxTokens);
-          if (retryMaxTokens > initialMaxTokens) {
+          const retryMaxTokens = getRetryMaxOutputTokens(model, initialMaxTokens);
+          if (retryMaxTokens > initialMaxTokens && !additionalRequestUsed) {
+            additionalRequestUsed = true;
             result = await readOnce(retryMaxTokens);
           }
         }
       } catch (error) {
-        if (canRetryAsUserPrompt) {
+        // Some compatible providers return role errors inside an HTTP 200 error object.
+        // Preserve that correction without turning arbitrary provider failures into a
+        // second transport-retry tree.
+        if (canRetryAsUserPrompt && !additionalRequestUsed && providerMessageErrorAllowsUserPromptRetry(error)) {
+          additionalRequestUsed = true;
           return readResponse(userPromptFallbackPayload, false);
         }
         throw error;
@@ -313,7 +383,8 @@ export class OpenAICompatibleAdapter implements ChatModelAdapter {
         return result.reasoningContent;
       }
 
-      if (canRetryAsUserPrompt) {
+      if (canRetryAsUserPrompt && !additionalRequestUsed) {
+        additionalRequestUsed = true;
         return readResponse(userPromptFallbackPayload, false);
       }
 

@@ -1,0 +1,122 @@
+/** Offline blind-audit harness.
+ *
+ *  A live run can only audit the stages its own science happens to reach: this paper's derivation
+ *  review honestly closed inconclusive, which bars the whole code-generation track, so four stages
+ *  were never seen. The engine's own fixture can synthesise ANY upstream state, including the
+ *  passing review a live honest run cannot produce, so the real prompt for any stage can be built
+ *  without a session, a relay or an API allowance.
+ *
+ *  What this measures is exactly what the live traversal measured for the stages it did reach:
+ *  whether a party holding only the prompt can answer it. What it cannot measure is scientific
+ *  judgement under real contradiction — the fixture's content is synthetic and says so.
+ *
+ *    npx tsx zzHarness.mts <stageId> [outFile]
+ */
+import io from "node:fs";
+import { V4_STAGE_IDS } from "./src/v4/contract.js";
+import { manualResearchProtocol, decodeManualResearchResponse } from "./src/v4/manualResearchProtocol.js";
+import { researchRecord as rec } from "./src/v4/scientificScope.js";
+import { fixedManualProvider } from "../shared/model-capacity.mjs";
+import { IDEA_ASSESSMENT_BINDING } from "./src/v4/ideaAssessmentPolicy.js";
+import { DATA_DERIVATION_ASSESSMENT_BINDING } from "./src/v4/dataDerivationAssessmentPolicy.js";
+import { SOURCE_ASSESSMENT_BINDING } from "./src/v4/sourceAssessmentPolicy.js";
+import { FORWARD_RUNTIME_POLICY_BINDING } from "./src/v4/forwardRuntimePolicy.js";
+import { RESPONSE_RECOVERY_BINDING } from "./src/v4/responseRecoveryPolicy.js";
+import { STAGE_CONTINUITY_BINDING } from "./src/v4/stageContinuityPolicy.js";
+import { EVIDENCE_INTEGRITY_BINDING } from "./src/v4/evidenceIntegrityPolicy.js";
+import { CONTEXT_ECONOMY_BINDING } from "./src/v4/contextEconomyPolicy.js";
+import { FLOW_HARDENING_BINDING } from "./src/v4/flowHardeningPolicy.js";
+import { providedResearchTestResult, researchFixtureInitialArtifacts, researchFixtureArtifact, researchFixtureRequest, researchFixtureReceipt } from "./tests/helpers/v4ResearchFixture.js";
+import type { V4ProviderRequest } from "./src/v4/types.js";
+
+const target = process.argv[2];
+const outFile = process.argv[3];
+if (!V4_STAGE_IDS.includes(target as never)) throw new Error(`unknown stage ${target}; known: ${V4_STAGE_IDS.join(", ")}`);
+
+/** Bind every policy the engine would bind for a real request, so the prompt is the real one and
+ *  not a reduced variant. An unbound policy silently drops whole guidance paragraphs. */
+function bindPolicies(request: V4ProviderRequest): V4ProviderRequest {
+  request.manualProvider = fixedManualProvider(request.modelId);
+  request.ideaAssessmentPolicy = { ...IDEA_ASSESSMENT_BINDING };
+  request.dataDerivationAssessmentPolicy = { ...DATA_DERIVATION_ASSESSMENT_BINDING };
+  request.sourceAssessmentPolicy = { ...SOURCE_ASSESSMENT_BINDING };
+  // Without this the whole forward guidance family — AUTHORING, NONPASS, CONVENTION, READABLE —
+  // is silently absent, which is the same blind spot v4PromptShapeInvariant has.
+  request.forwardRuntimePolicy = { ...FORWARD_RUNTIME_POLICY_BINDING };
+  // researchAuthoringGuidance() gates whole paragraphs on these three, and the context-economy
+  // sentence on the fourth. Leaving any unbound drops guidance the live engine does emit.
+  request.responseRecoveryPolicy = { ...RESPONSE_RECOVERY_BINDING };
+  request.stageContinuityPolicy = { ...STAGE_CONTINUITY_BINDING };
+  request.evidenceIntegrityPolicy = { ...EVIDENCE_INTEGRITY_BINDING };
+  request.contextEconomyPolicy = { ...CONTEXT_ECONOMY_BINDING };
+  request.flowHardeningPolicy = { ...FLOW_HARDENING_BINDING };
+  request.remainingReadingBudget = { requests: 8, artifactAccess: 2 };
+  request.workspaceRetrievalBudget = { limit: 4, used: 0, remaining: 4 };
+  return request;
+}
+
+const artifacts = researchFixtureInitialArtifacts();
+const from = V4_STAGE_IDS.indexOf("idea_generation"), to = V4_STAGE_IDS.indexOf(target);
+const upstream: string[] = [];
+for (const stage of V4_STAGE_IDS.slice(from, to)) {
+  // Program Execution is engine-observed, not an API author call: its evidence enters as a receipt
+  // artifact, and computation_review downstream references it by id. Without this the closure at
+  // every manuscript stage is incomplete and no prompt can be prepared.
+  if (stage === "program_execution") artifacts.push(researchFixtureReceipt(artifacts));
+  const result = providedResearchTestResult(bindPolicies(researchFixtureRequest(stage, artifacts)));
+  for (const a of result.artifacts) artifacts.push(researchFixtureArtifact(a.kind, a.content, stage));
+  const c = result.artifacts[0]?.content as Record<string, unknown> | undefined;
+  if (c && "status" in c) upstream.push(`${stage}=${String(c.status)}`);
+}
+
+const request = bindPolicies(researchFixtureRequest(target, artifacts));
+const prepared = manualResearchProtocol.prepare(request);
+const prompt = prepared.prompt;
+
+console.log("stage            :", target);
+console.log("upstream statuses:", upstream.join("  ") || "(none carry a status field)");
+console.log("prompt bytes     :", Buffer.byteLength(prompt));
+console.log("template kind    :", prepared.responseTemplate?.templateKind ?? "(none)");
+console.log("template keys    :", Object.keys(prepared.responseTemplate ?? {}).join(", "));
+console.log("artifacts bound  :", artifacts.length);
+
+/** A prompt missing one of these is a reduced variant and would audit the wrong thing. AUTHORITIES
+ *  is deliberately NOT required: it is a section of the scientific-repair envelope, not of the
+ *  ordinary one, and the artifact array rides inside LOSSLESS_RESEARCH_CONTEXT here. */
+// The native branch (idea and data/derivation families) carries its authorities under AUTHORITIES;
+// the classic branch packs them into LOSSLESS_RESEARCH_CONTEXT. Either satisfies the envelope check.
+const REQUIRED = ["RESPONSE_STRUCTURE", "READ_MANIFEST"];
+const missing = REQUIRED.filter(s => !prompt.includes(s));
+if (!prompt.includes("LOSSLESS_RESEARCH_CONTEXT") && !prompt.includes("AUTHORITIES")) missing.push("an authorities envelope");
+console.log("required sections:", missing.length ? `MISSING ${missing.join(", ")}` : "all present");
+const envelopeKeys = [...new Set(prompt.match(/"[A-Z][A-Z_0-9]{6,}"/g) ?? [])].map(s => s.slice(1, -1));
+console.log("envelope keys    :", envelopeKeys.slice(0, 8).join(", ") || "(none)");
+
+if (outFile) {
+  io.writeFileSync(outFile, prompt, "utf8");
+  console.log("prompt written   :", outFile, `(${Math.ceil(Buffer.byteLength(prompt) / 30000)} chunks of 30000 chars)`);
+}
+
+/** Second pass: if an answer for this stage already exists, run it through the SAME decode and
+ *  validation the engine applies. Generating the prompt only measures whether it can be read;
+ *  this measures whether the answer it produced would actually have been accepted, which turns
+ *  several reported "ambiguities" into mechanical pass/fail instead of opinion. */
+const answerFile = process.argv[4];
+if (answerFile && io.existsSync(answerFile)) {
+  request.preparedInput = prepared;
+  const raw = io.readFileSync(answerFile, "utf8");
+  try {
+    const decoded = decodeManualResearchResponse(raw, request);
+    const issues = manualResearchProtocol.validate(decoded, request);
+    console.log("");
+    console.log("ANSWER REPLAY");
+    console.log("  disposition    :", decoded.disposition);
+    console.log("  validate issues:", issues.length);
+    for (const issue of issues.slice(0, 12)) console.log("    *", issue);
+    if (issues.length > 12) console.log(`    ... and ${issues.length - 12} more`);
+  } catch (error) {
+    console.log("");
+    console.log("ANSWER REPLAY");
+    console.log("  REJECTED AT DECODE:", String((error as Error).message).slice(0, 400));
+  }
+}

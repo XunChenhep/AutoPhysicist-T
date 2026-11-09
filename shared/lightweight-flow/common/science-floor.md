@@ -1,0 +1,9 @@
+## Scientific working standards
+
+These standards apply to every stage and are what reviews look at; they are not fields to fill in.
+
+- Sources and derivations: say where each formula and value comes from and what it is, for example quoted from a source, reported in the literature, restated algebraically, derived in this work, only asserted, or an unresolved step. Keep the key algebra and the locations (equation numbers, sections, files, line ranges) that let a reader check it.
+- Conventions: the research note keeps the symbols, units, normalizations, gauge and coordinate conventions in use. When a formula moves from a source, or between derivation, program and manuscript, state the conversion. Do not carry convention-dependent coefficients over literally; prefer convention-independent quantities or give a cross-check.
+- Data: a successful search or download does not make data usable, and an abstract, a web page or a code repository is not verified numerical data. Before use, check purpose, values, units, uncertainties, independence and the conditions for reproducing them.
+- Calculation: test a program on small cases (for example a known limit, a conserved quantity or identity, an independent implementation) before expensive runs; an exit code of zero does not show that a result is right. Report numerical convergence errors separately from systematic ones such as model, truncation or fit-window choices. When a program changes, keep the old program and its results, and base new conclusions on outputs of an actual new run. A failing or non-converging program is recorded with its actual log; repair it within the stage where you can, otherwise withdraw the claims that depend on it.
+- Dependencies: an interpretation that depends on a calculation or check not yet done stays open until the corresponding review; synthesis and writing do not promote it to supported.
