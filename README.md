@@ -6,7 +6,9 @@ New lightweight tasks save their durable files under the running application's `
 
 AutoPhysicist is a local web application for running an agentic physics research workflow from reference intake to manuscript export.
 
-Since 2026-09-24 the governing design is [the lightweight forward charter](docs/autophysicist-design-charter.md): forward-only stages, file-based handoff, current-stage revisions, and reliable local recording without author-facing gates. The lightweight flow is being implemented as a separate engine path per the [implementation plan](docs/v4-lightweight-implementation-plan.md); until it is adopted, the default English research App preserves the original layout and connects to the v4 forward controller explained by the [archived v4 construction charter](docs/archive/autophysicist-design-charter-v4-forward-2026-09-23.md), not the inherited v3 backjump engine. **Formal scientific runtime acceptance remains pending:** restored controls and offline tests do not establish journal-level scientific quality.
+Testing a fresh download? Start with the [Windows quick start](#quick-start-on-windows).
+
+The [lightweight forward charter](docs/autophysicist-design-charter.md) governs the lightweight workflow. Its 25 stages use file-based handoffs and current-stage revisions. The [archived v4 construction charter](docs/archive/autophysicist-design-charter-v4-forward-2026-09-23.md) documents the original v4 controller. Scientific quality is evaluated separately from startup and workflow delivery.
 
 The owner-approved lightweight interaction (AP-UX-001, updated 2026-10-21) uses ChairAI as the sole normal-page model selector, with no User goal, Pause after, Run settings or Usage row. Auto off: `1` completes one stage and waits; `2` preserves history and redoes the latest eligible delivery, then waits. Auto on advances normally. Backend guards, cumulative accounting, raw records, historical settings and existing technical recovery remain; removing a display does not remove a limit or certify scientific quality.
 
@@ -16,7 +18,7 @@ The independent v4 defaults are web **5174**, backend **8788**, relay **9803**, 
 
 For source-only GitHub preparation, use the [release and clean-clone guide](docs/v4-release-and-clean-clone.md) and the [capability matrix](docs/v4-release-capability-matrix.md). The source package includes the original English App, server, shared policies, templates, tests, documentation and CI. Private projects and credentials are deliberately separate. A local clean-clone receipt is not a remote GitHub Actions result or scientific acceptance.
 
-## Current: original workspace and bounded API execution
+## Original v4 Controller and Historical Notes
 
 Charter 4.1.8 adds a creation-only response-recovery capability: one existing same-stage format correction remains dispatchable after a complete rejected answer within the fixed bounded envelope; rejected diagnostics retain their unaccepted identity. New plans can predeclare supplementary illustrations with verified numerical sources and explicit unreviewed-visual limitations, without pretending unread figures were validated. Historical protocols, records, fixed capacity/quotas, execution and the original UI remain unchanged. See the [repair and verification boundary](docs/v4-response-recovery-2026-09-13.md).
 
@@ -131,33 +133,23 @@ Auto Research defaults to **Off**, so a new v4 project pauses for inspection. Ex
 
 ## Quick Start on Windows
 
-1. Install Node.js from <https://nodejs.org/>. The package minimum is 20.19; the release validation profile uses **24.16.0**.
-2. For the fully pinned scientific baseline, install **CPython 3.14.5, Windows x64** from <https://www.python.org/>. Other Python/platform combinations are not certified by this lock.
-3. Explicitly create and install the project baseline (the normal launcher also performs this setup):
+1. On GitHub, select the `release/v0.1.0-rc.1` branch and choose **Code → Download ZIP**. Extract the entire ZIP into a new folder. Open the extracted project folder containing `start_autophysicist.bat`.
+2. Install [Node.js](https://nodejs.org/) and [CPython](https://www.python.org/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19) and **CPython 3.14.5 for Windows x64**. Make `node`, `npm` and `python` available on PATH.
+3. For a startup check, double-click `start_autophysicist.bat`. To test the lightweight workflow, open PowerShell in the extracted project folder and run these commands on your first launch:
 
 ```powershell
-python -I -B tools/bootstrap_python_environment.py --install
+$env:AP_LIGHTWEIGHT_FLOW = '1'
+.\start_autophysicist.bat
 ```
 
-An existing `.venv` is checked and preserved, never silently upgraded or replaced. A mismatch needs an explicit environment decision. Program-specific dependencies belong in a separately configured research environment. Exact baseline versions are in `requirements-lock-win64-py314.txt`; the contract also documents the PDF prerequisites.
-
-4. Verify the local environment without installing anything:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_environment.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_pdf_environment.ps1 -RequirePdf
-```
-
-5. Double-click:
-
-```text
-start_autophysicist.bat
-```
+Set the lightweight flag before starting the backend. The launcher reuses a running backend for this project.
 
 The launcher checks the frontend, backend, and Codex Live relay and reuses services
-belonging to this project. It starts only missing services, preparing Python and
-lockfile dependencies when needed. Repeated clicks wait for the same launch;
-ports belonging to another project are reported without stopping that project.
+belonging to this project. The first launch can take several minutes while it
+creates the project `.venv`, installs the locked dependencies and builds the app.
+An internet connection is needed for those downloads. An existing `.venv` is
+checked and preserved. Repeated clicks wait for the same launch, and the launcher
+reports port conflicts with other projects.
 The browser opens after the services and the frontend-to-backend connection are
 ready (up to 120 seconds after setup):
 
@@ -173,9 +165,10 @@ an unusable page. Initial page loading retries temporary connection failures and
 offers **Retry connection** if the server remains unavailable. These retries
 only repeat initial reads, never workflow actions or model calls.
 
-For a status check that starts no services or browser, run:
+For a read-only environment or startup check, open PowerShell in the project folder:
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_environment.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-autophysicist.ps1 -CheckOnly
 ```
 
@@ -283,9 +276,9 @@ read [MIGRATION_AND_DEVELOPMENT.md](MIGRATION_AND_DEVELOPMENT.md).
 
 ## Model Setup in the Web UI
 
-Open the model registry in the left panel and add an OpenAI-compatible model.
+Open **Models** in the sidebar and add an OpenAI-compatible model using the model ID, base URL and API key supplied by your provider.
 
-For Kimi / Moonshot, use:
+This historical Kimi / Moonshot entry illustrates the fields:
 
 ```text
 Model label: moonshot-v1-32k
@@ -343,24 +336,24 @@ execution tests; LaTeX is not required for this unit gate. Actual PDF compilatio
 and functional browser checks are separate release gates. CI is configured to
 exercise clean copies; only a completed CI run establishes its remote result.
 
-## How to Run the Workflow (after v4 runtime acceptance)
+GitHub Actions runs the full source-only checks with two lightweight test
+workers. The hosted logs report elapsed time separately from the 350-second
+local engineering gate used by the default verification profile.
 
-In the chat composer, provide one of the following:
+## Run a Lightweight Research Task
+
+After starting the lightweight workflow as shown above, select **New Project**. For a research run, [configure a compatible model](#model-setup-in-the-web-ui) and select it in **ChairAI**. Provide a source in the chat composer:
 
 - a `.tex` source file
 - a reference paper PDF
 - an arXiv identifier
 
-The current workflow is source-paper-based: a plain-text research idea without an
-uploaded source or arXiv identifier is not accepted as a starting input. Upload a
-reference source first; research ideas are then generated and refined from it.
+Keep **Auto Research** off and send `1` to run one stage, then inspect its delivery before advancing. Send `2` to redo the latest eligible delivery while preserving its history. Turn on **Auto Research** to advance automatically. Starting a new project for a launch check requires no model call.
 
-Then continue the workflow in the chat. With Auto Research off, AutoPhysicist pauses after each stage and asks you to continue. With Auto Research on, it advances automatically through enabled workflow stages except for the explicit local Python execution approval boundary.
-
-Generated artifacts are saved under:
+New lightweight task artifacts are saved under the extracted project folder:
 
 ```text
-autophysicist-output/
+output/runs/<taskId>/
 ```
 
 This folder is ignored by git.
@@ -389,7 +382,11 @@ This folder is ignored by git.
 
 ## Optional PDF Tools
 
-AutoPhysicist can run without TeX, but deterministic v4 accepted-artifact PDF export requires **XeLaTeX** and the packages in `environment-contract.json`. The read-only PDF checker reports missing prerequisites; it does not install system tools or certify visual quality. The inherited manuscript tools may support additional engines; that does not remove the v4 renderer's XeLaTeX requirement.
+For PDF export, install **XeLaTeX** and the packages listed in `environment-contract.json`. These tools are optional for launching the app and checking the workflow without PDF output. To check the PDF prerequisites, run this read-only command from PowerShell in the project folder:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_pdf_environment.ps1 -RequirePdf
+```
 
 ## Notes for GitHub Users
 

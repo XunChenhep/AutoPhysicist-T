@@ -35,7 +35,7 @@
     "check": "npm run check:release && npm run check:environment-contract && npm run lint && npm run check:workflow-docs && npm run check:prompts && npm run check:lightweight-flow && npm run check:runtime-policy && tsc --noEmit && npm --prefix server run check",
     "test": "npm --prefix server test && npm run test:startup",
     "test:startup": "node --test tools/tests/start-autophysicist.test.mjs",
-    "verify": "npm run check:dependencies && npm run check && npm run test && npm run build && npm run check:release-build",
+    "verify": "npm run check:dependencies && npm run check && npm --prefix server run test:legacy && npm run test:startup && npm run build && npm run check:release-build",
     "prebuild": "npm run release:prepare",
     "build": "npm run check:workflow-docs && npm run check:runtime-policy && tsc --noEmit && vite build && npm --prefix server run build",
     "preview": "vite preview"

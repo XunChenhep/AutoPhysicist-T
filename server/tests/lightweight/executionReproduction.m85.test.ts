@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import path from "node:path";
 import test from "node:test";
 import { executionPaths, programReproductionLines, withoutAbsoluteArgumentPaths, withoutAbsolutePaths, type ProgramRunRecord } from "../../src/lightweight/executionRecords.js";
 import { generateRecordsSummary, REPRODUCTION_SUMMARY_RUNS } from "../../src/lightweight/recordsSummary.js";
@@ -176,7 +177,7 @@ test("M85 the program table masks host paths as well as the expanded settings, w
 
 test("M85 both summary surfaces use whole argv boundaries for space and quote paths without rewriting the record", async t => {
   const { root } = await newTask(t), store = new FileRunStore(root), run = record();
-  run.args = [`${root.replaceAll("/", "\\")}\\working\\data set\\a"b.json`, "C:\\private folder\\tail.json", "/srv/private dir/tail.json", 'plain "quotes"'];
+  run.args = [path.join(root, "working", "data set", 'a"b.json'), "C:\\private folder\\tail.json", "/srv/private dir/tail.json", 'plain "quotes"'];
   const recordPath = executionPaths(run.execId).record;
   await store.writeJson(recordPath, run);
   const before = await store.readText(recordPath);

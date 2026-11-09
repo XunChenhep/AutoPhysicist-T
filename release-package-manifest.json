@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "3080ce6d555ba670d17d6767ff93a6f38fcc7c84fd06d09440c94971fad71cf4",
+  "releaseFingerprint": "a9238a86b92c9af0eebee45868c2840c9f63cea53611997ad3aae267c6c14cfe",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "33d8523567b16b9d8437c6d71f0854e49725152c0d9a5a6ead69c3d31e75620a",
-      "byteLength": 6126
+      "sha256": "0360df718627cfd9bd3f7b773de66a31c917313e77fbc1cc31a88d402b517280",
+      "byteLength": 6190
     },
     {
       "file": ".gitignore",
@@ -37,8 +37,8 @@
     },
     {
       "file": "README.md",
-      "sha256": "6c82c76690c87fd41f882434b85c41ba71517b040c0c77afd7690fcacc9d2377",
-      "byteLength": 38139
+      "sha256": "3c700051177071cff363005aa3c90d43cc415ab4fb2f5f6984ceb3222e76650b",
+      "byteLength": 38002
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -602,8 +602,8 @@
     },
     {
       "file": "package.json",
-      "sha256": "f2a8e13e5d5f3a40fd56191a3c9602519470d431ae78751ff8bd6c7cbc0ad2df",
-      "byteLength": 3416
+      "sha256": "18bba11cb735ceaa0413dfbff44486964b0306caebb0bec2074e3c29c362dfc0",
+      "byteLength": 3463
     },
     {
       "file": "public/favicon.svg",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "b4a61f32a1ccaf633afbd2d9e9c25a4a84a2a360cc5dea4308b770d9e0678c43",
+      "sha256": "4c96758050c4d18726a92ceba3e2dc9718f13b6032c352ef4eb9082588a719ba",
       "byteLength": 890
     },
     {
@@ -1047,8 +1047,8 @@
     },
     {
       "file": "server/src/lightweight/store.ts",
-      "sha256": "54b592a79bd02ce41c5ebd905912212da5cc1de3ffd44b8c473e2cfdf64cd028",
-      "byteLength": 70625
+      "sha256": "b740ffc8f81d22ebafbfefe27335e0743b04db41e8ad392f14d78620138d2570",
+      "byteLength": 70600
     },
     {
       "file": "server/src/lightweight/technicalRescue.ts",
@@ -3327,8 +3327,8 @@
     },
     {
       "file": "server/tests/lightweight/executionReproduction.m85.test.ts",
-      "sha256": "e146c745f71a212ea99eb41b8f4d68dae0202058414008d3d0f84d152f7d29ba",
-      "byteLength": 14275
+      "sha256": "285ee37dc7f758f0e317d0e8da3c45e079c4b5a394e01599c370d784f3182e31",
+      "byteLength": 14295
     },
     {
       "file": "server/tests/lightweight/exports.test.ts",
@@ -3972,7 +3972,7 @@
     },
     {
       "file": "server/tests/lightweight/m266JointReviewResidency.test.ts",
-      "sha256": "78b202a90879a75fb10bdbea80e9e2b5048a2db984fa9dac996450e84139014c",
+      "sha256": "1445c55c874a9806e07d2ef6efa43d8b0e2166d9498d7623630082cda2ef8b92",
       "byteLength": 78743
     },
     {
@@ -4577,8 +4577,8 @@
     },
     {
       "file": "server/tests/lightweight/store.test.ts",
-      "sha256": "6accbf1ac160aae7b7760a4a24e4018882f4613ef6102f3053a510a70a7b9372",
-      "byteLength": 62273
+      "sha256": "e3f96c3175243a3a6ba90773288f51b65ac6b2da637a58728bff2d665032229c",
+      "byteLength": 63252
     },
     {
       "file": "server/tests/lightweight/storeCallArtifactAdversarial.test.ts",
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "3d25faa360481f0b2fefdbd520f3ab9c2fb74fcdeea2e23e8ffdf7fd84d55437",
+      "sha256": "bb0f1b33da8e6d409276707fdff8cdb146afb84450e74746689b302626ed5e9e",
       "byteLength": 887
     },
     {
@@ -7677,8 +7677,8 @@
     },
     {
       "file": "tools/lightweight/run-quick-layer.mjs",
-      "sha256": "ac72066ffee5117adc92a89925908ab7d359e3d39b28bb08ef5b4e18c2750fca",
-      "byteLength": 29677
+      "sha256": "515d107733e6464515f0c57d884389541771026e52faf9d55e052e2791bc1a58",
+      "byteLength": 30230
     },
     {
       "file": "tools/lightweight/run-test-layers.mjs",
@@ -8177,8 +8177,8 @@
     },
     {
       "file": "tools/tests/manual-driver-guard.test.mjs",
-      "sha256": "322cf1edbc692a0c43a61246039e9101c049b16ed2fa7a235b29779542ea6c5d",
-      "byteLength": 15866
+      "sha256": "7dd84d7232bd0f1dd642c9de68ab82b88af41b15b8e686cea6a7d7d77972566b",
+      "byteLength": 15994
     },
     {
       "file": "tools/tests/python-environment.test.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "e265e9cdd7ef9345de701e6ef1209f425b7f98ab01bcbe697010345a55718405"
+  "manifestSha256": "80007d09a42229e51ac5ba3b3928a962196a70c8c27c150c9db2f22c601d321e"
 }

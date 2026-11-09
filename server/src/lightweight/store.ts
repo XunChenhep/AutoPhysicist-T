@@ -84,7 +84,7 @@ const notConfirmedAfterReplacement = (reason: string) => `The task path could no
 /** A file's identity: device and file id (bigint, as NTFS gives file ids beyond 2^53). */
 type FileIdentity = Pick<BigIntStats, "dev" | "ino">;
 const sameFile = (one: FileIdentity, other: FileIdentity) => one.dev === other.dev && one.ino === other.ino;
-const sameCallArtifactFile = (one: BigIntStats, other: BigIntStats) => sameFile(one, other)
+const sameFileSnapshot = (one: BigIntStats, other: BigIntStats) => sameFile(one, other)
   && one.nlink === other.nlink && one.size === other.size && one.mtimeNs === other.mtimeNs && one.ctimeNs === other.ctimeNs;
 
 /**
@@ -284,8 +284,8 @@ export class FileRunStore {
    * (no renameat, no SetFileInformationByHandle), so the instant between the last check and the rename cannot be
    * closed (the window registered in M7, M7-13). Around it (post-M8 sweep, M7-13):
    * - right before each attempt both paths are checked in one examination (as since M2), and the temporary file
-   *   must still be the file written through the handle (`written`: device and file id), so a file put at its
-   *   name after the write is never renamed into place;
+   *   must still match the snapshot taken through the handle. File ids alone can be reused after deletion,
+   *   so compare the file's metadata as well before publishing;
    * - right after the rename, writeText checks the target (verifyReplaced), so a rename that went through a
    *   junction swapped in for its instant is reported failed instead of done.
    * What remains: the rename itself can still go through such a junction. It finds the temporary file only where
@@ -294,7 +294,7 @@ export class FileRunStore {
    * moves nothing. The threat is that of the other windows described at openForAppend: a process of the same user
    * that can change the task directory.
    */
-  private async replaceAtomically(temporary: string, normalized: string, written: FileIdentity): Promise<void> {
+  private async replaceAtomically(temporary: string, normalized: string, written: BigIntStats): Promise<void> {
     const temporaryRelative = path.relative(this.root, temporary);
     for (let attempt = 0; ; attempt++) {
       // The temporary file and the target share their directory: both are checked in one examination,
@@ -302,7 +302,7 @@ export class FileRunStore {
       const [source, target] = await this.inspect([temporaryRelative, normalized]);
       if (source.leaf.status === "rejected") throw source.leaf.reason;
       if (!source.leaf.value.isFile()) throw new Error("Atomic replacement requires a regular temporary file.");
-      if (!sameFile(source.leaf.value, written)) throw new Error(TEMPORARY_REPLACED);
+      if (!sameFileSnapshot(source.leaf.value, written)) throw new Error(TEMPORARY_REPLACED);
       if (target.leaf.status === "rejected") { if (!isMissing(target.leaf.reason)) throw target.leaf.reason; }
       else if (!target.leaf.value.isFile()) throw new Error("Atomic replacement target is not a regular file.");
       try { await fs.rename(source.resolved, target.resolved); return; }
@@ -433,7 +433,7 @@ export class FileRunStore {
       // checked again after the write, before the close; when that fails, the bytes are truncated through the
       // handle and nothing is replaced. What remains is described at openForAppend.
       await this.verifyOpened(handle, temporaryRelative, "The temporary file changed while it was opened; nothing was written.");
-      let written: FileIdentity;
+      let written: BigIntStats;
       try {
         await handle.writeFile(content);
         await handle.sync();
@@ -547,19 +547,19 @@ export class FileRunStore {
     const [{ resolved, leaf }] = before.paths;
     if (leaf.status === "rejected") throw leaf.reason;
     if (!leaf.value.isFile() || leaf.value.nlink !== 1n) throw new Error("Call artifact requires a regular single-link file.");
-    if (sourceBaseline && (!sameFile(leaf.value, written) || !sameCallArtifactFile(leaf.value, sourceBaseline))) throw new Error(TEMPORARY_REPLACED);
+    if (sourceBaseline && (!sameFile(leaf.value, written) || !sameFileSnapshot(leaf.value, sourceBaseline))) throw new Error(TEMPORARY_REPLACED);
     this.confirmCallArtifactParents(parents, before.parents);
     this.confirmCallArtifactRoot(plan.root);
     const handle = await fs.open(resolved, "r");
     try {
       this.confirmCallArtifactRoot(plan.root);
       const opened = await handle.stat({ bigint: true });
-      if (!opened.isFile() || opened.nlink !== 1n || !sameCallArtifactFile(opened, leaf.value)
+      if (!opened.isFile() || opened.nlink !== 1n || !sameFileSnapshot(opened, leaf.value)
         || sourceBaseline && !sameFile(opened, written) || opened.size !== BigInt(expected.length)) throw new Error("Call artifact file changed while opened.");
       const namedGuard = await this.inspectCallArtifactPaths([relative], parentRelatives, false, plan);
       const [{ leaf: named }] = namedGuard.paths;
       if (named.status === "rejected") throw named.reason;
-      if (!named.value.isFile() || named.value.nlink !== 1n || !sameCallArtifactFile(named.value, opened)) throw new Error("Call artifact path no longer names the opened file.");
+      if (!named.value.isFile() || named.value.nlink !== 1n || !sameFileSnapshot(named.value, opened)) throw new Error("Call artifact path no longer names the opened file.");
       this.confirmCallArtifactParents(parents, namedGuard.parents);
       const buffer = Buffer.alloc(Math.min(64 * 1024, Math.max(1, expected.length)));
       for (let offset = 0; offset < expected.length;) {
@@ -572,8 +572,8 @@ export class FileRunStore {
       const after = await handle.stat({ bigint: true }), finalGuard = await this.inspectCallArtifactPaths([relative], parentRelatives, false, plan);
       const [{ leaf: final }] = finalGuard.paths;
       if (final.status === "rejected") throw final.reason;
-      if (!after.isFile() || after.nlink !== 1n || !sameCallArtifactFile(opened, after)
-        || !final.value.isFile() || final.value.nlink !== 1n || !sameCallArtifactFile(final.value, after)) throw new Error("Call artifact changed while its bytes were confirmed.");
+      if (!after.isFile() || after.nlink !== 1n || !sameFileSnapshot(opened, after)
+        || !final.value.isFile() || final.value.nlink !== 1n || !sameFileSnapshot(final.value, after)) throw new Error("Call artifact changed while its bytes were confirmed.");
       this.confirmCallArtifactParents(parents, finalGuard.parents);
     } finally { await handle.close(); }
     this.confirmCallArtifactRoot(plan.root);
@@ -643,7 +643,7 @@ export class FileRunStore {
         const [{ leaf: saved }] = savedGuard.paths;
         if (saved.status === "rejected") throw saved.reason;
         if (!written.isFile() || written.nlink !== 1n || written.size !== BigInt(expected.length)
-          || !saved.value.isFile() || saved.value.nlink !== 1n || !sameFile(opened, written) || !sameCallArtifactFile(saved.value, written)) throw new Error(TEMPORARY_REPLACED);
+          || !saved.value.isFile() || saved.value.nlink !== 1n || !sameFile(opened, written) || !sameFileSnapshot(saved.value, written)) throw new Error(TEMPORARY_REPLACED);
         this.confirmCallArtifactParents(openingParents, savedGuard.parents);
       } finally { await handle.close(); }
       const beforeTargetMkdir = await this.inspectCallArtifactPaths([normalized], guardRelatives, true, targetPlan);
@@ -662,12 +662,12 @@ export class FileRunStore {
         const guard = await this.inspectCallArtifactPaths(guardRelatives, guardRelatives, false, renamePlan);
         const [source, destination] = guard.paths;
         if (source.leaf.status === "rejected") throw source.leaf.reason;
-        if (!source.leaf.value.isFile() || source.leaf.value.nlink !== 1n || !sameCallArtifactFile(source.leaf.value, sourceBaseline)) throw new Error(TEMPORARY_REPLACED);
+        if (!source.leaf.value.isFile() || source.leaf.value.nlink !== 1n || !sameFileSnapshot(source.leaf.value, sourceBaseline)) throw new Error(TEMPORARY_REPLACED);
         if (destination.leaf.status === "rejected") {
           if (!isMissing(destination.leaf.reason)) throw destination.leaf.reason;
           if (targetBaseline) throw new Error("Call artifact target changed before publication.");
         } else if (!targetBaseline || !destination.leaf.value.isFile() || destination.leaf.value.nlink !== 1n
-          || !sameCallArtifactFile(destination.leaf.value, targetBaseline)) throw new Error("Call artifact target changed before publication.");
+          || !sameFileSnapshot(destination.leaf.value, targetBaseline)) throw new Error("Call artifact target changed before publication.");
         const currentParents = guard.parents;
         this.confirmCallArtifactParents(renameParents, currentParents);
         if (source.leaf.value.dev !== currentParents.get(path.dirname(destination.resolved))?.dev) throw Object.assign(new Error("Call artifact publication must remain on one volume."), { code: "EXDEV" });

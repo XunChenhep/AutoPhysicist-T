@@ -183,8 +183,11 @@ const LAYERS = {
 };
 
 const argumentsGiven = process.argv.slice(2);
+// Hosted runners verify the same files and cleanup on fewer cores. The local
+// engineering timing gate is only measured by the standard profile.
+const hostedCorrectness = process.env.GITHUB_ACTIONS === "true" && process.env.AP_LW_HOSTED_CORRECTNESS === "true";
 const option = argumentsGiven.find(argument => argument.startsWith("--concurrency="));
-const concurrency = option ? Number(option.slice("--concurrency=".length)) : 12;
+const concurrency = option ? Number(option.slice("--concurrency=".length)) : hostedCorrectness ? 2 : 12;
 if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
   console.error(`run-quick-layer: --concurrency must be a positive integer, got ${option}`);
   process.exit(2);
@@ -197,7 +200,8 @@ if (!layer) {
   process.exit(2);
 }
 const { TEST_LAYER_BUDGET_MS, layerBudgetExitCode } = testLayerBudget(layerName);
-const BUDGET_SECONDS = TEST_LAYER_BUDGET_MS / 1000;
+const HOSTED_CORRECTNESS_BUDGET_MS = 40 * 60_000;
+const budgetMs = hostedCorrectness ? HOSTED_CORRECTNESS_BUDGET_MS : TEST_LAYER_BUDGET_MS;
 let sharedRealTemplates;
 let temporaryParent;
 let phaseTiming;
@@ -293,8 +297,13 @@ const finish = () => finished ??= (async () => {
   process.stdout.write(`file timings: ${JSON.stringify(timings.summary())}\n`);
   const elapsedMs = Date.now() - started;
   const seconds = elapsedMs / 1000;
-  process.exitCode = layerBudgetExitCode(process.exitCode, elapsedMs);
-  const note = seconds > BUDGET_SECONDS ? `over the ${BUDGET_SECONDS} s budget` : `within the ${BUDGET_SECONDS} s budget`;
+  if (hostedCorrectness) {
+    if (elapsedMs > budgetMs) process.exitCode = 1;
+  } else {
+    process.exitCode = layerBudgetExitCode(process.exitCode, elapsedMs);
+  }
+  const scope = hostedCorrectness ? "hosted correctness budget; local timing gate not evaluated" : "budget";
+  const note = `${elapsedMs > budgetMs ? "over" : "within"} the ${budgetMs / 1000} s ${scope}`;
   process.stdout.write(`${layer.title}: ${files.length} files, concurrency ${concurrency}, wall ${seconds.toFixed(1)} s (${note}${interruption ? `; interrupted by ${interruption}` : ""})\n`);
 })();
 for (const signal of ["SIGINT", "SIGTERM"]) {
