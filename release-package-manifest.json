@@ -2967,8 +2967,8 @@
     },
     {
       "file": "server/tests/lightweight/blindHarnessDecisions.test.ts",
-      "sha256": "0909ba2f0840c8fcca673a9ac4ebe3a19f26320ec20d27a4843e7dddf056c24d",
-      "byteLength": 28612
+      "sha256": "71b2257a3115a04f7c0efd18971933ac29b6edbeb5e3605375deee6da631a4ec",
+      "byteLength": 28625
     },
     {
       "file": "server/tests/lightweight/blindHarnessHandback.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "51e9869242bf948c81de4f90d2282c679ec808e7ccc6f868e019f1027b921ebd"
+  "manifestSha256": "15b4e96fc02b6415e5b04de0c782901a335c69d8e3421a480f4855801c20deac"
 }
