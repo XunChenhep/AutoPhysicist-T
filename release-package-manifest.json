@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "b6858f5d669f97ea3fab3d20115bb1054521e9724334489120d6706d72f614c0",
+  "releaseFingerprint": "3080ce6d555ba670d17d6767ff93a6f38fcc7c84fd06d09440c94971fad71cf4",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "902a246d525699e6819ee9d1f767d53f911dd6b47c75fb7730dcb8f92a8472ae",
-      "byteLength": 6056
+      "sha256": "33d8523567b16b9d8437c6d71f0854e49725152c0d9a5a6ead69c3d31e75620a",
+      "byteLength": 6126
     },
     {
       "file": ".gitignore",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "5d08175577f4b7b5f6fac52214bb0388d0cb7c81fb57f3f98aeb955d979d9c17",
+      "sha256": "b4a61f32a1ccaf633afbd2d9e9c25a4a84a2a360cc5dea4308b770d9e0678c43",
       "byteLength": 890
     },
     {
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "036a8d536984337d50b3b1638cee473c2a3da302d39fdbba2f37965def3d8f60",
+      "sha256": "3d25faa360481f0b2fefdbd520f3ab9c2fb74fcdeea2e23e8ffdf7fd84d55437",
       "byteLength": 887
     },
     {
@@ -7767,8 +7767,8 @@
     },
     {
       "file": "tools/run-release-browser.mjs",
-      "sha256": "968cd1ac31f08ab45285938b5406bdd8f901f5ed8070ed06ea5ea6dc8d661189",
-      "byteLength": 11159
+      "sha256": "2b29a10536aa740c96dc3c5e43cd43fbb585e33dcb2518abd1444d6063b5dba7",
+      "byteLength": 11473
     },
     {
       "file": "tools/source-presentation-qa-20260914.ts",
@@ -8192,8 +8192,8 @@
     },
     {
       "file": "tools/tests/release-browser-runner.test.mjs",
-      "sha256": "c17081be0163eb68f43d82bdc8f54b1aee99784872ac6305171cccf5c5f65956",
-      "byteLength": 8195
+      "sha256": "3cdf94270e9813418fdea37b72a23efbfd01a15fe4d5194f097c86edf941fc03",
+      "byteLength": 9057
     },
     {
       "file": "tools/tests/release-browser-smoke.test.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "7cb0e0f5673992642f23d6d87ab6ace5b67d240b821a56fd60c6834e154d8798"
+  "manifestSha256": "3cc142fe699a9f874d534702d2d00aabe62b624347b3de9fb0f4b2dabba640c6"
 }

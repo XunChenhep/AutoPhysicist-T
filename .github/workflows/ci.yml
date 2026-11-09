@@ -20,7 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
+          # Keep the runner on an image with the pinned CPython build.
+          - ubuntu-24.04
           - windows-latest
 
     steps:

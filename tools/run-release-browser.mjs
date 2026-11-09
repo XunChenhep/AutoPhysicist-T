@@ -24,17 +24,22 @@ async function empty(directory) {
   try { return !(await fs.readdir(directory)).length; } catch (error) { if (error.code === "ENOENT") return true; throw error; }
 }
 export async function assertVirginRunnerRoot(options, scriptRoot = moduleRoot) {
-  const root = await fs.realpath(options.expectedAppRoot), sourceRoot = await fs.realpath(options.sourceRoot);
+  const requestedRoot = path.resolve(options.expectedAppRoot);
+  const root = await fs.realpath(requestedRoot), sourceRoot = await fs.realpath(options.sourceRoot);
   if (root !== await fs.realpath(scriptRoot) || root === sourceRoot || inside(root, sourceRoot) || inside(sourceRoot, root))
     throw new Error("Run only the separate fresh clone's own runner; neither source root nor a nested checkout is a service target.");
-  if (!inside(root, options.output)) throw new Error("Browser evidence must stay in an empty nested directory of the separate clone.");
+  const outputRoot = inside(root, options.output) ? root : requestedRoot;
+  if (!inside(outputRoot, options.output)) throw new Error("Browser evidence must stay in an empty nested directory of the separate clone.");
+  // Rebase only the verified clone prefix. Check each descendant before any write.
+  const relativeOutput = path.relative(outputRoot, options.output);
+  const output = path.join(root, relativeOutput);
   let cursor = root;
-  for (const part of path.relative(root, options.output).split(path.sep)) {
+  for (const part of relativeOutput.split(path.sep)) {
     cursor = path.join(cursor, part);
     const stat = await fs.lstat(cursor).catch(error => { if (error.code === "ENOENT") return null; throw error; });
     if (stat && (!stat.isDirectory() || stat.isSymbolicLink())) throw new Error("Browser output cannot traverse a file or symbolic link.");
   }
-  if (!await empty(options.output) || !await empty(path.join(root, "app-data"))) throw new Error("Existing evidence or app-data is not a virgin browser workspace; nothing was started or removed.");
+  if (!await empty(output) || !await empty(path.join(root, "app-data"))) throw new Error("Existing evidence or app-data is not a virgin browser workspace; nothing was started or removed.");
   for (const name of ["data/models.json", "data/settings.json"]) {
     if (await fs.lstat(path.join(root, name)).then(() => true, error => { if (error.code === "ENOENT") return false; throw error; }))
       throw new Error("Existing local configuration is never overwritten or seeded away for a release test.");
@@ -43,7 +48,7 @@ export async function assertVirginRunnerRoot(options, scriptRoot = moduleRoot) {
     const stat = await fs.lstat(path.join(root, name));
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Missing regular fresh-clone release input: ${name}`);
   }
-  return { ...options, expectedAppRoot: root, sourceRoot };
+  return { ...options, expectedAppRoot: root, sourceRoot, output };
 }
 
 /** Probe by exclusive loopback bind, not by killing or adopting the listener that happens to own a port. */
