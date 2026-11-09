@@ -135,7 +135,7 @@ Auto Research defaults to **Off**, so a new v4 project pauses for inspection. Ex
 
 1. On GitHub, select the `release/v0.1.0-rc.1` branch and choose **Code → Download ZIP**. Extract the entire ZIP into a new folder. Open the extracted project folder containing `start_autophysicist.bat`.
 2. Install [Node.js](https://nodejs.org/) and [CPython](https://www.python.org/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19) and **CPython 3.14.5 for Windows x64**. Make `node`, `npm` and `python` available on PATH.
-3. For a startup check, double-click `start_autophysicist.bat`. To test the lightweight workflow, open PowerShell in the extracted project folder and run these commands on your first launch:
+3. For the first launch of this release candidate, open PowerShell in the extracted project folder and run:
 
 ```powershell
 $env:AP_LIGHTWEIGHT_FLOW = '1'
@@ -339,6 +339,10 @@ exercise clean copies; only a completed CI run establishes its remote result.
 GitHub Actions runs the full source-only checks with two lightweight test
 workers. The hosted logs report elapsed time separately from the 350-second
 local engineering gate used by the default verification profile.
+
+Linux CI covers source/test compatibility and synthetic PDF compilation. The
+Windows quick-start above documents the installation workflow and pinned
+scientific Python environment for this release candidate.
 
 ## Run a Lightweight Research Task
 

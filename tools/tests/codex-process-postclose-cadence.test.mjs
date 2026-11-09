@@ -27,10 +27,11 @@ const ownNodeSource = `
   }, 5);
 `;
 
-async function cadenceFixture(t, waitForActualClose) {
+async function cadenceFixture(t, waitForActualClose, startupDelayMs = 0) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ap-postclose-cadence-'));
   const readyPath = path.join(directory, 'ready'), releasePath = path.join(directory, 'release');
-  const args = ['-e', ownNodeSource], signals = new EventEmitter();
+  const args = ['-e', `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${startupDelayMs});\n${ownNodeSource}`];
+  const signals = new EventEmitter();
   const trace = [], timers = [];
   let ownChild = null, actualClose = null, actualClosed = false, actualCloseValue = null;
   let syntheticRoot = null, releasePromise = null, terminateCalls = 0, stopScheduled = false;
@@ -65,7 +66,9 @@ async function cadenceFixture(t, waitForActualClose) {
       snapshot: async (_queryBudget, context) => {
         assert.ok(ownChild, 'the real spawn hook must have captured our child');
         if (!syntheticRoot) {
-          const readyDeadline = performance.now() + 2000;
+          // Child startup is outside the cleanup cadence under test. Await its
+          // readiness within the original inventory query's bounded deadline.
+          const readyDeadline = context.deadlineAt;
           let readyPid = null;
           while (readyPid === null && performance.now() < readyDeadline) {
             try { readyPid = Number(await fs.readFile(readyPath, 'utf8')); }
@@ -156,7 +159,9 @@ test('Codex cleanup cadence: successful termination await with real close goes d
 });
 
 test('Codex cleanup cadence: termination return while the own child is still live retains the 100ms backoff', async t => {
-  const { trace, timers } = await cadenceFixture(t, false);
+  // Reproduce a child starting after the former two-second readiness cutoff.
+  // The original run/query deadline and cleanup cadence remain unchanged.
+  const { trace, timers } = await cadenceFixture(t, false, 2200);
   const returnedIndex = trace.findIndex(row => row.kind === 'terminate-return');
   assert.equal(trace[returnedIndex].actualClosed, false);
   const nextSnapshotIndex = trace.findIndex((row, index) => index > returnedIndex && row.kind === 'snapshot');
