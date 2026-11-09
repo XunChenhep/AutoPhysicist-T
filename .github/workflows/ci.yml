@@ -55,6 +55,13 @@ jobs:
           }
           "AUTOPHYSICIST_V4_TEST_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "AP_V4_TEST_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $testTemp = node -e 'console.log(require("node:fs").realpathSync.native(process.env.RUNNER_TEMP))'
+          if ($LASTEXITCODE -ne 0 -or -not $testTemp -or -not (Test-Path -LiteralPath $testTemp -PathType Container)) {
+            throw 'The isolated runner temporary directory could not be resolved.'
+          }
+          "TMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TEMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TMPDIR=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Export source only and locally Git-clone the exact release into an isolated root
         shell: pwsh
