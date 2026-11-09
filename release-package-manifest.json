@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "d63ddc2d795f1f982b6809fd0cf1189e5707be604fae72cb499391589f8bd25f",
-      "byteLength": 7325
+      "sha256": "ba72a61b339bd67658497432c35930a0a5a7d293a25af100a907bf034a13c932",
+      "byteLength": 7540
     },
     {
       "file": ".gitignore",
@@ -37,8 +37,8 @@
     },
     {
       "file": "README.md",
-      "sha256": "3c700051177071cff363005aa3c90d43cc415ab4fb2f5f6984ceb3222e76650b",
-      "byteLength": 38002
+      "sha256": "1d02540ba2575ebb8df3cdcfbe3c9f1a26a1c0ba9fa5b5a0b203d56a5f48ca33",
+      "byteLength": 38128
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -7857,8 +7857,8 @@
     },
     {
       "file": "tools/tests/codex-process-postclose-cadence.test.mjs",
-      "sha256": "7e5bf87a531904f995013aae84c9f28a796a5508d22da6408356e0e7f7dfc385",
-      "byteLength": 15822
+      "sha256": "ad3478d3fc45ad10e1f1380306c9dec2ad99da3e94b7683f1cf0e450d3028c09",
+      "byteLength": 16249
     },
     {
       "file": "tools/tests/codex-process-snapshot-properties.test.mjs",
@@ -7897,8 +7897,8 @@
     },
     {
       "file": "tools/tests/lightweight/blind-auto-codex.test.mjs",
-      "sha256": "4470e22f6e000b5e4a57c51894c2ad06bb2c254b3a4f91084fdd859677fe49c4",
-      "byteLength": 81342
+      "sha256": "3a495f911076281371ae66b2c0701842c600421b2eeb35a7efa9e1caf22a1351",
+      "byteLength": 82165
     },
     {
       "file": "tools/tests/lightweight/blind-auto-preparation-wait.test.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "268e3561f330055a353fa3686a4163b07d72ef363d849c4f09bd6d37857756b6"
+  "manifestSha256": "70712458999c8cd0af0f71c2a0e6642ea8a5ef699a6f4fd65bdd3ba579363826"
 }

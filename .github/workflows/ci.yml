@@ -16,8 +16,9 @@ jobs:
   verify:
     name: Clean-release verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    # The hosted Windows quick layer alone takes about 38 minutes on two CPUs.
-    timeout-minutes: 100
+    # Keep room for both 40-minute hosted layers, legacy integration, and UI/PDF
+    # checks. Individual test assertions and the local 350-second gate still apply.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -105,6 +106,8 @@ jobs:
           tests/lightweight/blindControl.test.ts
           tests/lightweight/blindSelftestPacket.test.ts
           tests/lightweight/blindToolSelftestPacket.test.ts
+          ../tools/tests/codex-process-postclose-cadence.test.mjs
+          ../tools/tests/lightweight/blind-auto-codex.test.mjs
 
       - name: Verify source, tests, and production builds
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}

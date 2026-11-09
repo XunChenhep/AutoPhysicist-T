@@ -257,8 +257,9 @@ test("production API constructor exposes the existing mechanical gates without I
   assert.equal(Object.hasOwn(api, "resume"), false); assert.equal(Object.hasOwn(api, "redispatch"), false);
 });
 
-// Real, temporary file trees exercise the exact production read API. No fake fs,
-// copied task, HTTP request, author body or native launcher is used here.
+// Real, temporary file trees exercise the exact production read API. Race tests
+// coordinate real closes and writes, never substitute read bytes or sample results.
+// No copied task, HTTP request, author body or native launcher is used here.
 const NEXT_CALL = "call-33333333-3333-4333-8333-333333333333";
 async function diskFixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "auto-codex-disk-"));
@@ -566,21 +567,36 @@ test("production disk sampler: non-current sent/prepared call refuses immediatel
 test("production disk sampler: state/control never stable => one cumulative bounded budget, no fabricated sample", async t => {
   const f = await diskFixture(t), m = f.meta();
   await f.write(`calls/${CALL}/meta.json`, m); await f.write(`service/timers/${CALL}.json`, f.timer(m));
-  // Slow the real metadata traversal enough for deterministic whole-file state
-  // publication races; these are neutral identifiers, not historical research.
-  for (let index = 0; index < 80; index += 1) {
-    const id = `call-${String(index + 10).padStart(8, "0")}-4444-4444-8444-444444444444`;
-    await f.write(`calls/${id}/meta.json`, f.meta(id, f.stages[0], "received"));
-  }
-  let writing = true, revision = 0, writerError = null;
-  const writer = (async () => { while (writing) { await f.write("run/state.json", f.state(CALL, [], { updatedAt: `neutral-${revision++}` })); } })()
-    .catch(error => { writerError = error; writing = false; });
+  const stateFile = path.join(f.root, "run/state.json"), taskFile = path.join(f.root, "task.json"), controlFile = path.join(f.root, "control.json");
+  const [taskBefore, controlBefore] = await Promise.all([fs.readFile(taskFile), fs.readFile(controlFile)]);
+  let revision = 0, writerError = null;
+  const open = fs.open.bind(fs);
+  // Publish real state bytes after every real read of this fixture's state,
+  // so a descheduled background writer cannot accidentally create a stable pair.
+  const hook = t.mock.method(fs, "open", async (file, ...options) => {
+    const handle = await open(file, ...options);
+    if (file === stateFile) {
+      const close = handle.close.bind(handle);
+      handle.close = async () => {
+        await close();
+        try { await f.write("run/state.json", f.state(CALL, [], { updatedAt: `neutral-${revision++}` })); }
+        catch (error) { writerError = error; throw error; }
+      };
+    }
+    return handle;
+  });
+  const controller = new AbortController();
+  const interrupt = setTimeout(() => controller.abort(), 2_000);
   try {
-    await assert.rejects(f.sample({ pendingWaitMs: 40 }), error => error.code === "AUTO_CODEX_CURRENT_METADATA_WAIT_EXHAUSTED"
+    await assert.rejects(f.sample({ pendingWaitMs: 40, signal: controller.signal }), error => error.code === "AUTO_CODEX_CURRENT_METADATA_WAIT_EXHAUSTED"
       && error.readOnlyPath === path.join(f.root, "run/state.json"));
-  } finally { writing = false; await writer; }
+  } finally { clearTimeout(interrupt); hook.mock.restore(); }
   assert.equal(writerError, null);
   assert.ok(revision > 1);
+  assert.ok(revision < 100, "one cumulative 40 ms budget bounds the state reads");
+  assert.deepEqual(await fs.readFile(taskFile), taskBefore);
+  assert.deepEqual(await fs.readFile(controlFile), controlBefore);
+  assert.equal((await fs.readdir(f.root)).includes("auto-codex"), false);
 });
 
 test("production disk sampler: ended/extended timer is an immediate strict refusal, never waited back into eligibility", async t => {
