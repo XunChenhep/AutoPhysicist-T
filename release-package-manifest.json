@@ -6007,8 +6007,8 @@
     },
     {
       "file": "server/tests/v4OriginalAppBoundary.test.ts",
-      "sha256": "7948f1963136d31128a74dd9205d9c30d83438c56b4149fe8d69ccc97f3a0c4a",
-      "byteLength": 20193
+      "sha256": "30b16a2f075b15d46deb06003fa92d41e6aefbe00194441366a0e617bbab0f5d",
+      "byteLength": 20509
     },
     {
       "file": "server/tests/v4OriginalArtifactsUi.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "0060f0769a87678f12916059c4a718cf93106fd72fc8ff12f5709739454e5940"
+  "manifestSha256": "5277c6fea5aea0eab8e47f0d8eabdb05c1c11097bf550aee8b65ab853d30b123"
 }

@@ -106,6 +106,7 @@ function polling(fetchSession: (id: string, signal: AbortSignal) => Promise<Snap
   const effect = evaluate<() => (() => void) | undefined>(pollCallback(), {
     activeSessionId: a.id, busy: false, activeSessionAutoResearchEnabled: false,
     activeGenerationRunId: "", activeProgramRunId: "", activePaperRunId: "",
+    lightweightRunInProgress: false, projectListRefreshPending: { current: false },
     ...state, applyActiveSession: state.applySnapshot, fetchSession, refreshSessions,
     setSessions: (value: Snapshot[]) => { listings.push(value); },
     window: { setInterval: (callback: () => void, delay: number) => { assert.equal(delay, 5000); tick = callback; return 19; },
@@ -124,13 +125,15 @@ test("actual polling effect discards a delayed A snapshot after selecting B, wit
   poll.cleanup(); assert.equal(signal?.aborted, true); assert.equal(poll.cleared(), true);
 });
 
-test("actual polling effect permits one in-flight poll, including the listing read", async () => {
-  const first = deferred<Snapshot>(); const list = deferred<Snapshot[]>(); let reads = 0;
-  const poll = polling(async () => { reads++; return first.promise; }, async () => list.promise);
+test("actual polling effect keeps one in-flight read per surface and keeps the session responsive during listing", async () => {
+  const first = deferred<Snapshot>(); const list = deferred<Snapshot[]>(); let reads = 0; let listings = 0;
+  const poll = polling(async () => { reads++; return first.promise; }, async () => { listings++; return list.promise; });
   poll.tick(); poll.tick(); poll.tick(); assert.equal(reads, 1);
   first.resolve({ ...a, workflowRevision: 11 }); await flush();
-  poll.tick(); assert.equal(reads, 1, "listing still owns the same in-flight poll");
-  list.resolve([a]); await flush(); poll.tick(); assert.equal(reads, 2, "another interval can read once the prior poll settled");
+  poll.tick(); assert.equal(reads, 2, "a pending project list does not hold the next session read");
+  await flush(); assert.equal(listings, 1, "the session read cannot start a duplicate listing");
+  list.resolve([a]); await flush(); poll.tick(); assert.equal(reads, 3);
+  await flush(); assert.equal(listings, 2, "the next eligible poll can refresh the completed listing");
   poll.cleanup(); await flush();
 });
 
