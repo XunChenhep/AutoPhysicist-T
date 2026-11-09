@@ -39,7 +39,7 @@ test("a real child process cannot exit successfully after a synthetic over-budge
   assert.deepEqual(await run(120_001, 7), { code: 7, stdout: "exit applied after completion\n" });
 });
 
-test("the actual runner applies the one fixed gate only after both cleanup phases; list mode does not run the gate", async () => {
+test("the actual runner enforces the selected timing gate after both cleanup phases and exits list mode before either gate", async () => {
   const source = await fs.readFile(new URL("../../../tools/lightweight/run-quick-layer.mjs", import.meta.url), "utf8");
   assert.equal((source.match(/process\.exitCode = layerBudgetExitCode\(process\.exitCode, elapsedMs\);/g) ?? []).length, 1);
   const gate = source.indexOf("process.exitCode = layerBudgetExitCode(process.exitCode, elapsedMs);");
@@ -55,6 +55,8 @@ test("the actual runner applies the one fixed gate only after both cleanup phase
   assert.ok(started < select && select < list, "the fixed budget includes read-only default selection");
   assert.ok(list < listExit && listExit < listEnd && listEnd < create && create < finish && finish < gate);
   assert.doesNotMatch(source.slice(list, listEnd), /createLayerTemporaryDirectory|finish\(|layerBudgetExitCode/, "list exits without creation, finish or gate invocation");
-  assert.match(source, /const BUDGET_SECONDS = TEST_LAYER_BUDGET_MS \/ 1000;/);
-  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : 12;/);
+  const hostedGate = source.indexOf("if (elapsedMs > budgetMs && !process.exitCode) process.exitCode = 1;");
+  assert.ok(hostedGate > pool && hostedGate > temporary && hostedGate < gate);
+  assert.match(source, /const budgetMs = hostedCorrectness \? HOSTED_CORRECTNESS_BUDGET_MS : TEST_LAYER_BUDGET_MS;/);
+  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : hostedCorrectness \? 2 : 12;/);
 });

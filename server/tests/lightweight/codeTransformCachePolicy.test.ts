@@ -175,7 +175,7 @@ test("code-transform opt-in leaves concurrency, fixed budgets and guarded cleanu
   const source = await fs.readFile(runnerUrl, "utf8"), cleanup = source.indexOf('measure("temporary_cleanup"');
   const gate = source.indexOf("process.exitCode = layerBudgetExitCode(process.exitCode, elapsedMs);");
   assert.ok(cleanup >= 0 && cleanup < gate);
-  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : 12;/);
+  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : hostedCorrectness \? 2 : 12;/);
   const runtimeSource = await fs.readFile(runtimeUrl, "utf8");
   assert.match(runtimeSource, /names\.length > 5_000/); assert.match(runtimeSource, /leaf\.size > 8_388_608n/);
   assert.match(runtimeSource, /rootNow\.dev !== owned\.dev \|\| rootNow\.ino !== owned\.ino/);

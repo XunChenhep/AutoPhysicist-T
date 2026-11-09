@@ -298,7 +298,7 @@ const finish = () => finished ??= (async () => {
   const elapsedMs = Date.now() - started;
   const seconds = elapsedMs / 1000;
   if (hostedCorrectness) {
-    if (elapsedMs > budgetMs) process.exitCode = 1;
+    if (elapsedMs > budgetMs && !process.exitCode) process.exitCode = 1;
   } else {
     process.exitCode = layerBudgetExitCode(process.exitCode, elapsedMs);
   }

@@ -165,5 +165,5 @@ test("pool option binding is before list, ownership/preparation after list, and 
   assert.ok(binding < list && list < temporary && temporary < pool);
   assert.ok(cleanup < gate);
   assert.ok(started >= 0 && started < select && select < binding, "default selection remains inside the complete layer gate");
-  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : 12;/);
+  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : hostedCorrectness \? 2 : 12;/);
 });

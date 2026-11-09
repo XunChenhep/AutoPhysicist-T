@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "a9238a86b92c9af0eebee45868c2840c9f63cea53611997ad3aae267c6c14cfe",
+  "releaseFingerprint": "9b0a8168812a7da926259260f2b21506931a5ec45e2311bb349e9b5ba3d1782b",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "0360df718627cfd9bd3f7b773de66a31c917313e77fbc1cc31a88d402b517280",
-      "byteLength": 6190
+      "sha256": "7b7b41e21e693fc593f1bb246794938fafa5545536310b5c7bca5d45cf306356",
+      "byteLength": 6270
     },
     {
       "file": ".gitignore",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "4c96758050c4d18726a92ceba3e2dc9718f13b6032c352ef4eb9082588a719ba",
+      "sha256": "b4699bc3c829b90286e3053ec641f0924eb2dc8ff601005bd23a16016ddc521d",
       "byteLength": 890
     },
     {
@@ -3232,8 +3232,8 @@
     },
     {
       "file": "server/tests/lightweight/codeTransformCachePolicy.test.ts",
-      "sha256": "6ad5b9d7e444926694387c2358462e0a64a6701bf49f3227a329b738ddf50351",
-      "byteLength": 13877
+      "sha256": "9f6f2fa76fd14142c86435c71663ae87c0b81bdebb358118ccb7ef69ebdb350f",
+      "byteLength": 13902
     },
     {
       "file": "server/tests/lightweight/codexGoalAppend.test.ts",
@@ -3802,8 +3802,8 @@
     },
     {
       "file": "server/tests/lightweight/layerBudgetExit.test.ts",
-      "sha256": "352ed95630fc3593ca4f5bcb9c2570af0c3ad935cc4f7d849608711d421f4fae",
-      "byteLength": 4358
+      "sha256": "08e0c628bc0db4e0dedb2a1bd408e3c72be6bd783a02e7bc071a6fe118c8f840",
+      "byteLength": 4617
     },
     {
       "file": "server/tests/lightweight/legacyBridge.test.ts",
@@ -4092,13 +4092,13 @@
     },
     {
       "file": "server/tests/lightweight/quickLayerBudgetPolicy.test.ts",
-      "sha256": "48eb1a3d56dfd08dd69155ba25f2e4f32bcdbd8cbc5219859819ec4de2b7990a",
-      "byteLength": 6705
+      "sha256": "153502103f5dfb45175a983af4686bea8f611d5a20ecaccec347daba26a2a36a",
+      "byteLength": 7037
     },
     {
       "file": "server/tests/lightweight/quickLayerDefaults.test.ts",
-      "sha256": "629e0d186e8d9422a58ce7b01d77f280c49a2e9323f52116eb165a715de6c0ce",
-      "byteLength": 14084
+      "sha256": "4dd404f9dba13d1bb94575408dceb95847a1c77479c998bb3f605f4095d48ece",
+      "byteLength": 14109
     },
     {
       "file": "server/tests/lightweight/quickLayerPerformance.test.ts",
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "bb0f1b33da8e6d409276707fdff8cdb146afb84450e74746689b302626ed5e9e",
+      "sha256": "f7c72fec762e8f83820f7d382c35fd59fd8c0f7ef7f4d7f25d1f54bcd1532c42",
       "byteLength": 887
     },
     {
@@ -7677,8 +7677,8 @@
     },
     {
       "file": "tools/lightweight/run-quick-layer.mjs",
-      "sha256": "515d107733e6464515f0c57d884389541771026e52faf9d55e052e2791bc1a58",
-      "byteLength": 30230
+      "sha256": "4674b0777aaadab81bc49c631121738d04d58c2d3d2fc5da4fae31c782031395",
+      "byteLength": 30251
     },
     {
       "file": "tools/lightweight/run-test-layers.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "80007d09a42229e51ac5ba3b3928a962196a70c8c27c150c9db2f22c601d321e"
+  "manifestSha256": "843062cf729823fa72b80baf5305b9ae8a2ca20e7323268bb2c611eb0d2ac562"
 }

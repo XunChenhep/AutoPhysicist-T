@@ -77,7 +77,7 @@ test("real child exits obey the fixed selected policy and retain an earlier fail
   assert.deepEqual(await run("blind", 350_001, 7), { code: 7, stdout });
 });
 
-test("the actual runner binds the validated layer before list/dispatch, with unchanged concurrency and post-cleanup enforcement", async () => {
+test("the actual runner binds the validated layer and the hosted mode before dispatch", async () => {
   const source = await fs.readFile(new URL("../../../tools/lightweight/run-quick-layer.mjs", import.meta.url), "utf8");
   const bind = source.indexOf("const { TEST_LAYER_BUDGET_MS, layerBudgetExitCode } = testLayerBudget(layerName);");
   const list = source.indexOf('argumentsGiven.includes("--list")');
@@ -86,8 +86,11 @@ test("the actual runner binds the validated layer before list/dispatch, with unc
   const pool = source.indexOf('measure("pool_cleanup"'), temp = source.indexOf('measure("temporary_cleanup"');
   for (const index of [bind, list, dispatch, gate, pool, temp]) assert.ok(index >= 0);
   assert.ok(bind < list && bind < dispatch); assert.ok(pool < gate && temp < gate);
-  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : 12;/);
-  assert.match(source, /const BUDGET_SECONDS = TEST_LAYER_BUDGET_MS \/ 1000;/);
+  assert.match(source, /const hostedCorrectness = process\.env\.GITHUB_ACTIONS === "true" && process\.env\.AP_LW_HOSTED_CORRECTNESS === "true";/);
+  assert.match(source, /const concurrency = option \? Number\(option\.slice\("--concurrency="\.length\)\) : hostedCorrectness \? 2 : 12;/);
+  assert.match(source, /const HOSTED_CORRECTNESS_BUDGET_MS = 40 \* 60_000;/);
+  assert.match(source, /const budgetMs = hostedCorrectness \? HOSTED_CORRECTNESS_BUDGET_MS : TEST_LAYER_BUDGET_MS;/);
+  assert.match(source, /hosted correctness budget; local timing gate not evaluated/);
   assert.equal((source.match(/testLayerBudget\(layerName\)/g) ?? []).length, 1);
   assert.equal((source.match(/process\.exitCode = layerBudgetExitCode\(process\.exitCode, elapsedMs\);/g) ?? []).length, 1);
 });
