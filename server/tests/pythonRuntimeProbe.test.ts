@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import fileSystem, { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -25,6 +25,22 @@ async function fixture(t: TestContext) {
   const expected = path.join(root, "venv space 中文", "Scripts", "python.exe");
   await mkdir(path.dirname(expected), { recursive: true });
   await writeFile(expected, "Synthetic interpreter-identity file, never executed.\n");
+  // These fixtures start at the bare-launcher candidate. The production
+  // application venv has priority, and CI installs it before this suite.
+  const appRoot = path.resolve(process.cwd(), "..");
+  const applicationCandidates = new Set([
+    path.join(appRoot, ".venv", "Scripts", "python.exe"),
+    path.join(appRoot, ".venv", "bin", "python"),
+  ]);
+  const realStat = fileSystem.stat;
+  const mock = t.mock.method(fileSystem, "stat", ((...args: Parameters<typeof realStat>) => {
+    if (typeof args[0] === "string" && applicationCandidates.has(args[0])) {
+      return Promise.reject(Object.assign(new Error("Application venv excluded from this launcher-only fixture"), { code: "ENOENT" }));
+    }
+    return realStat(...args);
+  }) as typeof realStat);
+  syncBuiltinESMExports();
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
   return { root, expected, storage: new StorageService() };
 }
 function mockProbes(t: TestContext, respond: (executable: string) => Reply) {
@@ -100,19 +116,22 @@ test("spawn errors and unsuccessful exits cannot turn a version-looking response
   assert.deepEqual(probes.calls.map(call => call.executable), ["py", "python", "python3"]);
 });
 
-test("the existing eight-second probe deadline kills a stalled candidate and proceeds without accepting late output", async t => {
+test("the existing eight-second probe deadline kills a stalled candidate and proceeds without accepting late output", { timeout: 10_000 }, async t => {
   const f = await fixture(t);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const probes = mockProbes(t, executable => executable === "py" ? { hang: true } : { stdout: payload(f.expected) });
   const pending = f.storage.getRuntimeInfo(true, f.root);
   await probes.spawned;
+  assert.equal(probes.calls[0].executable, "py", "tick the deadline only after the stalled launcher is in flight");
   t.mock.timers.tick(7_999);
   assert.equal(probes.calls[0].child.killed, false);
   t.mock.timers.tick(1);
   assert.equal(probes.calls[0].child.killed, true);
   const runtime = await pending;
   assert.equal(runtime.python.executable, f.expected);
+  assert.equal(runtime.python.source, "PATH");
   assert.deepEqual(probes.calls.map(call => call.executable), ["py", "python"]);
+  probes.calls[0].child.stdout.end(payload(f.expected));
   probes.calls[0].child.emit("close", 0);
   assert.equal(await f.storage.getRuntimeInfo(false, f.root), runtime);
 });

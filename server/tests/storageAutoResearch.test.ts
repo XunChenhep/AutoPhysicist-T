@@ -160,7 +160,7 @@ test("a completed program execution outranks a stale interrupted run", () => {
 });
 
 test("artifact recovery requires an explicit current-workflow pointer", () => {
-  const workspacePath = "C:\\workspace";
+  const workspacePath = path.resolve(os.tmpdir(), "autophysicist-artifact-recovery-fixture");
 
   assert.equal(resolveExplicitWorkflowArtifactPath(workspacePath, undefined), undefined);
   assert.equal(resolveExplicitWorkflowArtifactPath(workspacePath, "   "), undefined);
@@ -169,7 +169,7 @@ test("artifact recovery requires an explicit current-workflow pointer", () => {
       workspacePath,
       "autophysicist-output/session/artifact.json",
     ),
-    "C:\\workspace\\autophysicist-output\\session\\artifact.json",
+    path.join(workspacePath, "autophysicist-output", "session", "artifact.json"),
   );
 });
 

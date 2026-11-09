@@ -22,7 +22,7 @@ import type { V4ProviderRequest, V4Session, V4StageResult } from "../src/v4/type
 import type { V4ProgramPackage } from "../src/v4/programPackage.js";
 
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-  ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+  ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
 const originalCode = 'import json\nfrom pathlib import Path\nPath("result.json").write_text(json.dumps({"q": 2 * 3 + 1}) + "\\n", encoding="utf-8")\n';
 const correctedCode = originalCode.replace("2 * 3 + 1", "2 * 3");
 function request(s: V4Session): V4ProviderRequest {

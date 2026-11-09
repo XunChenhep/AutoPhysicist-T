@@ -16,7 +16,7 @@ import type { V4Artifact, V4Session } from "../src/v4/types.js";
 // Isolated bridge/scheduler fixtures: real bounded Python arithmetic, inert
 // scientific artifacts, and a controller persistence stub. No API or research run.
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-  ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+  ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
 const artifact = (id: string, kind: string, stageId: string, content: Record<string, unknown>, author: V4Artifact["author"] = "externally_supplied"): V4Artifact =>
   ({ id, kind, stageId, content, author, sha256: programArtifactHash(content) });
 async function fixture(t: TestContext, stageId: "program_execution" | "computation_review") {

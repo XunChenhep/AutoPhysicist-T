@@ -10,7 +10,7 @@ import { V4ExecutionStore, type V4ExecutionJournal } from "../src/v4/executionSt
 
 // Fixed local arithmetic fixtures only; no scientific package or provider is run.
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-  ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+  ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
 const id = "v4-program-amendment-execution-fixture";
 const source = (): V4ExecutionSource => ({ sessionId: id, stageId: "program_execution", inputFingerprint: executionHash("original-context"),
   packageArtifactId: "original-pdp", packageArtifactSha256: executionHash("original-pdp-content"), inputs: [], hardDeadlineAt: Date.now() + 60_000,

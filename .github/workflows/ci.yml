@@ -49,7 +49,7 @@ jobs:
       - name: Bind the selected interpreter to the test suites
         shell: pwsh
         run: |
-          $pythonExe = python -I -c 'import sys; print(sys.executable)'
+          $pythonExe = python -I -c 'import os, sys; print(os.path.realpath(sys.executable))'
           if ($LASTEXITCODE -ne 0 -or -not $pythonExe -or -not (Test-Path -LiteralPath $pythonExe -PathType Leaf)) {
             throw 'The configured Python executable could not be resolved.'
           }
@@ -87,8 +87,7 @@ jobs:
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
         run: npm run check:release
 
-      - name: Check recorded-path audit and self-test portability first
-        if: runner.os == 'Linux'
+      - name: Check path, interpreter and audit portability first
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}/server
         run: >-
           node --import tsx --test --test-concurrency=2
@@ -108,6 +107,18 @@ jobs:
           tests/lightweight/blindToolSelftestPacket.test.ts
           ../tools/tests/codex-process-postclose-cadence.test.mjs
           ../tools/tests/lightweight/blind-auto-codex.test.mjs
+          tests/researchContractInputConvergence.test.ts
+          tests/storageAutoResearch.test.ts
+          tests/pythonRuntimeProbe.test.ts
+          tests/v4Execution.test.ts
+          tests/v4ExecutionBridge.test.ts
+          tests/v4ExecutionOutputObservations.test.ts
+          tests/v4ExecutionRoutesBoundary.test.ts
+          tests/v4ManualResearchIntegration.test.ts
+          tests/v4ProgramAmendmentController.test.ts
+          tests/v4ProgramAmendmentExecution.test.ts
+          tests/v4ProgramAmendmentExecutionBridge.test.ts
+          tests/v4SupplementaryOutputReview.test.ts
 
       - name: Verify source, tests, and production builds
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
