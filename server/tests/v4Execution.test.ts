@@ -11,7 +11,7 @@ import { DEFAULT_OPERATION_TIMEOUT_MS } from "../../shared/workflow-timeouts.mjs
 
 // Only fixed trusted fixtures below are executed. No API code, installation, network or project workspace is used.
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-  ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+  ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
 const id = "v4-execution-fixture";
 const hash = (value: string) => executionHash(value);
 const baseSource = (code = "print('trusted fixture')\n"): V4ExecutionSource => ({

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { promises as fs } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -169,7 +170,8 @@ test("Literature preflight accepts only a valid unread Source identity and rejec
 
 test("HTTP complete computation chain: exact operator approval, real trusted toy execution bytes, same-key replay and authored report export", async t => {
   const f = await fixture(t);
-  const python = process.env.AUTOPHYSICIST_V4_TEST_PYTHON || (process.platform === "win32" ? "C:\\Python314\\python.exe" : "/usr/bin/python3");
+  const python = process.env.AUTOPHYSICIST_V4_TEST_PYTHON || execFileSync(process.platform === "win32" ? "python" : "python3",
+    ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
   await fs.access(python); // Deliberately fail, not silently skip the computation readiness gate.
   const execution = createExecutionBridge(f.controller, { rootPath: path.join(f.root, "executions"), pythonExecutable: python, limits: { timeoutMs: 10_000 } });
   const app = express(); app.use(express.json({ limit: "40mb" })); app.use("/api/v4", createV4Router(f.controller, { manualResearch: true, execution }));

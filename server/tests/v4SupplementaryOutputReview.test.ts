@@ -170,7 +170,7 @@ for (const imagePath of ["out/nested/figure.png", "outputs/figure.png"])
     rehash(preparation);
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "ap-v4-supplementary-"));
     const pythonExecutable = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-      ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+      ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
     const source: V4ExecutionSource = {
       sessionId: "v4-research-test", stageId: "program_execution", inputFingerprint: "a".repeat(64),
       packageArtifactId: preparation.id, packageArtifactSha256: preparation.sha256, inputs: [],

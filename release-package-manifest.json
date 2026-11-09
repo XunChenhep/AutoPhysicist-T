@@ -17,8 +17,8 @@
     },
     {
       "file": ".github/workflows/ci.yml",
-      "sha256": "ba72a61b339bd67658497432c35930a0a5a7d293a25af100a907bf034a13c932",
-      "byteLength": 7540
+      "sha256": "c5da0693133dac8781878ec57c95f12473623f73f6ba4c22c89e234634e95471",
+      "byteLength": 8116
     },
     {
       "file": ".gitignore",
@@ -5042,8 +5042,8 @@
     },
     {
       "file": "server/tests/pythonRuntimeProbe.test.ts",
-      "sha256": "06e7aad71d7e8e9e7dc7cc7995bee2930d7649fddd792f070076d6040f40e016",
-      "byteLength": 7819
+      "sha256": "dbbc278d33604e5e4e6c8956ddd3e358a4982a83561d5256f92ab2ab31161788",
+      "byteLength": 8928
     },
     {
       "file": "server/tests/releaseRequest.test.ts",
@@ -5072,8 +5072,8 @@
     },
     {
       "file": "server/tests/researchContractInputConvergence.test.ts",
-      "sha256": "bc7f63e98bdac33229269d5598ba0aa92085d7dfc87400b7a1a7690c37d28c4b",
-      "byteLength": 43192
+      "sha256": "be5067b4eedea5e11bae04ffb813578d3ce50e4891a2da462d76070423cf6b2a",
+      "byteLength": 43214
     },
     {
       "file": "server/tests/researchContractLedgerIndexAndDegradedMarker.test.ts",
@@ -5192,8 +5192,8 @@
     },
     {
       "file": "server/tests/storageAutoResearch.test.ts",
-      "sha256": "c2385a4204125d074fa959955c4a9191a540b5e1b1ccd9780ec6c50a42d56509",
-      "byteLength": 82460
+      "sha256": "d2e90abfdd77cd7a2fcb0e9983674266b8c0443602277015d87472701ee2a679",
+      "byteLength": 82528
     },
     {
       "file": "server/tests/storageProgramPlanAuthority.test.ts",
@@ -5617,13 +5617,13 @@
     },
     {
       "file": "server/tests/v4Execution.test.ts",
-      "sha256": "127d0a8ab33bfcfcd99c1f3278c8a2d61ed34fb53469a2870c8fba736c55b68d",
-      "byteLength": 40432
+      "sha256": "140e38bb8fe407a3c4ba89e4d18a3b866eab6bd01576b68bed6fc2fc213ea80f",
+      "byteLength": 40454
     },
     {
       "file": "server/tests/v4ExecutionBridge.test.ts",
-      "sha256": "f7cbc8026c469173ce4545a2ce736e991a6c6ecd1be0c008fa530117b81204c4",
-      "byteLength": 27550
+      "sha256": "ac2e87f663d2b15220ec3fcd31c15801aba595dce80482688ba6525073a9f710",
+      "byteLength": 27572
     },
     {
       "file": "server/tests/v4ExecutionConfigurationClient.test.ts",
@@ -5632,13 +5632,13 @@
     },
     {
       "file": "server/tests/v4ExecutionOutputObservations.test.ts",
-      "sha256": "d5f933cdb4d53d3c2d88c406c9ab7f09eea7785b9b5cae80e0ac3a6a8b5906c5",
-      "byteLength": 12453
+      "sha256": "1bdeca180630af1bd916642e9c9e04848ad3354a9a20e9c3ea21549b2ccb1347",
+      "byteLength": 12475
     },
     {
       "file": "server/tests/v4ExecutionRoutesBoundary.test.ts",
-      "sha256": "c872f41f9f016335040d9d924ef2a6285d70b82e11fae3400f5dd66a1d81807a",
-      "byteLength": 14059
+      "sha256": "487e8b433e396637f54cbcf748478f20720a3c6a9ff92566f43714766c46ba42",
+      "byteLength": 14081
     },
     {
       "file": "server/tests/v4ExecutionRuntimeBinding.test.ts",
@@ -5922,8 +5922,8 @@
     },
     {
       "file": "server/tests/v4ManualResearchIntegration.test.ts",
-      "sha256": "2f20a90e31cb686f5a7efed6a1113c6c8334dffe96149b0dfbb794d81a3f17a4",
-      "byteLength": 21713
+      "sha256": "6bbc9afdae602542a0719c40bda177126489c2f1b6fbfd418092526636419084",
+      "byteLength": 21890
     },
     {
       "file": "server/tests/v4ManualResearchProtocol.test.ts",
@@ -6082,18 +6082,18 @@
     },
     {
       "file": "server/tests/v4ProgramAmendmentController.test.ts",
-      "sha256": "793d260cf1986611bdc3eabcd2c18ffdfde6d29addc6d0b2dd3c9034521df7eb",
-      "byteLength": 25686
+      "sha256": "45bfac853821c4f200435ba8c1e4804bce55dade2b283bed8976453fe5e41972",
+      "byteLength": 25708
     },
     {
       "file": "server/tests/v4ProgramAmendmentExecution.test.ts",
-      "sha256": "91b0a0e25d7a67f6d2248ac6b2cbd86de4cebb8865a7b52af71671adf45b101c",
-      "byteLength": 9090
+      "sha256": "1c7f775330b790913334a2b728698fc1863b16f220177fe5a9d36131fab8cd28",
+      "byteLength": 9112
     },
     {
       "file": "server/tests/v4ProgramAmendmentExecutionBridge.test.ts",
-      "sha256": "20492cb0b0bbdc27e5028765cc318c5d8d45043fd1fea63a83ac7e1d244c4a9d",
-      "byteLength": 9735
+      "sha256": "e5b40407a4941b916047e0b1a94fcc5b242732ba10b297eb4bc599dea3a81b03",
+      "byteLength": 9757
     },
     {
       "file": "server/tests/v4ProgramReliabilityGuidance.test.ts",
@@ -6377,8 +6377,8 @@
     },
     {
       "file": "server/tests/v4SupplementaryOutputReview.test.ts",
-      "sha256": "8b73fcadaf2d9db7669298d1de0c11f195fb4d6fb6f7d353b88c8d4414081ffb",
-      "byteLength": 20163
+      "sha256": "b7a8efc2237d426de9b3ebaaacba40b7f1373a24878c78c80fab2b406afc675d",
+      "byteLength": 20185
     },
     {
       "file": "server/tests/v4SuppliedTheoryPayload.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "70712458999c8cd0af0f71c2a0e6642ea8a5ef699a6f4fd65bdd3ba579363826"
+  "manifestSha256": "68da4e238d0b853695fd9ad0d61f55c1862f7f07ca190d1486e2c953b027fd36"
 }

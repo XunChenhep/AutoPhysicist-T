@@ -199,6 +199,7 @@ test("buildIdeaReportSelectionProjection retains constituents without companions
 });
 
 test("the rejected-artifact record copies the API-authored artifact verbatim and the sidecar path is stage-keyed", () => {
+  const sidecarOptions = { sessionId: "session-1", workspacePath: path.resolve(os.tmpdir(), "autophysicist-rejected-artifact-fixture") };
   const authored = { artifactJson: { nested: [1, 2, { deep: "value" }] }, viability: "journal_candidate" };
   const record = buildWorkflowRejectedArtifactJsonRecord({
     stageLabel: RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL,
@@ -232,8 +233,8 @@ test("the rejected-artifact record copies the API-authored artifact verbatim and
   assert.equal(resolveWorkflowRejectedArtifactStageLabel(`${RESEARCH_CONTRACT_CLAIM_EVIDENCE_STAGE_LABEL} [API artifact completeness repair]`), RESEARCH_CONTRACT_CLAIM_EVIDENCE_STAGE_LABEL);
   assert.equal(resolveWorkflowRejectedArtifactStageLabel(RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL), RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL);
   assert.equal(
-    resolveWorkflowRejectedArtifactJsonPath(`${RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL} [envelope repair]`, { sessionId: "session-1", workspacePath: "C:/workspace" }),
-    resolveWorkflowRejectedArtifactJsonPath(RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL, { sessionId: "session-1", workspacePath: "C:/workspace" }),
+    resolveWorkflowRejectedArtifactJsonPath(`${RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL} [envelope repair]`, sidecarOptions),
+    resolveWorkflowRejectedArtifactJsonPath(RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL, sidecarOptions),
     "an envelope-repair round resolves to the base stage's sidecar",
   );
   assert.deepEqual(record.issues, ["defect one", "defect two"]);
@@ -241,13 +242,11 @@ test("the rejected-artifact record copies the API-authored artifact verbatim and
   assert.notEqual(record.apiAuthoredArtifactJson, authored, "the record holds a copy, not the live object");
   assert.equal((record.acceptedCandidateArtifactJson as Record<string, unknown>).engineField, "materialized");
 
-  const sidecar = resolveWorkflowRejectedArtifactJsonPath(RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL, {
-    sessionId: "session-1",
-    workspacePath: "C:/workspace",
-  });
+  const sidecar = resolveWorkflowRejectedArtifactJsonPath(RESEARCH_CONTRACT_TARGET_DEFINITION_STAGE_LABEL, sidecarOptions);
   assert.equal(
-    sidecar.replace(/\\/g, "/"),
-    `C:/workspace/autophysicist-output/session-1/call-inputs/rejected-artifacts/research-contract-target-definition/${REJECTED_ARTIFACT_JSON_FILE_NAME}`,
+    sidecar,
+    path.join(sidecarOptions.workspacePath, "autophysicist-output", "session-1", "call-inputs", "rejected-artifacts",
+      "research-contract-target-definition", REJECTED_ARTIFACT_JSON_FILE_NAME),
   );
   // The two Research Contract stages lead the table; the four data stages follow (M2-P0), and
   // Manuscript Review closes it (M4: identity bound to the tex/bib/plan SHA-256s).

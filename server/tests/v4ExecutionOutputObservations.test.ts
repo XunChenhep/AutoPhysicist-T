@@ -10,7 +10,7 @@ import { executionHash, executionCanonical } from "../src/v4/programPackage.js";
 
 // Fixed trusted fixtures only: no scientific program, network, installation or real run store.
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
-  ["-I", "-c", "import sys; print(sys.executable)"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+  ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
 const id = "v4-resource-observation-fixture";
 type InventoryInspection = { inventory(work: string, scope: V4ExecutionScope, liveMonitor?: boolean,
   observe?: (sample: V4ExecutionInventoryObservation) => void): Promise<unknown> };
