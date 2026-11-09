@@ -54,6 +54,18 @@ test("release browser runner preserves preexisting registry and output rather th
   await assert.rejects(assertVirginRunnerRoot(options, options.expectedAppRoot), /Existing evidence/);
 });
 
+test("release browser runner resolves a clone path alias and still refuses links below the clone", async t => {
+  const options = await fixture(t);
+  const alias = path.join(path.dirname(options.expectedAppRoot), "clone-alias");
+  const linkType = process.platform === "win32" ? "junction" : "dir";
+  await fs.symlink(options.expectedAppRoot, alias, linkType);
+  const aliased = { ...options, expectedAppRoot: alias, output: path.join(alias, "output", "qa", "browser") };
+  const safe = await assertVirginRunnerRoot(aliased, options.expectedAppRoot);
+  assert.equal(safe.output, path.join(await fs.realpath(options.expectedAppRoot), "output", "qa", "browser"));
+  await fs.symlink(options.sourceRoot, path.join(options.expectedAppRoot, "output"), linkType);
+  await assert.rejects(assertVirginRunnerRoot(aliased, options.expectedAppRoot), /symbolic link/);
+});
+
 test("release browser runner probes only canonical loopback and never closes an occupied listener", async () => {
   const seen = [];
   const factory = occupied => () => {
