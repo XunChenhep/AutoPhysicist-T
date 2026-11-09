@@ -16,7 +16,8 @@ jobs:
   verify:
     name: Clean-release verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The hosted Windows quick layer alone takes about 38 minutes on two CPUs.
+    timeout-minutes: 100
     strategy:
       fail-fast: false
       matrix:
