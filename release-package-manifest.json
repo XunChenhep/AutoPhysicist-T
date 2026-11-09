@@ -2727,8 +2727,8 @@
     },
     {
       "file": "server/tests/lightweight/authorFailureBridge.test.ts",
-      "sha256": "74dc269bc3dd06676d78c334c1d0e316004b857ae2396644235bdf468fc4dbb3",
-      "byteLength": 25617
+      "sha256": "5f2d3696ad44076212cebb2e06185bd7a82237a9d6b5e7e84de6f308600c867e",
+      "byteLength": 26210
     },
     {
       "file": "server/tests/lightweight/authors.snapshot.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "25cff846855e3f1eaa2334b546301a14d888341bed0c174ffef106ef586704dd"
+  "manifestSha256": "0060f0769a87678f12916059c4a718cf93106fd72fc8ff12f5709739454e5940"
 }

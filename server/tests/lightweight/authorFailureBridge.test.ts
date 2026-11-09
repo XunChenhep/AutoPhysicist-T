@@ -62,14 +62,23 @@ async function fixture(t: TestContext, setup: { diagnostic?: boolean; callTimeou
   beforeRemoval(root, async () => { await engine.stop(); await advancing; });
   const seen = new Set<string>();
   async function receive(number: number) {
-    let requestName: string | undefined;
+    let received: { requestName: string; relayBytes: Buffer; wire: { id: string; request: { messages: { content: string }[] } } } | undefined;
     await waitFor(async () => {
-      requestName = (await fs.readdir(path.join(relay.runtime, "inbox"))).find(name => /^req-\d+\.json$/.test(name) && !seen.has(name));
-      return Boolean(requestName);
+      const requestName = (await fs.readdir(path.join(relay.runtime, "inbox"))).find(name => /^req-\d+\.json$/.test(name) && !seen.has(name));
+      if (!requestName) return false;
+      // The relay's filename can be listed before the complete JSON is written.
+      const relayBytes = await fs.readFile(path.join(relay.runtime, "inbox", requestName)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (relayBytes?.at(-1) !== 10) return false;
+      try { received = { requestName, relayBytes, wire: JSON.parse(relayBytes.toString("utf8")) }; }
+      catch (error) { if (error instanceof SyntaxError) return false; throw error; }
+      return true;
     }, 15_000);
-    seen.add(requestName!);
-    const relayBytes = await fs.readFile(path.join(relay.runtime, "inbox", requestName!));
-    const wire = JSON.parse(relayBytes.toString("utf8"));
+    assert.ok(received);
+    const { requestName, relayBytes, wire } = received;
+    seen.add(requestName);
     const state = await readState(root), callId = state.openCall!.callId, meta = await readMeta(root, callId);
     assert.equal(meta.status, "sent"); assert.equal(meta.technicalRescue, undefined);
     const request = Buffer.from(wire.request.messages[0].content, "utf8");
