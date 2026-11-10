@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "e9c3a49d85a8b7013c472160f0ab801a5647031e8c8d042b77612c06f510e706",
+  "releaseFingerprint": "54dc12caceb7dc0d6ad8e7bbabab09169775572143bd3139905aa15cafc96d44",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "1cf6983aed92c5af144257e8dc83a7b4ecbf03bc0fce281aba457b9179be1993",
+      "sha256": "910a9568a6e57e6b1710b303287c93262af22a5036de7cc06941cc86c800b7da",
       "byteLength": 890
     },
     {
@@ -6987,7 +6987,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "35a352051fd1e6b1ef3c1e4b2fac3e833550737a2e534039a88aa4a1c2181d19",
+      "sha256": "b71681bbb25c80915dbc29ad1b3300d0bfa6c98a422ee8fa5a9b8348a7f89e92",
       "byteLength": 887
     },
     {
@@ -7767,8 +7767,8 @@
     },
     {
       "file": "tools/run-release-browser.mjs",
-      "sha256": "2b29a10536aa740c96dc3c5e43cd43fbb585e33dcb2518abd1444d6063b5dba7",
-      "byteLength": 11473
+      "sha256": "85f6f3d18d1ccd7253a5f06ea03074d91933904f56916720f772254f19f067a4",
+      "byteLength": 11775
     },
     {
       "file": "tools/source-presentation-qa-20260914.ts",
@@ -8192,8 +8192,8 @@
     },
     {
       "file": "tools/tests/release-browser-runner.test.mjs",
-      "sha256": "3cdf94270e9813418fdea37b72a23efbfd01a15fe4d5194f097c86edf941fc03",
-      "byteLength": 9057
+      "sha256": "6738934c89486da6faebe13c25e425aa8ce8c47631fac0b4c55cd3eabffcc437",
+      "byteLength": 10854
     },
     {
       "file": "tools/tests/release-browser-smoke.test.mjs",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "692cecbefa736ff113f61aca012db840f90fb79fee1bca3b53ed1eac735a7ef3"
+  "manifestSha256": "c919b2ab99994fda7b947d36fca6687de1504a6a9ea17f66914f584c1c2e7fe6"
 }

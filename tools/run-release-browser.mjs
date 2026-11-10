@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { LOCAL_RUNTIME } from "../shared/local-runtime.mjs";
 import { FRONTEND_RELEASE_CONTRACT } from "../shared/release-contract.generated.mjs";
 import { assertReleaseCompatibility } from "../shared/release-contract.mjs";
+import { readFrontendSnapshot } from "./frontend-snapshot.mjs";
 
 const moduleRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const inside = (root, target) => { const relative = path.relative(root, target); return relative && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
@@ -44,10 +45,11 @@ export async function assertVirginRunnerRoot(options, scriptRoot = moduleRoot) {
     if (await fs.lstat(path.join(root, name)).then(() => true, error => { if (error.code === "ENOENT") return false; throw error; }))
       throw new Error("Existing local configuration is never overwritten or seeded away for a release test.");
   }
-  for (const name of ["release-package-manifest.json", "server/dist/index.js", "node_modules/vite/bin/vite.js", "tools/release-browser-smoke.mjs"]) {
+  for (const name of ["release-package-manifest.json", "server/dist/index.js", "tools/stable-frontend.mjs", "tools/release-browser-smoke.mjs"]) {
     const stat = await fs.lstat(path.join(root, name));
     if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(`Missing regular fresh-clone release input: ${name}`);
   }
+  await readFrontendSnapshot(path.join(root, "dist"), FRONTEND_RELEASE_CONTRACT.fingerprint);
   return { ...options, expectedAppRoot: root, sourceRoot, output };
 }
 
@@ -134,7 +136,9 @@ export async function runReleaseBrowser(options) {
     AP_ALLOW_UNSANDBOXED_MODEL_TERMINAL: "false" };
   delete environment.AUTOPHYSICIST_V4_PYTHON;
   const definitions = [{ name: "backend", cwd: path.join(safe.expectedAppRoot, "server"), args: ["dist/index.js"], env: environment },
-    { name: "frontend", cwd: safe.expectedAppRoot, args: ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(LOCAL_RUNTIME.frontendPort), "--strictPort"], env: environment }];
+    { name: "frontend", cwd: safe.expectedAppRoot, args: [path.join(safe.expectedAppRoot, "tools/stable-frontend.mjs"),
+      "--root", safe.expectedAppRoot, "--port", String(LOCAL_RUNTIME.frontendPort),
+      "--backend-port", String(LOCAL_RUNTIME.backendPort), "--expected-release", FRONTEND_RELEASE_CONTRACT.fingerprint], env: environment }];
   const receipt = { schemaVersion: "autophysicist-release-browser-runner-v1", projectRoot: safe.expectedAppRoot, sourceRoot: safe.sourceRoot,
     startedAt: new Date().toISOString(), status: "failed", heartbeatDisabled: true, modelRegistrySeeded: false, owned: [],
     limitations: ["Synthetic draft/UI acceptance only. No model generation, external retrieval, research execution or journal assessment is authorized."] };
