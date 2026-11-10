@@ -17,12 +17,14 @@ import type { V4Artifact } from "../src/v4/types.js";
 
 const python = process.env.AP_V4_TEST_PYTHON ?? execFileSync(process.platform === "win32" ? "python" : "python3",
   ["-I", "-c", "import os, sys; print(os.path.realpath(sys.executable))"], { encoding: "utf8", timeout: 10_000, windowsHide: true }).trim();
+// Leave time for durable journal publication and the replay/cancellation requests on hosted Windows.
+const hostedWindows = process.platform === "win32" && process.env.GITHUB_ACTIONS === "true" && process.env.AP_LW_HOSTED_CORRECTNESS === "true";
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (value !== null && typeof value === "object") return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`;
   return JSON.stringify(value) ?? "null";
 }
-async function fixture(t: TestContext, code = "import time\nprint('trusted controlled sleep',flush=True)\ntime.sleep(10)\n") {
+async function fixture(t: TestContext, code = `import time\nprint('trusted controlled sleep',flush=True)\ntime.sleep(${hostedWindows ? 60 : 10})\n`) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "ap-v4-execution-http-"));
   const store = new V4SessionStore(path.join(root, "sessions"));
   let calls = 0;
@@ -36,7 +38,7 @@ async function fixture(t: TestContext, code = "import time\nprint('trusted contr
   const ready = structuredClone(first); ready.stageId = "program_execution"; ready.revision++;
   ready.stages.program_data_preparation.status = "accepted"; ready.stages.program_data_preparation.acceptedArtifactIds = [pkg.id]; ready.artifacts.push(pkg);
   await store.commit(ready.id, first.revision, ready);
-  const bridge = createExecutionBridge(controller, { rootPath: path.join(root, "execution"), pythonExecutable: python, limits: { timeoutMs: 5000 } });
+  const bridge = createExecutionBridge(controller, { rootPath: path.join(root, "execution"), pythonExecutable: python, limits: { timeoutMs: hostedWindows ? 30_000 : 5000 } });
   const app = express(); app.use(express.json({ limit: "128kb" }));
   app.use("/api/v4", createV4Router(controller, { manualResearch: true, execution: bridge }));
   app.use((error: Error, _request: express.Request, response: express.Response, next: express.NextFunction) => {
@@ -65,7 +67,7 @@ async function fixture(t: TestContext, code = "import time\nprint('trusted contr
     const scopeResponse = await request("/execution/prepare", {}); assert.equal(scopeResponse.status, 200);
     const scope = await scopeResponse.json();
     const running = request("/execution/run", { requestId: "trusted-http-run", scopeSha256: scope.scopeSha256, approved: true, riskAcknowledgement: "host_execution_not_sandboxed" });
-    const deadline = Date.now() + 3500;
+    const deadline = Date.now() + (hostedWindows ? 15_000 : 3500);
     while ((await bridge.read(ready.id))?.attempts[0].status !== "running") {
       if (Date.now() >= deadline) throw new Error("Trusted HTTP fixture did not begin.");
       await new Promise(resolve => setTimeout(resolve, 10));
