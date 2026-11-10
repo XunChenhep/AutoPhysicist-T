@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assertPortsAvailable, assertVirginRunnerRoot, parseRunnerArguments, withOwnedServices } from "../run-release-browser.mjs";
+import { writeFrontendSnapshotManifest } from "../frontend-snapshot.mjs";
+import { FRONTEND_RELEASE_CONTRACT } from "../../shared/release-contract.generated.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 function fakeChild(pid) {
@@ -17,9 +19,12 @@ async function fixture(t) {
   const parent = await fs.mkdtemp(path.join(os.tmpdir(), "v4-browser-runner-test-"));
   const clone = path.join(parent, "clone"), sourceRoot = path.join(parent, "original");
   await fs.mkdir(clone); await fs.mkdir(sourceRoot);
-  for (const file of ["release-package-manifest.json", "server/dist/index.js", "node_modules/vite/bin/vite.js", "tools/release-browser-smoke.mjs"]) {
+  for (const file of ["release-package-manifest.json", "server/dist/index.js", "tools/stable-frontend.mjs", "tools/release-browser-smoke.mjs",
+    "dist/index.html", "dist/assets/main.js"]) {
     await fs.mkdir(path.dirname(path.join(clone, file)), { recursive: true }); await fs.writeFile(path.join(clone, file), "synthetic runner guard fixture only");
   }
+  await fs.writeFile(path.join(clone, "dist/release-contract.json"), JSON.stringify(FRONTEND_RELEASE_CONTRACT));
+  await writeFrontendSnapshotManifest(path.join(clone, "dist"), FRONTEND_RELEASE_CONTRACT);
   t.after(async () => {
     assert.equal(path.dirname(parent), path.resolve(os.tmpdir())); assert.match(path.basename(parent), /^v4-browser-runner-test-/);
     await fs.rm(parent, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
@@ -66,6 +71,18 @@ test("release browser runner resolves a clone path alias and still refuses links
   await assert.rejects(assertVirginRunnerRoot(aliased, options.expectedAppRoot), /symbolic link/);
 });
 
+test("release browser runner verifies built assets and their release before starting services", async t => {
+  const options = await fixture(t), directory = path.join(options.expectedAppRoot, "dist");
+  await assertVirginRunnerRoot(options, options.expectedAppRoot);
+  await fs.writeFile(path.join(directory, "assets/main.js"), "changed build bytes");
+  await assert.rejects(assertVirginRunnerRoot(options, options.expectedAppRoot), /snapshot file failed verification/);
+  const otherRelease = { ...FRONTEND_RELEASE_CONTRACT, fingerprint: "0".repeat(64) };
+  await fs.writeFile(path.join(directory, "release-contract.json"), JSON.stringify(otherRelease));
+  await writeFrontendSnapshotManifest(directory, otherRelease);
+  await assert.rejects(assertVirginRunnerRoot(options, options.expectedAppRoot), /snapshot does not match/);
+  assert.equal(await fs.stat(path.join(options.expectedAppRoot, ".runtime")).then(() => true, () => false), false);
+});
+
 test("release browser runner probes only canonical loopback and never closes an occupied listener", async () => {
   const seen = [];
   const factory = occupied => () => {
@@ -80,7 +97,7 @@ test("release browser runner probes only canonical loopback and never closes an 
 });
 
 test("release browser runner finally stops only tracked children on success and browser failure", async () => {
-  const definitions = [{ name: "backend", cwd: "/clone/server", args: ["dist/index.js"], env: {} }, { name: "frontend", cwd: "/clone", args: ["vite.js"], env: {} }];
+  const definitions = [{ name: "backend", cwd: "/clone/server", args: ["dist/index.js"], env: {} }, { name: "frontend", cwd: "/clone", args: ["tools/stable-frontend.mjs"], env: {} }];
   for (const failing of [false, true]) {
     const children = [], calls = [];
     const run = withOwnedServices(definitions, async owned => { assert.equal(owned.length, 2); if (failing) throw new Error("synthetic browser failure"); return "finished"; },
@@ -103,6 +120,10 @@ test("release browser runner startup failure and pre-cancellation cannot leave a
 test("release browser runner and CI keep isolated actual defaults, fixed versions, clone-only verification and no legacy service cleanup", async () => {
   const code = await fs.readFile(path.join(root, "tools/run-release-browser.mjs"), "utf8"), ci = await fs.readFile(path.join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(code, /AP_AUTO_RESEARCH_HEARTBEAT_MS: "0"/); assert.match(code, /await import\("\.\/release-browser-smoke\.mjs"\)/);
+  assert.match(code, /path\.join\(safe\.expectedAppRoot, "tools\/stable-frontend\.mjs"\)/);
+  assert.match(code, /"--root", safe\.expectedAppRoot, "--port", String\(LOCAL_RUNTIME\.frontendPort\)/);
+  assert.match(code, /"--backend-port", String\(LOCAL_RUNTIME\.backendPort\), "--expected-release", FRONTEND_RELEASE_CONTRACT\.fingerprint/);
+  assert.doesNotMatch(code, /node_modules\/vite\/bin\/vite\.js|--strictPort/);
   assert.doesNotMatch(code, /taskkill|Stop-Process|process\.kill\(|models\.json[^\n]*writeFile|live-api-relay/);
   assert.match(ci, /node-version: 24\.16\.0/); assert.match(ci, /python-version: 3\.14\.5/);
   assert.match(ci, /prepare-clean-release\.mjs --parent \$env:RUNNER_TEMP/);

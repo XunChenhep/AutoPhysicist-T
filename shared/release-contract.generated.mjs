@@ -3,7 +3,7 @@ export const FRONTEND_RELEASE_CONTRACT = Object.freeze({
   "schemaVersion": "autophysicist-release-contract-v1",
   "application": "autophysicist",
   "packageVersion": "0.1.0",
-  "sourceFingerprint": "89815f37bc12e7f34800eeff4e6e71219854102bcc4d6d13a6cbb89ae5cdc69b",
+  "sourceFingerprint": "25bf5118455d5bc8c217af7c93ca08b8b30f26f12cb2e19964f0f4272f215604",
   "workflowFingerprint": "5d20ce7094fb34a00136dc82b84f1cede3214eb0a75b5a316209a49872c94a3b",
   "capacityFingerprint": "dc542c4325dc394cdeb95c3b5aa0accfd85614e4a43814b9500d9df99ce9cd9a",
   "modelCapacity": {
@@ -15,5 +15,5 @@ export const FRONTEND_RELEASE_CONTRACT = Object.freeze({
     "httpJsonBytes": 67108864
   },
   "sourceFileCount": 543,
-  "fingerprint": "e9c3a49d85a8b7013c472160f0ab801a5647031e8c8d042b77612c06f510e706"
+  "fingerprint": "54dc12caceb7dc0d6ad8e7bbabab09169775572143bd3139905aa15cafc96d44"
 });
