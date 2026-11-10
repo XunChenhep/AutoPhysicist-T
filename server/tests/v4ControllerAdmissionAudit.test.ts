@@ -9,7 +9,11 @@ import { providedResearchTestResult } from "./helpers/v4ResearchFixture.js";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-test("current public creation and local intake: malformed Digest gets one real same-stage correction without replacing history", { timeout: 20_000 }, async t => {
+test("current public creation and local intake: malformed Digest gets one real same-stage correction without replacing history", {
+  // This first real-storage round trip includes creation, correction, and restart reads.
+  timeout: process.platform === "win32" && process.env.GITHUB_ACTIONS === "true" && process.env.AP_LW_HOSTED_CORRECTNESS === "true"
+    ? 40_000 : 20_000,
+}, async t => {
   const f = await controllerAuditFixture(t);
   let state = await f.step(f.controller, f.created);
   assert.equal(state.stageId, "source_resolution_digest");

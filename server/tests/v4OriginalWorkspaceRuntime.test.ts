@@ -82,6 +82,9 @@ function answerFor(session: V4Session): FixtureAnswer {
 const wire = (answer: FixtureAnswer) => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: "stop" }],
   usage: { prompt_tokens: 11, completion_tokens: 22 } }), { status: 200 });
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(done => { resolve = done; }); return { promise, resolve }; }
+// Hosted Windows has slower durable writes under the full suite. These are test watchdogs only.
+const hostedWindowsCorrectness = process.platform === "win32" && process.env.GITHUB_ACTIONS === "true" && process.env.AP_LW_HOSTED_CORRECTNESS === "true";
+const hostedLifecycleWatchdogMs = hostedWindowsCorrectness ? 30_000 : 5_000;
 async function bounded<T>(promise: Promise<T>, milliseconds = 5000): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   try { return await Promise.race([promise, new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error(`Offline runtime test exceeded ${milliseconds} ms.`)), milliseconds); })]); }
@@ -342,7 +345,7 @@ test("workspace runtime: HTTP 402 stops unbounded Auto at the failed checkpoint 
     const before = await f.controller.read(id), priorCalls = f.requests.length;
     const raw = JSON.stringify({ error: { code: "InsufficientBalance", message: "Synthetic balance refusal; secret-fixture-value must stay private." } });
     f.setSend(async () => new Response(raw, { status: 402 }));
-    await f.action(id, { action: "auto", enabled: true }); await bounded(f.runtime.settle(id));
+    await f.action(id, { action: "auto", enabled: true }); await bounded(f.runtime.settle(id), hostedLifecycleWatchdogMs);
     const stopped = await f.runtime.read(id), state = stopped.session!, transport = await f.driver.read(id);
     assert.equal(state.stageId, stageId); assert.equal(state.status, "paused"); assert.equal(state.forwardOperatorPaused, true);
     assert.equal(state.terminal, null); assert.equal(state.activeAttemptId, null); assert.equal(state.activeCommandKey, null);
@@ -433,10 +436,9 @@ test("workspace runtime: Auto completes a bounded synthetic no-calculation chain
     category: "literature_document", title: "Synthetic comparator, not a real paper", fileName: "method.txt", mediaType: "text/plain", accessLevel: "full_text", observedAt: "2026-09-08T00:00:00Z",
     contentBase64: Buffer.from("Synthetic test comparison of exact q=2r; not real literature evidence.").toString("base64") }) });
   await f.action(id, { action: "auto", enabled: true });
-  // This case runs twenty complete durable calls, not one provider request. Under the
-  // full parallel Windows suite the prior 180 s watchdog expired at Final Report,
-  // after 19 calls with no workflow issues. Production budgets/timeouts are unchanged.
-  const done = await f.settle(id, 300_000); session = done.session!;
+  // The 18 synthetic calls include durable state transitions and verification. The hosted
+  // Windows watchdog allows for cumulative slow I/O without changing runtime budgets.
+  const done = await f.settle(id, hostedWindowsCorrectness ? 1_200_000 : 300_000); session = done.session!;
   assert.equal(session.terminal?.kind, "manuscript_candidate"); assert.equal(session.terminal?.publicationReady, false);
   assert.equal(session.totalRequests, 18); assert.equal(f.requests.length, 18); assert.equal(done.runtime.autoResearchEnabled, false); // empty-contract data stages are mechanical
   const manuscript = f.requests.find(item => item.session.stageId === "manuscript_draft"); assert(manuscript);
@@ -461,11 +463,11 @@ test("workspace runtime: Pause stops Auto and a provider ignoring cancellation c
   const f = await fixture(t), uploaded = await f.draft(), id = uploaded.draft!.id;
   const began = deferred<void>(), release = deferred<Response>(); let late: FixtureAnswer | undefined;
   f.setSend(async session => { late = answerFor(session); began.resolve(); return release.promise; });
-  await f.action(id, { action: "auto", enabled: true }); await bounded(began.promise);
+  await f.action(id, { action: "auto", enabled: true }); await bounded(began.promise, hostedLifecycleWatchdogMs);
   await f.runtime.action(id, { action: "pause" });
   const paused = (await f.runtime.read(id)).session!;
   assert.equal(paused.status, "paused"); assert.equal((await f.runtime.read(id)).runtime.autoResearchEnabled, false);
-  release.resolve(wire(late!)); await bounded(f.runtime.settle(id));
+  release.resolve(wire(late!)); await bounded(f.runtime.settle(id), hostedLifecycleWatchdogMs);
   assert.deepEqual((await f.runtime.read(id)).session, paused); assert.equal(f.requests.length, 1);
   assert.notEqual(paused.stages.source_resolution_digest.status, "accepted");
   assert.equal((await f.driver.read(id)).binding?.enabled, false);
