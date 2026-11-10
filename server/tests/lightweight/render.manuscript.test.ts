@@ -79,7 +79,7 @@ $$E = m c^2$$
 
 test("FP-MS01 a Markdown manuscript is a single-column REVTeX article with the title from a top-level heading at its start, the abstract and references from their sections, the task's authors, and workflow notice kept outside its body (M13a B2, TeX level)", () => {
   const tex = markdownManuscriptTex(DRAFT, [AUTHOR]);
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
   assert.ok(tex.startsWith("% APS REVTeX 4.2, single-column manuscript layout. No acceptance or submission is implied.\n\\documentclass[aps,prd,onecolumn,10pt,tightenlines,superscriptaddress,amsmath,amssymb,nofootinbib]{revtex4-2}\n"));
   assert.ok(tex.includes("\\title{Sensitivity of a constructed quantity to a scale}"));
   assert.ok(tex.includes("\\author{Saved Author}\n\\thanks{Email: mail-field-of-the-author}\n\\affiliation{Saved Institute, Saved Address}"));
@@ -324,7 +324,8 @@ test("FP-MS02 task author snapshot drives the byline, affiliation, email and lin
 test("FP-MS04 figures embed exact task files with provenance: an image reference of a Markdown manuscript that names a PNG or JPEG of this task is copied byte for byte as figure-<sha256> and typeset as a figure with its text as caption (its reference taken out of the text), listed with the file's registration and the execution record of the run that wrote it; the v4 fields stay null and no Recorded illustration line is added (decision D16); a reference that cannot be embedded stays as written and is listed with why; the image decoder is the v4 original's (M13a B3)", async t => {
   const png = syntheticPng(6, 5);
   const record = "run/executions/exec-00000000-0000-4000-8000-0000000000aa/record.json";
-  const body = ["# Figures of a fixture", "", "## Results", "", "![Output of the program](working/plot.png)", "", "Text between.", "",
+  const caption = String.raw`Output of the program for \(a_{m+1}\), reference_id, and $Q/R_2$.`;
+  const body = ["# Figures of a fixture", "", "## Results", "", `![${caption}](working/plot.png)`, "", "Text between.", "",
     "![Missing](working/none.png) and ![Not an image](uploads/notes.txt) and ![Outside](../secret.png)", "", "```", "![In code](working/plot.png)", "```", ""].join("\n");
   const { root } = await constructedManuscriptTask(t, { stageId: "manuscript_draft", body,
     taskFiles: [{ path: "working/plot.png", content: png }, { path: "uploads/notes.txt", content: "notes\n" }],
@@ -336,7 +337,7 @@ test("FP-MS04 figures embed exact task files with provenance: an image reference
   assert.deepEqual(await fs.readFile(path.join(root, attempt.sourceDirectory!, `figure-${sha}.png`)), png);
   const [plot, missing, text, outside] = attempt.figures!;
   assert.deepEqual([plot.status, plot.path, plot.fileName, plot.sha256, plot.mediaType, plot.width, plot.height, plot.caption],
-    ["embedded", "working/plot.png", `figure-${sha}.png`, sha, "image/png", 6, 5, "Output of the program"]);
+    ["embedded", "working/plot.png", `figure-${sha}.png`, sha, "image/png", 6, 5, caption]);
   assert.deepEqual(plot.source, { kind: "task_file", origin: "program_output", requestedBy: "model", fileId: "file-00000000-0000-4000-8000-0000000000aa", registeredAt: "2026-10-04T08:00:00.000Z",
     registeredSha256: sha, matchesRegistration: true, execution: { recordPath: record, execId: "exec-00000000-0000-4000-8000-0000000000aa" }, note: null });
   for (const figure of attempt.figures!)
@@ -347,9 +348,10 @@ test("FP-MS04 figures embed exact task files with provenance: an image reference
   assert.equal(attempt.figures!.length, 4, "a reference inside fenced code is code, not a figure");
   assert.deepEqual((await readJson<{ figures: unknown[] }>(root, `${path.posix.dirname(attempt.sourceDirectory!)}/figures.json`)).figures, attempt.figures);
   const tex = input!.tex;
-  assert.ok(tex.includes(`\\includegraphics[width=0.70\\textwidth,height=0.42\\textheight,keepaspectratio]{figure-${sha}.png}\n\\caption{Output of the program}`));
+  assert.ok(tex.includes(`\\includegraphics[width=0.70\\textwidth,height=0.42\\textheight,keepaspectratio]{figure-${sha}.png}\n`
+    + String.raw`\caption{Output of the program for \(a_{m+1}\), reference\_id, and \(Q/R_2\).}`));
   assert.ok(!tex.includes("Recorded illustration"));
-  assert.ok(!/!\\?\[Output of the program\]/.test(tex), "the embedded reference is not printed as text");
+  assert.ok(!/!\\?\[Output of the program/.test(tex), "the embedded reference is not printed as text");
   assert.ok(tex.includes("Missing") && tex.includes("working/none.png"), "a reference that is not embedded stays as written");
   assert.ok(attempt.warnings?.some(item => item.startsWith("The image \"working/none.png\" was not embedded: no such file in this task.")));
   // The decoder is a copy of the v4 original's: the same answers for the same bytes.

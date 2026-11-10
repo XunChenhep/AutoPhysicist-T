@@ -600,7 +600,7 @@ interface ToolRoundsMaterial { heading: string; pieces: (string | ToolOutputItem
  * per-call inventory. Preserve the exact descriptor in its existing optional note field;
  * existing notes/aliases, unavailable files and direct objects keep their literal locators. */
 function focusedDirectory(lines: readonly DirectoryListingLine[], entries: readonly InputEntry[], items: readonly MaterialItem[], requested: ReadonlySet<string>,
-  deferred?: "finishing" | "Final Report follow-up") {
+  deferred?: "finishing" | "Final Report follow-up" | "Manuscript Review follow-up") {
   const listed = new Map<string, number>(), indexed = new Map<string, InputEntry[]>(), byPath = new Map(items.map(item => [item.file.path, item]));
   for (const line of lines) if (line.path) listed.set(line.path, (listed.get(line.path) ?? 0) + 1);
   for (const entry of entries) indexed.set(entry.path, [...indexed.get(entry.path) ?? [], entry]);
@@ -851,6 +851,7 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
 
   // Levels two and three (materials.ts): the stage's material spec, then every other delivered file by path.
   let items: RequestMaterialItem[] = [];
+  const originalProgramReturns = new Map<string, string>();
   await materialPart("Materials of this stage", "level2", async () => {
     const joint = (!toolsWithdrawn && canReadFiles(context.offeredTools) || isWrapUp(context)) && carriesCoreReview(stageId);
     const requestedHistorical = new Set<string>();
@@ -861,7 +862,7 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
       }
     }
     items = await gatherMaterials(store, state, stageId, stageMaterialSpec(stageId, context.materialOverrides), readInput, tolerant, missing, context.heldRuns ?? [],
-      joint, requestedHistorical, new Set(context.toolRounds));
+      joint, requestedHistorical, new Set(context.toolRounds), stageId === "manuscript_review" ? originalProgramReturns : undefined);
     // M11a: the records summary written for this request goes with the materials of the stage (level two).
     const summaryPath = context.records?.summaryPath;
     if (summaryPath) {
@@ -1042,12 +1043,20 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
     && read.readTarget && supplementaryPaths.has(read.readTarget));
   if ((finishingReview || ordinaryBundle || supplementaryReads || mixedLocalReads) && !context.plan.releaseReadRetention) await verifyCompleteJointReads(store, slots, items);
   const jointReview = finishingReview || ordinaryBundle && hasJointReviewReadDemand(slots, items, true);
+  // A review may collect its evidence in stdout without registering a file. Give
+  // the last bounded original return the same finishing priority as other current
+  // execution results. This is a releasable ordering preference, not another pool.
+  const latestProgramReturn = stageId === "manuscript_review" && finishingReview && !context.plan.releaseReadRetention ? [...outputs].reverse().find(output =>
+    !output.historical && output.path !== null && outputCounts.get(output.path) === 1
+    && output.bytes.length <= REVIEW_READ_MAX_SAVED_BYTES && output.savedOutputIdentity === "matched"
+    && originalProgramReturns.get(output.path) === sha256(output.bytes, renderCache)) : undefined;
   if (jointReview && !context.plan.releaseReadRetention) await addHistoricalSummaryNavigation(store, state, items, read.note);
   const residency = (readTool || finishingCapacity) && !context.plan.releaseReadRetention ? readResidency(slots, items, carriesCoreReview(stageId), renderCache, jointReview)
     : { review: [], short: [], summary: null, navigation: null, packets: [] as JointReviewPacket[] };
   const reviewReads = new Set<string>(residency.review), reviewMaterials = new Set<string>([residency.summary, residency.navigation].filter((key): key is string => key !== null));
   const ordinaryReadFocus = mixedLocalReads && outputs.some(read => reviewReads.has(read.key) && read.readTarget && localReviewOutputs.has(read.readTarget)
     && (read.verifiedCompleteRead || read.recordedPartialRead) && canonicalSavedRead(read, outputCounts));
+  const manuscriptReview = stageId === "manuscript_review" && (readTool || finishingCapacity);
   const how = {
     canRead: readTool,
     finishingCapacity,
@@ -1058,7 +1067,7 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
     retainedReads: new Set<string>([...residency.short, ...reviewReads]),
     reviewReads, reviewMaterials, jointReview, ordinaryReadFocus,
     renderCache, inventoryPath: CALL_ID_PATTERN.test(callId) ? `calls/${callId}/inputs.json` : null,
-    deferFinalReportDirectory: false,
+    deferFollowUpDirectory: undefined as "Final Report follow-up" | "Manuscript Review follow-up" | undefined,
     // Flow 1.5.0 (F4): the grouped listing of source files names list_files only when this request offers it.
     listTool: !toolsWithdrawn && context.offeredTools.includes("list_files"),
   };
@@ -1069,15 +1078,19 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
   if (declared) {
     let estimate = estimateTokens(rendered.text);
     const steps: string[] = [];
-    if (estimate > declared.inputTokens && stageId === "final_report" && readTool && context.plan.afterToolRound !== undefined) {
+    // The Manuscript Review follow-up layout applies when this task supplies
+    // its current manuscript. Inherited review objects keep their existing locators.
+    const currentManuscriptSupplied = manuscriptReview && rendered.entries.some(entry => entry.role === "manuscript_file" && entry.delivery === "provided");
+    if (estimate > declared.inputTokens && (stageId === "final_report" || currentManuscriptSupplied) && readTool && context.plan.afterToolRound !== undefined) {
       // Try the catalog before releasing any file bodies. The exact omitted rows
       // remain retrievable in this request's inventory through read_file.
-      const compact = renderRequest(slots, revision, items, base, { ...how, deferFinalReportDirectory: true });
+      const catalog = stageId === "final_report" ? "Final Report follow-up" : "Manuscript Review follow-up";
+      const compact = renderRequest(slots, revision, items, base, { ...how, deferFollowUpDirectory: catalog });
       const compactEstimate = estimateTokens(compact.text);
       if (compactEstimate < estimate) {
         rendered = compact;
         estimate = compactEstimate;
-        how.deferFinalReportDirectory = true;
+        how.deferFollowUpDirectory = catalog;
         steps.push("directory:unrequested-level-three");
       }
     }
@@ -1087,7 +1100,7 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
       const actions = ladderActionsAfter(finishingCapacity && state.requestShape === "paths" && !how.capacityPaths ? "full" : state.requestShape,
         context.ladder ?? DEFINITION_SHRINK_LADDER, items, revision.segments.length, readTool || finishingCapacity, toolOutputs, how.walkReason, how.renderCache);
       const decisiveRepresentatives = new Set<string>();
-      const ordered = jointReview ? jointReviewLadderOrder(actions, items, slots, how.retainedReads, how.reviewMaterials, rendered.entries, renderCache, decisiveRepresentatives, finishingCapacity)
+      const ordered = jointReview ? jointReviewLadderOrder(actions, items, slots, how.retainedReads, how.reviewMaterials, rendered.entries, renderCache, decisiveRepresentatives, finishingCapacity, latestProgramReturn?.key)
         : carriesCoreReview(stageId) ? reviewLadderOrder(actions, items, how.retainedReads, how.reviewMaterials, slots) : actions;
       const packetKeys = new Set(residency.packets.flatMap(packet => packet.reads.map(read => read.key)));
       const requestedFrames = new Set(toolOutputItems(slots).filter(read => read.completedRead && read.readTarget).map(read => read.readTarget));
@@ -1132,25 +1145,58 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
       // Final Report. Its ordinary reader also benefits from the full current
       // records summary. Leave all of these releasable if the handoff cannot fit.
       let preferred: LadderAction[] | null = null;
+      let priorEvidencePreferred: LadderAction[] | null = null;
       const summary = context.records?.summaryPath;
       const manuscriptWrapUp = finishingCapacity && (stageId === "manuscript_review" || stageId === "final_report");
-      const preserveManuscript = Boolean(summary) && (manuscriptWrapUp || stageId === "final_report" && readTool);
-      const supplied = preserveManuscript ? rendered.entries.filter(entry => entry.level === 2 && entry.delivery === "provided") : [];
+      const preserveManuscript = Boolean(summary) && (manuscriptReview || manuscriptWrapUp || stageId === "final_report" && readTool);
+      const supplied = preserveManuscript ? rendered.entries.filter(entry => entry.delivery === "provided" && (manuscriptReview || entry.level === 2)) : [];
       const manuscripts = supplied.filter(entry => entry.role === "manuscript_file" || stageId === "final_report" && manuscriptPaths.has(entry.path));
       if (summary && preserveManuscript) {
         const review = stageId === "final_report" ? supplied.find(entry => entry.role === "previous_stage_body")?.path : null;
         if (manuscripts.length && (stageId !== "final_report" || review)
-          && (manuscriptWrapUp || supplied.some(entry => entry.role === "records_summary" && entry.path === summary))) {
+          && (manuscriptReview || manuscriptWrapUp || supplied.some(entry => entry.role === "records_summary" && entry.path === summary))) {
           const keys = new Set(manuscripts.map(entry => entry.path));
-          if (!manuscriptWrapUp) keys.add(summary);
+          if (!manuscriptReview && !manuscriptWrapUp) keys.add(summary);
           if (review) keys.add(review);
+          const executionKeys = new Set<string>();
+          if (manuscriptReview) {
+            // Keep the actual acceptance frame and the configured execution
+            // handoff together when they fit. Only already supplied, compact
+            // original outputs qualify; binary and path-only material stays so.
+            const providedPaths = new Set(supplied.map(entry => entry.path));
+            for (const item of items) if (providedPaths.has(item.file.path)) {
+              if (item.stageBody && ["research_target_contract", "data_contract"].includes(item.originStage ?? "")) keys.add(item.key);
+              if (item.originStage === "program_execution" && (item.stageBody || item.compactOutput)) executionKeys.add(item.key);
+            }
+          }
           const presentationReads = new Set(manuscriptWrapUp ? outputs.filter(output => output.currentPresentationRead && !output.locatingRead
             && output.readTarget?.startsWith("sources/extract-current-manuscript-") && how.retainedReads.has(output.key)
             && canonicalSavedRead(output, outputCounts)).map(output => output.key) : []);
-          const handoff = (action: LadderAction) => action.kind === "level2" ? keys.has(action.key)
-            : action.kind === "tool" && presentationReads.has(action.key);
+          const handoff = (action: LadderAction) => action.kind === "level2" || action.kind === "level3"
+            ? keys.has(action.key) || !latestProgramReturn && executionKeys.has(action.key)
+            : action.kind === "tool" && (presentationReads.has(action.key) || action.key === latestProgramReturn?.key);
           const competing = ordered.filter(action => !handoff(action));
           if (competing.length < ordered.length) preferred = competing;
+          if (latestProgramReturn && manuscriptReview) {
+            // If the fresh return cannot fit, prefer a real read of a recorded
+            // producer output over an arbitrary preview of the new stdout.
+            // Choose the latest verified target; for that target, a complete
+            // returned rendering can stand on its own. Otherwise keep the
+            // most recent actual range, with its original coverage unchanged.
+            const programPaths = new Set(items.filter(item => item.role === "program_file" && item.registeredReviewTarget
+              && !supplied.some(entry => entry.path === item.file.path)).map(item => item.file.path));
+            const programReads = [...outputs].reverse().filter(output => output.readTarget && programPaths.has(output.readTarget)
+              && canonicalSavedRead(output, outputCounts) && (output.verifiedCompleteRead || output.recordedPartialRead)
+              && output.bytes.length <= REVIEW_READ_MAX_SAVED_BYTES);
+            const latest = programReads[0];
+            const prior = programReads.find(output => output.readTarget === latest?.readTarget && output.verifiedCompleteRead) ?? latest;
+            if (prior) {
+              const execution = (action: LadderAction) => (action.kind === "level2" || action.kind === "level3") && executionKeys.has(action.key);
+              const alternatives = ordered.filter(action => action.kind !== "tool" || action.key !== prior.key)
+                .filter(action => !handoff(action) || action.kind === "tool" && action.key === latestProgramReturn.key);
+              priorEvidencePreferred = [...alternatives.filter(action => !execution(action)), ...alternatives.filter(execution)];
+            }
+          }
         }
       }
       // If the long records summary yields in a no-reader request, carry only
@@ -1174,6 +1220,11 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
         }
       };
       if (preferred) walk(preferred);
+      if (estimate > declared.inputTokens && priorEvidencePreferred?.length) {
+        extra.clear();
+        steps.length = directorySteps;
+        walk(priorEvidencePreferred);
+      }
       if (!preferred || estimate > declared.inputTokens) {
         extra.clear();
         steps.length = directorySteps;
@@ -1621,7 +1672,8 @@ function jointReadOrder(outputs: readonly ToolOutputItem[], items: readonly Mate
  * receipt paths) never collapse to one generic witness. Surplus histories yield first, then every
  * remaining representative is still releasable; this creates no minimum context or new gate. */
 function jointReviewLadderOrder(actions: readonly LadderAction[], items: readonly MaterialItem[], slots: readonly Slot[], retained: ReadonlySet<string>,
-  summaries: ReadonlySet<string>, entries: readonly InputEntry[], cache?: MaterialRenderCache, decisiveRepresentatives?: Set<string>, finishingCapacity = false): LadderAction[] {
+  summaries: ReadonlySet<string>, entries: readonly InputEntry[], cache?: MaterialRenderCache, decisiveRepresentatives?: Set<string>, finishingCapacity = false,
+  latestProgramReturn?: string): LadderAction[] {
   const byPath = new Map(items.map(item => [item.file.path, item])), byKey = new Map(items.map(item => [item.key, item]));
   const outputs = toolOutputItems(slots), reads = new Map(outputs.map(output => [output.key, output]));
   const currentExecutions = new Set(items.filter(item => finishingCapacity && (item as RequestMaterialItem).currentReviewExecution
@@ -1649,7 +1701,7 @@ function jointReviewLadderOrder(actions: readonly LadderAction[], items: readonl
     if (action.kind === "level3" || action.kind === "revision") { early.push(action); continue; }
     // A matched original return of this review's already verified execution is
     // current evidence, not a read_file result or proof of scientific correctness.
-    if (action.kind === "tool" && currentReturns.has(action.key)) { currentReturnActions.push(action); continue; }
+    if (action.kind === "tool" && (currentReturns.has(action.key) || action.key === latestProgramReturn)) { currentReturnActions.push(action); continue; }
     const read = action.kind === "tool" ? reads.get(action.key) : undefined;
     const target = read?.readTarget ?? (action.kind === "level2" ? byKey.get(action.key)?.file.path : undefined);
     const item = target ? byPath.get(target) : undefined, family = jointReviewFamily(item);
@@ -1983,7 +2035,7 @@ function decideToolOutput(item: ToolOutputItem, input: DecisionInput, reason: st
  * summary generated for this request (level two; atEnd below).
  */
 function renderRequest(slots: readonly Slot[], revision: RevisionMaterial, items: readonly MaterialItem[], input: DecisionInput,
-  how: { canRead: boolean; finishingCapacity: boolean; capacityPaths: boolean; shrinkReason: string; walkReason: string; recoveryAccount: string; retainedReads: ReadonlySet<string>; reviewReads: ReadonlySet<string>; reviewMaterials: ReadonlySet<string>; renderCache: MaterialRenderCache; jointReview?: boolean; ordinaryReadFocus?: boolean; inventoryPath?: string | null; listTool?: boolean; deferFinalReportDirectory?: boolean },
+  how: { canRead: boolean; finishingCapacity: boolean; capacityPaths: boolean; shrinkReason: string; walkReason: string; recoveryAccount: string; retainedReads: ReadonlySet<string>; reviewReads: ReadonlySet<string>; reviewMaterials: ReadonlySet<string>; renderCache: MaterialRenderCache; jointReview?: boolean; ordinaryReadFocus?: boolean; inventoryPath?: string | null; listTool?: boolean; deferFollowUpDirectory?: "Final Report follow-up" | "Manuscript Review follow-up" },
   originalRenderings?: ReadonlyMap<string, ReturnType<typeof renderItem>>, disableReadAliases = false): { text: string; entries: InputEntry[] } {
   const texts: string[] = [];
   const entries: InputEntry[] = [];
@@ -2106,7 +2158,7 @@ function renderRequest(slots: readonly Slot[], revision: RevisionMaterial, items
       for (const output of outputs) if (output.readTarget) requested.add(output.readTarget);
       const readDirectoryFocus = compactOrdinary && (how.canRead || how.finishingCapacity);
       const finishingDirectoryFocus = how.finishingCapacity && input.extra.size > 0;
-      const catalog = how.deferFinalReportDirectory ? "Final Report follow-up" : finishingDirectoryFocus ? "finishing" : undefined;
+      const catalog = how.deferFollowUpDirectory ?? (finishingDirectoryFocus ? "finishing" : undefined);
       let view = (readDirectoryFocus || catalog) && how.inventoryPath
         ? focusedDirectory(listing, entries, items, requested) : null;
       // Dense unrequested directories can yield to the actual review objects.
@@ -2412,7 +2464,8 @@ export function lookupFailureText(error: unknown, taskRoot: string): string {
  */
 async function gatherMaterials(store: FileRunStore, state: RunState, stageId: StageId, spec: { level2: readonly MaterialSource[]; level3: readonly MaterialSource[] },
   readInput: (relative: string) => Promise<Buffer | null>, tolerant: boolean, missing: ComposedRequest["missing"], held: readonly ProgramRunRecord[], joint = false,
-  requestedHistorical: ReadonlySet<string> = new Set(), reviewRoundCalls: ReadonlySet<string> = new Set()): Promise<RequestMaterialItem[]> {
+  requestedHistorical: ReadonlySet<string> = new Set(), reviewRoundCalls: ReadonlySet<string> = new Set(),
+  originalProgramReturns?: Map<string, string>): Promise<RequestMaterialItem[]> {
   // M10a part B: a linked run's inherited stages come first; their delivery records and files are in inherited/ (read-only).
   const inherited = new Set<StageId>(state.position.inherited ?? []);
   const delivered = [...(state.position.inherited ?? []), ...state.position.delivered].filter(id => stageIndex(id) < stageIndex(stageId));
@@ -2841,6 +2894,7 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
   // Small original files can stay complete with no extra reading round; every other output remains explicitly reachable
   // by path. The byte allowances change presentation only, and the normal level-three shrink ladder still applies.
   let compactOutputBytes = 0;
+  const requestedOutputCopies = new Map<string, { origin: StageId; exec: string; original: string; bytes: number; sha256: string }>();
   const outputIdentities = new Map<string, string>();
   // Only this part's implicit L3 references with no retained bytes may be upgraded in place. Other
   // parts, explicit path requests and higher-priority items retain the ordinary first-occurrence rule.
@@ -2851,6 +2905,10 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
     const registry = await registeredFiles();
     for (const run of runs) for (const output of run.produced ?? []) {
       if (!output.registered || !output.sha256) continue;
+      const kept = output.keptAt;
+      if (joint && stageId === "manuscript_review" && kept && requestedHistorical.has(kept)
+        && kept === `${executionPaths(run.execId).outputs}/${output.path}` && output.bytes <= REVIEW_READ_MAX_SAVED_BYTES)
+        requestedOutputCopies.set(kept, { origin, exec: run.execId, original: output.path, bytes: output.bytes, sha256: output.sha256 });
       const identity = `${output.path}\0${output.sha256}`;
       const earlier = outputIdentities.get(identity);
       if (earlier) {
@@ -2915,6 +2973,7 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
             item.provide = source.provide;
             item.shrinkTo = source.shrinkTo;
             item.compactOutput = true;
+            (item as RequestMaterialItem).originStage = origin;
             compactOutputBytes += bytes!.length;
             outputIdentities.set(identity, relative);
             outputPathRefs.delete(relative);
@@ -2941,9 +3000,9 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
         file = { path: relative, bytes, size: bytes!.length, unavailable: null, fileType: fileTypeOf(relative, bytes!) };
       }
       const label = `${from}; ${description}; ${complete ? "original file bytes matched the recorded SHA256 before inclusion" : `${reason}; file bytes are not provided or verified in this request`}; execution provenance alone does not establish scientific support`;
-      const item: MaterialItem = { key: relative, level, role: "program_file", label, file, execution: run.execId, listed: !complete,
+      const item: RequestMaterialItem = { key: relative, level, role: "program_file", label, file, execution: run.execId, listed: !complete,
         provide: complete ? source.provide : "path", shrinkTo: complete && level === 3 ? source.shrinkTo : null,
-        ...(complete ? { compactOutput: true } : {}) };
+        ...(complete ? { compactOutput: true, originStage: origin } : {}) };
       items.push(item);
       if (!complete && !current && !copy && level === 3 && source.provide !== "path")
         outputPathRefs.set(relative, { item, references: [`${from}; ${description}; ${reason}`] });
@@ -3066,6 +3125,26 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
   // Flow 1.5.0 (F4): a source file of sources/ carries its registry facts for the grouped listing (sourceListingOf; only when listed here).
   for (const file of await registeredFiles()) await add(3, roleOfRegistered(file), await registeredLabel(file), file.path, null, undefined,
     file.path.startsWith("sources/extract-current-manuscript-") ? undefined : sourceListingOf(file));
+  // A working registration does not replace a separately requested producer
+  // snapshot. Add its provenance only after the ordinary outputs have been
+  // chosen so a path locator cannot suppress the existing full-copy fallback.
+  for (const [path, copy] of requestedOutputCopies) {
+    const existing = items.find(item => item.file.path === path);
+    const file = existing?.file ?? await fileOf(path, true);
+    if (file.unavailable !== null || file.fileType === "binary" || file.size !== copy.bytes
+      || file.bytes && sha256(file.bytes) !== copy.sha256) continue;
+    const identity = { bytes: copy.bytes, sha256: copy.sha256 };
+    if (existing) {
+      if (existing.role !== "program_file" || existing.execution !== copy.exec) continue;
+      existing.registeredReviewTarget = true;
+      existing.reviewSourceIdentity = identity;
+    } else {
+      items.push({ key: path, role: "program_file", level: 3, file, execution: copy.exec, listed: true,
+        provide: "path", shrinkTo: null, registeredReviewTarget: true, jointOnlyReviewTarget: true, reviewSourceIdentity: identity,
+        label: `${titleOf(copy.origin)}, requested retained output of actual program run ${copy.exec}; original path ${copy.original}; recorded ${copy.bytes} bytes, sha256 ${copy.sha256}; this directory entry supplies no original bytes` });
+      seen.add(path);
+    }
+  }
   // Nested source/log/data files are often registered by an earlier producer rather than the
   // entrypoint reviewed at L2. Their L3/path presentation must not disqualify a later, genuinely
   // completed read from the existing bounded pool. A registry label/execution-shaped path alone
@@ -3274,7 +3353,11 @@ async function gatherMaterials(store: FileRunStore, state: RunState, stageId: St
               const text = bytes.toString("utf8");
               return `--- standard ${index === 0 ? "output" : "error"} (${bytes.length.toLocaleString("en-US")} bytes) ---\n${text}${text && !text.endsWith("\n") ? "\n" : ""}`;
             }).join("");
-            if (returned.equals(Buffer.from(framed, "utf8"))) { originalStreams.add(paths.stdout); originalStreams.add(paths.stderr); }
+            if (returned.equals(Buffer.from(framed, "utf8"))) {
+              originalStreams.add(paths.stdout); originalStreams.add(paths.stderr);
+              if (op.result.outputPath && run.produced?.length === 0 && returned.length <= REVIEW_READ_MAX_SAVED_BYTES)
+                originalProgramReturns?.set(op.result.outputPath, sha256(returned));
+            }
           } catch { /* Original stream version remains unknown; current files can still be read. */ }
         }
       } catch { /* Missing/foreign/unsettled facts leave only the existing path presentation. */ }

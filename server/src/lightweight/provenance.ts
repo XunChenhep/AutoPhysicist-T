@@ -218,11 +218,6 @@ export async function registerProgramOutput(store: FileRunStore, inputs: readonl
   });
 }
 
-/** The current registration of a task path (in use), if any. */
-export async function registrationOfPath(store: FileRunStore, relative: string): Promise<RegisteredFile | null> {
-  return (await readFileRegistry(store)).filter(file => file.path === relative && file.status === "in_use").at(-1) ?? null;
-}
-
 // ---------------------------------------------------------------- reading records
 
 export interface ReadingRecord {

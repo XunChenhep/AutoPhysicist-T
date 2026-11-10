@@ -764,9 +764,6 @@ export function ladderActionsAfter(base: RequestShape, ladder: readonly RequestS
   return actions;
 }
 
-/** The shape an action belongs to. */
-export const actionShape = (action: LadderAction): RequestShape => (action.kind === "level2" || action.kind === "tool" ? "paths" : "reduced");
-
 /**
  * Whether sending a request at another shape would change how any of its materials is provided: a
  * shape of the ladder that changes nothing is skipped rather than sent again (charter 5, 7.1).

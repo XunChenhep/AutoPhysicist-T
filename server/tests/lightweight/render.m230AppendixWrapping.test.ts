@@ -74,15 +74,18 @@ test("multiple whitespace-only blank lines keep every authored paragraph boundar
 });
 
 test("short inline mathematics does not make a one-word line artificially cheap while all wide guards remain intact", () => {
-  const source = "# Neutral\n\n## Body\n\nLet $q$ be a neutral quantity. Equal $q$ therefore labels the same quantity.";
+  const source = "# Neutral\n\n## Body\n\nLet $q$ be a neutral quantity. Equal $q$ therefore labels the same quantity. Given $r$, take ($s$).";
   const parsed = manuscriptFromMarkdown(source), tex = markdownManuscriptTex(source);
   const macro = tex.split("\n").find(line => line.startsWith("\\newcommand{\\APManuscriptInlineMath}"))!;
-  assert.ok(macro.includes("\\else\\hskip0pt plus 2em\\penalty500\\hskip0pt plus -2em$#1$\\allowbreak{}\\fi}"),
+  assert.ok(macro.includes("\\else\\hskip0pt plus 2em\\penalty500\\hskip0pt plus -2em$#1$#3\\fi}"),
     "the fitting branch uses native math breaks and bounded canceling stretch");
   assert.ok(!macro.includes("\\hfil"), "no infinite stretch can reward an early break before tiny inline math");
   assert.ok(macro.includes("\\wd\\APManuscriptEquationBox>0.90\\columnwidth\\APManuscriptEquation{}{#1}{}{#2}"));
-  assert.ok(tex.includes("Let \\APManuscriptInlineMath{q}") && tex.includes("Equal \\APManuscriptInlineMath{q}"));
-  assert.ok(manuscriptArticleTex(parsed, [], [], { ...LIGHTWEIGHT_DIFFERENCES, softLineBreaks: false }).includes("\\hfil\\penalty500\\hfilneg"), "the original layout remains available for historical byte checks");
+  assert.ok(tex.includes("Let \\APManuscriptInlineMath{q}{\\$q\\$}{\\allowbreak{}} be") && tex.includes("Equal \\APManuscriptInlineMath{q}"));
+  assert.ok(tex.includes("Given \\APManuscriptInlineMath{r}{\\$r\\$}{}, take (\\APManuscriptInlineMath{s}{\\$s\\$}{})."));
+  const historical = manuscriptArticleTex(parsed, [], [], { ...LIGHTWEIGHT_DIFFERENCES, softLineBreaks: false });
+  assert.ok(historical.includes("\\hfil\\penalty500\\hfilneg\\usebox{\\APManuscriptEquationBox}\\allowbreak{}\\fi}"), "the original layout remains available for historical byte checks");
+  assert.ok(historical.includes("Given \\APManuscriptInlineMath{r}{\\$r\\$}, take"));
   assert.equal(manuscriptArticleTex(parsed, [], [], NO_DIFFERENCES), renderManuscriptArticle(parsed, [], []));
 });
 

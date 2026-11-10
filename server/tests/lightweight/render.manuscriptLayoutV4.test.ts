@@ -16,7 +16,7 @@ test("two-column compatibility retains its page-guarded in-flow strip without de
   const tex = manuscriptArticleTex({ title: "Neutral layout", abstract: "", sections: [{ heading: "Appendix A. Control",
     text: `Before equation.\n\\[${body}\\]\nAfter equation.` }, { heading: "Appendix B. Notes", text: "Later section." }],
     bibliography: [{ id: "r", citation: "A. Author." }] }, [], [], { ...LIGHTWEIGHT_DIFFERENCES, singleColumn: false });
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
   assert.ok(tex.includes("\\onecolumngrid\\penalty\\z@\n\\setbox\\APManuscriptWideEquationBox\\vbox{\\hsize\\textwidth\\linewidth\\textwidth"));
   assert.ok(tex.includes("\\ifdim\\dimen@>\\dimexpr\\pagegoal-\\pagetotal-\\pagedepth\\relax\\newpage\\fi"));
   assert.ok(tex.includes("\\ifdim\\dimen@>\\textheight\\unvbox\\APManuscriptWideEquationBox"), "a long explanatory paragraph remains breakable");

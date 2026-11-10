@@ -13,7 +13,7 @@ const article = (body: string, options: Readonly<ManuscriptDifferences> = LIGHTW
 const unbroken = (tex: string) => tex.replaceAll("\\allowbreak{}", "");
 
 test("M85 presentation identity and opt-ins never affect the frozen original path", () => {
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
   assert.deepEqual([LIGHTWEIGHT_DIFFERENCES.inlineMarkup, LIGHTWEIGHT_DIFFERENCES.authoredHeadingNumbers], [true, true]);
   assert.deepEqual([NO_DIFFERENCES.inlineMarkup, NO_DIFFERENCES.authoredHeadingNumbers], [false, false]);
   const value = valueOf("**Table `2`** and $x*y$ [@r1].", "3. Authored title");
