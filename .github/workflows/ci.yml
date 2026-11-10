@@ -126,6 +126,8 @@ jobs:
           tests/v4ProgramAmendmentExecution.test.ts
           tests/v4ProgramAmendmentExecutionBridge.test.ts
           tests/v4SupplementaryOutputReview.test.ts
+        env:
+          AP_LW_HOSTED_CORRECTNESS: "true"
 
       - name: Verify source, tests, and production builds
         working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
