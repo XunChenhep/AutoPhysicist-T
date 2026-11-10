@@ -5397,8 +5397,8 @@
     },
     {
       "file": "server/tests/v4ControllerAdmissionAudit.test.ts",
-      "sha256": "92105a684f8dc961c308b1b2a456d7060b11df8ae759291553ccc8217ef2acce",
-      "byteLength": 11232
+      "sha256": "734c91edf6c04f52ddbdc4399faa9728321e8fdff3898add412aa03dd5d9650b",
+      "byteLength": 11461
     },
     {
       "file": "server/tests/v4ConversationProjection.test.ts",
@@ -6032,8 +6032,8 @@
     },
     {
       "file": "server/tests/v4OriginalWorkspaceRuntime.test.ts",
-      "sha256": "1f007bf598ed9c480eec32ea17924a3c2d6d6201bc7b3d2e68367eab872b03ac",
-      "byteLength": 55749
+      "sha256": "68f7789b04f3a7bc2d5c493354fe8d68dbf0e753a6fc72f2ad16912f3d4d2c40",
+      "byteLength": 56118
     },
     {
       "file": "server/tests/v4ParentPrimaryReuse.test.ts",
@@ -8346,5 +8346,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "28c5fd9fc9cf0b62d8135081b95e9b5dfabc67fb9ad4aacc1d4f4c710bee60c0"
+  "manifestSha256": "e3a98d66d3b51ad5d173b644437b5b83bc2e01a2121a67102fafef5cf8953677"
 }
