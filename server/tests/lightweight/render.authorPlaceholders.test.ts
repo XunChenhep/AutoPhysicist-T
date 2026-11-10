@@ -182,7 +182,7 @@ test("production preparation and queue preserve original source/snapshot bytes a
     assert.equal(firstStatus.status, "available", "template warnings are not a PDF or delivery failure");
     assert.equal(firstStatus.attempts.length, 1);
     const first = firstStatus.attempts[0];
-    assert.equal(first.renderer, "lightweight-manuscript-v21");
+    assert.equal(first.renderer, "lightweight-manuscript-v22");
     assert.deepEqual(first.warnings, prepared.warnings);
     assert.ok(first.sourceDirectory && first.texPath && first.pdfPath && first.logPath);
     assert.equal(first.authorSnapshot?.version, 1);
@@ -206,7 +206,7 @@ test("production preparation and queue preserve original source/snapshot bytes a
     assert.equal(nextStatus.attempts.length, 2);
     assert.equal(JSON.stringify(nextStatus.attempts[0]), firstRecord, "the first attempt's original warnings and metadata remain exact");
     const second = nextStatus.attempts[1];
-    assert.equal(second.renderer, "lightweight-manuscript-v21");
+    assert.equal(second.renderer, "lightweight-manuscript-v22");
     assert.equal(second.authorSnapshot?.version, 2);
     assert.ok(second.sourceDirectory && second.texPath);
     assert.deepEqual(await store.readBytes(path.posix.join(path.posix.dirname(second.sourceDirectory), "author-snapshot.json")), newSnapshot);

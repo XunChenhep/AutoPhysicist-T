@@ -613,10 +613,15 @@ export async function assertRequestRecords(root: string, requests: readonly { ca
       ranges?: { start: number; end: number }[]; level?: number; fileType?: string; note?: string }[] }>(root, callPaths(request.callId).inputs);
     assert.equal(inventory.callId, request.callId);
     const meta = await readJson<Partial<CallMeta>>(root, callPaths(request.callId).meta).catch(() => null), composedBy = meta?.definitionVersion;
-    // A pressured no-reader finishing request can explicitly defer only its dense,
-    // unrequested L3 catalog to the same immutable inventory. Every other omission
-    // still reaches the original literal-path assertion below; byte/SHA checks stay.
-    const deferredPrefix = "Unrequested finishing catalog entry: Its path and descriptor are omitted from this material directory; the path may occur elsewhere without itself supplying a file body or proving reading. Original inventory metadata only, no body or reading supplied by this directory entry: ";
+    // A pressured finishing request or current-manuscript review follow-up may
+    // defer its dense, unrequested L3 catalog into the same immutable inventory.
+    // Every other omission still reaches the literal-path and byte/SHA checks.
+    const manuscriptReviewFollowUp = inventory.stageId === "manuscript_review" && meta?.wrapUp === null
+      && meta.offeredTools?.includes("read_file") && meta.plan?.purpose === "stage" && Boolean(meta.plan.afterToolRound)
+      && inventory.limitWalk?.steps.includes("directory:unrequested-level-three")
+      && inventory.entries.some(entry => entry.role === "manuscript_file" && entry.level === 2 && entry.delivery === "provided");
+    const catalogKind = manuscriptReviewFollowUp ? "Manuscript Review follow-up" : "finishing";
+    const deferredPrefix = `Unrequested ${catalogKind} catalog entry: Its path and descriptor are omitted from this material directory; the path may occur elsewhere without itself supplying a file body or proving reading. Original inventory metadata only, no body or reading supplied by this directory entry: `;
     const requested = new Set<string>();
     if (inventory.entries.some(entry => entry.note?.startsWith(deferredPrefix))) for (const round of inventory.entries.filter(entry => entry.role === "tool_round"))
       for (const entry of (await readJson<ToolRoundRecord>(root, round.path)).entries) if (entry.executable && typeof entry.params.path === "string") {
@@ -628,12 +633,15 @@ export async function assertRequestRecords(root: string, requests: readonly { ca
       && inventory.entries.filter(other => other.path === entry.path).length === 1
       && entry.note.slice(deferredPrefix.length).startsWith(`- ${entry.path} (`) && entry.note.endsWith(")")
       && typeof entry.fileType === "string" && entry.note.includes(`; ${entry.fileType} file, ${entry.bytes!.toLocaleString("en-US")} bytes`));
-    const catalogDisclosed = meta?.callId === request.callId && meta.stageId === inventory.stageId && meta.offeredTools?.length === 0
-      && WRAP_UP_REASONS.some(reason => reason === meta.wrapUp) && (inventory.limitWalk?.declaredInputTokens ?? 0) > 0 && (inventory.limitWalk?.steps.length ?? 0) > 0
+    const finishing = meta?.offeredTools?.length === 0 && WRAP_UP_REASONS.some(reason => reason === meta.wrapUp);
+    const catalogAccess = manuscriptReviewFollowUp ? "Read that inventory with the existing read_file tool when needed."
+      : "This finishing request offers no tool that can read that inventory; its omitted descriptions are not supplied here.";
+    const catalogDisclosed = meta?.callId === request.callId && meta.stageId === inventory.stageId && (manuscriptReviewFollowUp || finishing)
+      && (inventory.limitWalk?.declaredInputTokens ?? 0) > 0 && (inventory.limitWalk?.steps.length ?? 0) > 0
       && deferred.length > REVIEW_READ_RESIDENCY.items + SHORT_READ_RESIDENCY.items
       && request.requestText.includes(`The ${deferred.length} unrequested level-three catalog paths and descriptions are omitted from this material directory. A path may appear elsewhere; that alone supplies no file body or reading proof.`)
       && request.requestText.includes(`existing input inventory saved alongside this request at ${callPaths(request.callId).inputs}.`)
-      && request.requestText.includes("This finishing request offers no tool that can read that inventory; its omitted descriptions are not supplied here.");
+      && request.requestText.includes(catalogAccess);
     const deferredPaths = new Set(catalogDisclosed ? deferred.map(entry => entry.path) : []);
     if (composedBy === LIGHTWEIGHT_FLOW.version && !request.requestText.includes("could not be composed after a local exception")) {
       const named = new Set(inventory.entries.map(entry => entry.path));

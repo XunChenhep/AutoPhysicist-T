@@ -82,7 +82,8 @@ import { authorOrcidUrl, manuscriptOrcidIcon, ORCID_LINK_PREAMBLE } from "./orci
 // v19 keeps ordinary complex math typeset and drains queued figures before single-column longtables.
 // v20 displays linked ORCID icons on the byline without a text suffix.
 // v21 resolves explicit citation keys and fits bounded wide manuscript tables.
-export const MANUSCRIPT_RENDERER = "lightweight-manuscript-v21";
+// v22 keeps punctuation beside inline formulas.
+export const MANUSCRIPT_RENDERER = "lightweight-manuscript-v22";
 
 /** The lightweight differences from the v4 original (header (a)-(d)); each can be switched off for the parity test. */
 export interface ManuscriptDifferences { text: boolean; headingLevels: boolean; longTables: boolean; cellBreaks: boolean; closedMathBlocks?: boolean;
@@ -475,7 +476,13 @@ function renderManuscriptProse(text: string, literal: (value: string) => string,
       const rows = differences.wrappedCellMath ? manuscriptCellMathRows(body) : [body];
       const arranged = rows.length > 1 ? `\\begin{aligned}\n${rows.map(row => `& ${row}`).join(" \\\\\n")}\n\\end{aligned}` : "";
       parts.push(`\\APManuscriptCellMath{${body}}${differences.wrappedCellMath ? `{${arranged}}` : ""}{${breakableMathLiteral(raw, literal)}}`);
-    } else parts.push(differences?.boundedMath && displays ? `\\APManuscriptInlineMath{${body}}{${breakableMathLiteral(raw, literal)}}` : `\\(${body}\\)`);
+    } else if (differences?.boundedMath && displays) {
+      // Keep immediately adjacent closing punctuation with the formula, as
+      // in the reading PDF. Other inline spans retain the normal break point.
+      const punctuationFollows = /^[.,;:!?)\]}'"’”]/u.test(text[end + closing.length] ?? "");
+      const trailingBreak = differences.softLineBreaks ? (punctuationFollows ? "{}" : "{\\allowbreak{}}") : "";
+      parts.push(`\\APManuscriptInlineMath{${body}}{${breakableMathLiteral(raw, literal)}}${trailingBreak}`);
+    } else parts.push(`\\(${body}\\)`);
     at = end + closing.length - 1; start = at + 1;
   }
   parts.push(proseLiteral(text.slice(start)));
@@ -1046,6 +1053,8 @@ export function manuscriptArticleTex(value: unknown, authors: readonly Manuscrip
       ? line.replace("\\hfil\\penalty500\\hfilneg\\usebox{\\APManuscriptEquationBox}", singleColumn
         ? "\\hskip0pt plus 2em\\penalty500\\hskip0pt plus -2em$#1$"
         : "\\penalty500\\relax\\usebox{\\APManuscriptEquationBox}")
+        .replace("\\newcommand{\\APManuscriptInlineMath}[2]", "\\newcommand{\\APManuscriptInlineMath}[3]")
+        .replace("\\allowbreak{}\\fi}", "#3\\fi}")
       : line),
     ...(orcidUrls.size ? ORCID_LINK_PREAMBLE : []),
     "\\begin{document}", `\\title{${prose(value.title, false)}}`,

@@ -30,7 +30,7 @@ for (const [open, close] of [["\\[", "\\]"], ["$$", "$$"], ["\\(", "\\)"], ["$",
 
 test("only the exact text punctuation opt-in changes historical reading and shared defaults", () => {
   assert.equal(READING_VERSION_RENDERER, "lightweight-reading-v19");
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
   const math = String.raw`x=\text{low–high}`, source = `\\(${math}\\)`;
   assert.equal(safeManuscriptMathPreview(math), undefined);
   assert.equal(safeReadingMathPreview(math), undefined);

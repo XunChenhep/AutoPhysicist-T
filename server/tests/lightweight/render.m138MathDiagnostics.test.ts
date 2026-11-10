@@ -22,7 +22,7 @@ const article = (text: string, differences = LIGHTWEIGHT_DIFFERENCES) => manuscr
   sections: [{ heading: "Neutral", text }], bibliography: [] }, [], [], differences);
 
 test("v5 only normalizes TeX control-space; historical opt-ins and all-off parity stay exact", () => {
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
   const body = "(a,b)," + slash + "\n(c,d)", display = slash + "[" + body + slash + "]";
   const original = display;
   assert.equal(safeManuscriptMathPreview(body), undefined, "protected shared grammar is unchanged");
@@ -131,7 +131,7 @@ test("production preparation and the actual queue persist syntactic warnings wit
     const status = await readManuscriptPdfStatus(store, "manuscript_review");
     assert.ok(status);
     assert.equal(status.status, "available", "the warning is not a scientific or delivery gate");
-    assert.equal(status.attempts[0].renderer, "lightweight-manuscript-v21");
+    assert.equal(status.attempts[0].renderer, "lightweight-manuscript-v22");
     assert.ok(status.attempts[0].warnings?.some(warning => /fidelity is not established/.test(warning)));
     assert.equal(compiler.inputs.length, 1);
     assert.deepEqual(await store.readBytes("stages/23-manuscript_review/delivery.json"), deliveryBytes);

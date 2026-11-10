@@ -120,7 +120,7 @@ for (const body of [
 ]) {
   test(`actual reading v12 and manuscript v6 defaults typeset a neutral aligned integral: ${body}`, () => {
     assert.equal(READING_VERSION_RENDERER, "lightweight-reading-v19");
-    assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v21");
+    assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
     const input = { stageId: "evidence_synthesis" as const, delivery: structuredClone(delivery),
       body: manuscript(body), issues: null };
     const before = structuredClone(input);
