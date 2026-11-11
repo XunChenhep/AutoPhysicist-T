@@ -3,7 +3,7 @@ export const GENERATED_BACKEND_RELEASE_CONTRACT = {
   "schemaVersion": "autophysicist-release-contract-v1",
   "application": "autophysicist",
   "packageVersion": "0.1.0",
-  "sourceFingerprint": "930e2cfb70a0be4412b45d22a21c8f0c5ab5c1dae2f370a386351a7278902f28",
+  "sourceFingerprint": "123a585bc69e3bf37f2572891aaf14483dbec069fcc4a30713d8ca559fcf9864",
   "workflowFingerprint": "5d20ce7094fb34a00136dc82b84f1cede3214eb0a75b5a316209a49872c94a3b",
   "capacityFingerprint": "dc542c4325dc394cdeb95c3b5aa0accfd85614e4a43814b9500d9df99ce9cd9a",
   "modelCapacity": {
@@ -14,6 +14,6 @@ export const GENERATED_BACKEND_RELEASE_CONTRACT = {
     "responseBytes": 8388608,
     "httpJsonBytes": 67108864
   },
-  "sourceFileCount": 543,
-  "fingerprint": "0828b502cecb257d559deaf58fe0014a1a2c52f95b7df4f6b363ff21f75aaf31"
+  "sourceFileCount": 546,
+  "fingerprint": "0b434f8f3ce797eeea7d763d78e4f0c07826a2767a8503bb09c5f2264fb26587"
 } as const;

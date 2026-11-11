@@ -135,13 +135,14 @@ export async function runReleaseBrowser(options) {
   const environment = { ...process.env, PORT: String(LOCAL_RUNTIME.backendPort), AP_AUTO_RESEARCH_HEARTBEAT_MS: "0",
     AP_ALLOW_UNSANDBOXED_MODEL_TERMINAL: "false" };
   delete environment.AUTOPHYSICIST_V4_PYTHON;
+  delete environment.AP_LIGHTWEIGHT_FLOW;
   const definitions = [{ name: "backend", cwd: path.join(safe.expectedAppRoot, "server"), args: ["dist/index.js"], env: environment },
     { name: "frontend", cwd: safe.expectedAppRoot, args: [path.join(safe.expectedAppRoot, "tools/stable-frontend.mjs"),
       "--root", safe.expectedAppRoot, "--port", String(LOCAL_RUNTIME.frontendPort),
       "--backend-port", String(LOCAL_RUNTIME.backendPort), "--expected-release", FRONTEND_RELEASE_CONTRACT.fingerprint], env: environment }];
   const receipt = { schemaVersion: "autophysicist-release-browser-runner-v1", projectRoot: safe.expectedAppRoot, sourceRoot: safe.sourceRoot,
     startedAt: new Date().toISOString(), status: "failed", heartbeatDisabled: true, modelRegistrySeeded: false, owned: [],
-    limitations: ["Synthetic draft/UI acceptance only. No model generation, external retrieval, research execution or journal assessment is authorized."] };
+    limitations: ["Synthetic lightweight task/UI acceptance only. No model generation, external retrieval, research execution or journal assessment is authorized."] };
   try {
     await withOwnedServices(definitions, async owned => {
       receipt.owned = owned;

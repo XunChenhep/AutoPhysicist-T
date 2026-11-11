@@ -1,5 +1,6 @@
 # The source-package manifest binds the exact checkout bytes on Windows and Linux.
 * text=auto eol=lf
+start_autophysicist.exe binary
 
 # Prompt-catalog freshness is a byte-exact check on every supported platform.
 server/src/services/orchestrator.ts text eol=lf

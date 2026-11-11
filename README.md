@@ -1,6 +1,6 @@
-# AutoPhysicist v4 — development baseline
+# AutoPhysicist
 
-This source snapshot is the `v0.1.0-rc.1` release candidate. Its internal lightweight workflow version is `1.5.9`.
+This source snapshot is the `v0.1.0-rc.1` release candidate. The runnable workflow is the 25-stage lightweight flow, version `1.5.9`. Existing v4 tasks are available in Projects for read-only access to their history and artifacts.
 
 New lightweight tasks save their durable files under the running application's `output/runs/<taskId>/`. Historical tasks in `app-data/lightweight/tasks/<taskId>/` remain in place and readable; no automatic migration or rewriting is performed. Shared model configuration and source caches retain their existing locations.
 
@@ -20,13 +20,15 @@ For source-only GitHub preparation, use the [release and clean-clone guide](docs
 
 ## Original v4 Controller and Historical Notes
 
+The following v4 controller and lab notes document earlier development profiles. This release uses the lightweight workflow for new projects and research operations.
+
 Charter 4.1.8 adds a creation-only response-recovery capability: one existing same-stage format correction remains dispatchable after a complete rejected answer within the fixed bounded envelope; rejected diagnostics retain their unaccepted identity. New plans can predeclare supplementary illustrations with verified numerical sources and explicit unreviewed-visual limitations, without pretending unread figures were validated. Historical protocols, records, fixed capacity/quotas, execution and the original UI remain unchanged. See the [repair and verification boundary](docs/v4-response-recovery-2026-09-13.md).
 
 Charter 4.1.7 fixes execution-evidence reading of legitimate uncontracted files (`outputId: null`), including runtime caches. Such files remain intact in receipts and context, with complete-text hash and byte checks; they are not numbered scientific reading units. Invalid identifiers and duplicate numbered outputs still fail validation. Execution inventory, security checks, budgets, immutable records and the UI are unchanged. See the [repair checkpoint](docs/v4-execution-reading-recovery-2026-09-12.md).
 
 Charter 4.1.6 repairs the contribution full-text handoff without new stages, scientific schemas, quotas or UI panels. A context-saving reading route must fit the complete reading-and-judgment budget before replacing an already admitted direct request. Otherwise the direct path remains available, or an explicit not-read inventory supports a bounded API-authored judgment; missing reading is never fabricated. Exact provider length rejection has a narrow evidence-preserving fallback, not a second risk probe. arXiv source acquisition has one shared, bounded rate-limit recovery per operation. See the [repair and verification record](docs/v4-ncc-reading-recovery-2026-09-12.md); historical sealed tasks remain unchanged and a new live trial is still required.
 
-Use `start_autophysicist.bat` and the normal homepage at `http://127.0.0.1:5174/`. New Project creates a draft without calling a model. The original workspace supports title/authors, source upload, arXiv intake, model selection, user instructions, one-step turns, bounded Auto Research, pause/resume/stop, evidence attachments, execution configuration, and accepted-artifact JSON/PDF exports. Auto Research and External Data Acquisition default to **Off** in new v4 drafts. Enabling either is an explicit user action; reads, refreshes and server restarts do not restart research.
+The original v4 workspace supported title/authors, source upload, arXiv intake, model selection, user instructions, one-step turns, bounded Auto Research, pause/resume/stop, evidence attachments, execution configuration, and accepted-artifact JSON/PDF exports. Auto Research and External Data Acquisition defaulted to **Off** in v4 drafts. Existing v4 records can still be opened and inspected from the lightweight workspace.
 
 The automatic transport calls the selected registry model against the same exact saved request and validators as manual submission. A durable single-dispatch claim precedes HTTP; raw responses precede parsing. Recovery reuses recorded bytes or reports an unknown outcome, never silently resends the same attempt. API errors do not silently switch models, shrink capacity, fabricate science, or reset spent allowances. Each new API operation and scientific program run has a **30-minute** default execution limit, extended only by an explicit user +30m/+1h action. Outer connection grace and manual handoff validity do not grant additional working time.
 
@@ -42,7 +44,7 @@ Every model uses `shared/model-capacity.mjs`: **1,000,000 total context tokens**
 
 ### Complete human-mediated API validation
 
-`manual-research-v1` is available on `http://127.0.0.1:5174/?v4ControlTest=1` when the v4 services are explicitly started. It binds all 25 scientific stages to their complete structures, including exactly five ideas, selection of one or two-to-three of that board, an atomic target/novelty/claim-evidence contract, explicit scope consequences, calculation/no-calculation branches, and an authored Final Report. This is not the minimal mock-success protocol and does not invoke a paid model.
+The earlier `manual-research-v1` control lab was available at `?v4ControlTest=1`. It bound all 25 scientific stages to their complete structures, including exactly five ideas, selection of one or two-to-three of that board, an atomic target/novelty/claim-evidence contract, explicit scope consequences, calculation/no-calculation branches, and an authored Final Report.
 
 Primary source upload supports bounded PDF or multiple original TeX files; immutable blobs avoid duplicating original bytes in every revision. Original TeX characters remain exact; PDF text extraction does not certify visual equations. Source and response limits are explicit, complete requests are checked against the fixed project capacity, and nothing is silently truncated. Manual request/stage/task deadlines are fixed at creation: 24 hours / 48 hours / 14 days, not HTTP timeouts. Historical requests retain their original capacity receipts; offline synthetic fixtures retain their explicit diagnostic bounds.
 
@@ -133,16 +135,11 @@ Auto Research defaults to **Off**, so a new v4 project pauses for inspection. Ex
 
 ## Quick Start on Windows
 
-1. On GitHub, select the `release/v0.1.0-rc.1` branch and choose **Code → Download ZIP**. Extract the entire ZIP into a new folder. Open the extracted project folder containing `start_autophysicist.bat`.
+1. On GitHub, select the `release/v0.1.0-rc.1` branch and choose **Code → Download ZIP**. Extract the entire ZIP into a new folder. Open the extracted project folder containing `start_autophysicist.exe`.
 2. Install [Node.js](https://nodejs.org/) and [CPython](https://www.python.org/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19) and **CPython 3.14.5 for Windows x64**. Make `node`, `npm` and `python` available on PATH.
-3. For the first launch of this release candidate, open PowerShell in the extracted project folder and run:
+3. Double-click **`start_autophysicist.exe`**, which uses the AutoPhysicist icon from the web app. After the homepage opens, **New Project** creates a lightweight project with an `lw-` ID and makes no model call. From a terminal, `.\start_autophysicist.bat` starts the same release.
 
-```powershell
-$env:AP_LIGHTWEIGHT_FLOW = '1'
-.\start_autophysicist.bat
-```
-
-Set the lightweight flag before starting the backend. The launcher reuses a running backend for this project.
+The Windows launcher is unsigned. If Windows prompts about the downloaded executable, `start_autophysicist.bat` is also available in the extracted folder.
 
 The launcher checks the frontend, backend, and Codex Live relay and reuses services
 belonging to this project. The first launch can take several minutes while it
@@ -394,7 +391,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_pdf_environmen
 
 ## Notes for GitHub Users
 
-This is a local application. Double-clicking `index.html` is not enough because the workflow needs a backend for file upload, PDF parsing, artifact writing, and model calls. Use `start_autophysicist.bat` or run `npm run dev` from a terminal.
+This is a local application. Use `start_autophysicist.exe` on Windows or run `npm run dev` from a terminal to start the backend for file upload, PDF parsing, artifact writing, and model calls.
 
 ## License
 

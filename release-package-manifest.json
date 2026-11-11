@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "0828b502cecb257d559deaf58fe0014a1a2c52f95b7df4f6b363ff21f75aaf31",
+  "releaseFingerprint": "0b434f8f3ce797eeea7d763d78e4f0c07826a2767a8503bb09c5f2264fb26587",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -12,8 +12,8 @@
     },
     {
       "file": ".gitattributes",
-      "sha256": "1b2a46d0cc3df59000808e557bf031ada67fd1cbdba6cd948fde3388c80a646c",
-      "byteLength": 1244
+      "sha256": "f322b7cddfbf5ea788bbfce77a47f971d5e45956ccb4d95b19d4a0f46007c622",
+      "byteLength": 1275
     },
     {
       "file": ".github/workflows/ci.yml",
@@ -37,8 +37,8 @@
     },
     {
       "file": "README.md",
-      "sha256": "1d02540ba2575ebb8df3cdcfbe3c9f1a26a1c0ba9fa5b5a0b203d56a5f48ca33",
-      "byteLength": 38128
+      "sha256": "dba16dd846f3ca88b13c3682cfe758ea5d312b5d44ea582289f6686784d19951",
+      "byteLength": 38203
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "d70a2bd3932a6c2a44a47c32b88814581f793eb51bda19138b97c7b9ab4a4b2e",
+      "sha256": "7b7e9937ace9577f502b82853375b3a7f055e433ddcecafa96c370f4cb5debc3",
       "byteLength": 890
     },
     {
@@ -662,8 +662,8 @@
     },
     {
       "file": "server/src/index.ts",
-      "sha256": "0b8e520157edf5ecb8afd1147dd15795be56647c1dd648953c7894f9d041993c",
-      "byteLength": 158134
+      "sha256": "0bf5886a5d8a0d410a9e3158e0cf675f2097c272d08e11024acac019d7686946",
+      "byteLength": 157644
     },
     {
       "file": "server/src/lightweight/authorDefaults.ts",
@@ -3337,8 +3337,8 @@
     },
     {
       "file": "server/tests/lightweight/flagOff.test.ts",
-      "sha256": "e954fa9a80272b893bc808e3167f9bbc5042a8705774ab1fe51966b2e82f0d78",
-      "byteLength": 27801
+      "sha256": "88c8f56a609c1aa6984bfc520188c1e4d3cca48e4df6f70d5bf409646b118269",
+      "byteLength": 27454
     },
     {
       "file": "server/tests/lightweight/flowDefinition.test.ts",
@@ -5397,8 +5397,8 @@
     },
     {
       "file": "server/tests/v4ControlLab.test.ts",
-      "sha256": "792d69f88b2936876a6bc16d1495822d8a7d07bb59d69357c2859bf2c507351e",
-      "byteLength": 14457
+      "sha256": "e727de14a302d90bd131f8fcd046e57e64ef3ae08a53843c5d82695f71c4ff0b",
+      "byteLength": 16864
     },
     {
       "file": "server/tests/v4ControllerAdmissionAudit.test.ts",
@@ -6992,7 +6992,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "4bd725d664d2be0cf7681014228fa4a10c5e86efc5ab8601644e9e3b4cf58ed1",
+      "sha256": "cd56f62d0f6d3d40f4713e05c7f7e412d98952ae8fb2437feaf57017dacb0573",
       "byteLength": 887
     },
     {
@@ -7037,8 +7037,8 @@
     },
     {
       "file": "src/V4ControlLab.tsx",
-      "sha256": "6361a7f767d59eecb893a727e03ea35b10fee6e0725cff2ee75ad406aa5c79ca",
-      "byteLength": 26957
+      "sha256": "9be3e700974a409aafcc05ea8abdc513b792f6a061d98851e4946b331f894972",
+      "byteLength": 28388
     },
     {
       "file": "src/V4ManualResearchPanel.tsx",
@@ -7216,9 +7216,19 @@
       "byteLength": 381
     },
     {
+      "file": "start_autophysicist.exe",
+      "sha256": "d5bdc81f71c42ab5e9a9249cca6424e19b1add3dd0e1b76662dae19fd8dde61e",
+      "byteLength": 26112
+    },
+    {
       "file": "tools/bootstrap_python_environment.py",
       "sha256": "9a5c5b914f6c72de715f4ba3e6f0a7a06b67a9ca7ecb7b2bf916faedd21f95f8",
       "byteLength": 11339
+    },
+    {
+      "file": "tools/build-windows-launcher.mjs",
+      "sha256": "1b87bc47fee88b219f607b8db2b00e7e486aa2d40df60986e0ad0ab7e44a6381",
+      "byteLength": 2742
     },
     {
       "file": "tools/check-release-capabilities.mjs",
@@ -7747,8 +7757,8 @@
     },
     {
       "file": "tools/release-browser-smoke.mjs",
-      "sha256": "d9a5f3ba52dee8e2314f9beff308f0f1719dd610e1a9660e8ddac6ae902a245a",
-      "byteLength": 32751
+      "sha256": "14c3d2d2166da701374a1b71a4a62b4eb85c30dfe7d4aaed5d6e65ef7048abca",
+      "byteLength": 38135
     },
     {
       "file": "tools/release-contract.d.mts",
@@ -7757,8 +7767,8 @@
     },
     {
       "file": "tools/release-contract.mjs",
-      "sha256": "5c98da56f36733f0f864ea5562bbe0227886e8b9c704eb6d8539908b4d85cb0a",
-      "byteLength": 8850
+      "sha256": "1d5b6e363ea3f9d9a6920370d0ecb34b5f6b5d8df9059acd84dbe79316da9971",
+      "byteLength": 8883
     },
     {
       "file": "tools/release-git-environment.mjs",
@@ -7767,13 +7777,13 @@
     },
     {
       "file": "tools/release-source.mjs",
-      "sha256": "56b6db610a1dd864f0bec217a792111c1fe4330d95f401daba64acec59bb7d91",
-      "byteLength": 9034
+      "sha256": "9975a9a20e1aa8c5276f098058e3982eb8b55b82e9ec3f1e981a92c60c3d183c",
+      "byteLength": 9037
     },
     {
       "file": "tools/run-release-browser.mjs",
-      "sha256": "85f6f3d18d1ccd7253a5f06ea03074d91933904f56916720f772254f19f067a4",
-      "byteLength": 11775
+      "sha256": "2cfbc57a73822a3275722705611f675fcea655ba7c6b7d1400d35d4b3156b0f4",
+      "byteLength": 11828
     },
     {
       "file": "tools/source-presentation-qa-20260914.ts",
@@ -8197,13 +8207,13 @@
     },
     {
       "file": "tools/tests/release-browser-runner.test.mjs",
-      "sha256": "6738934c89486da6faebe13c25e425aa8ce8c47631fac0b4c55cd3eabffcc437",
-      "byteLength": 10854
+      "sha256": "c7e7bcf66382676ff6ab68d17d366501a854dad12ee4a785181145cff0d643d9",
+      "byteLength": 10999
     },
     {
       "file": "tools/tests/release-browser-smoke.test.mjs",
-      "sha256": "fcb91bb8aa6e011ee56278a37d8f982efda22bac91dc327509474be9686c8172",
-      "byteLength": 11784
+      "sha256": "db7b74c1298f74dd4d0702853495d212c753727684b79642f8439951e03f025d",
+      "byteLength": 12949
     },
     {
       "file": "tools/tests/release-capabilities.test.mjs",
@@ -8212,8 +8222,8 @@
     },
     {
       "file": "tools/tests/release-contract.test.mjs",
-      "sha256": "51a5a647b5c91cdc4aec490daf1dcce89346af93d220b28175534820316d43e3",
-      "byteLength": 8419
+      "sha256": "f20edaa5dcee014d94604ba3e71f16c92aa2e1d355345ecfa10da0b4b6272f50",
+      "byteLength": 8507
     },
     {
       "file": "tools/tests/release-prompt-catalog.test.mjs",
@@ -8326,6 +8336,11 @@
       "byteLength": 3360
     },
     {
+      "file": "tools/windows/StartAutoPhysicist.cs",
+      "sha256": "f2bd28454f6c57141798f0fbab0ca75120745df546560330de63bcbdec0af877",
+      "byteLength": 1193
+    },
+    {
       "file": "tsconfig.app.json",
       "sha256": "aa9e68711a716c499b5730aa6664cab7e6a2cb65e9924252cefe2135a4724112",
       "byteLength": 732
@@ -8351,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "1e731f64b880bfcacc62b0e9cbdb574bf6f4762b4129475cb3aa88f413e457a2"
+  "manifestSha256": "b61384fe9fbf077abf6bbf58ae91509cf7a01ee90a905309916511e2b416a226"
 }

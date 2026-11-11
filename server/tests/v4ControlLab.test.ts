@@ -22,6 +22,7 @@ function snapshot(revision: number, sessionId = id, terminal = false): V4Session
   // is exercised by the separate real-store recovery tests, not this UI fixture.
   return { schemaVersion: "autophysicist-v4-session-v1", engine: "v4-forward", mode: "simulation", id: sessionId,
     revision, status: terminal ? "terminal" : "ready", stageId: "reference_intake", activeCommandKey: null,
+    stages: {}, artifacts: [], attempts: [],
     terminal: terminal ? { kind: "technical_stop" } : null } as V4Session;
 }
 
@@ -69,7 +70,7 @@ test("v4 lab: explicit controls send exactly one declared POST and never retry a
   assert.equal(client.reportHref(id), `/api/v4/sessions/${id}/report`);
 });
 
-async function mountActualComponent(search: string, preloaded?: V4Session) {
+async function mountActualComponent(search: string, preloaded?: V4Session, readOnly?: boolean) {
   const calls: Array<{ url: string; method: string }> = [];
   const effects: Array<() => void | (() => void)> = [];
   const updates: unknown[] = [];
@@ -82,7 +83,7 @@ async function mountActualComponent(search: string, preloaded?: V4Session) {
     return new Response(JSON.stringify(String(url).endsWith("/status")
       ? status : preloaded ?? snapshot(0)));
   });
-  const exports: { default?: () => unknown } = {};
+  const exports: { default?: (props?: { readOnly?: boolean }) => unknown } = {};
   const element = (type: unknown, props: unknown) => ({ type, props });
   const context = vm.createContext({
     exports, URLSearchParams, AbortController,
@@ -109,7 +110,7 @@ async function mountActualComponent(search: string, preloaded?: V4Session) {
   });
   new vm.Script(compiled, { filename: "actual-V4ControlLab.js" }).runInContext(context);
   assert.equal(typeof exports.default, "function");
-  const rendered = exports.default!();
+  const rendered = readOnly === undefined ? exports.default!() : exports.default!({ readOnly });
   const cleanups = effects.map(effect => effect());
   // Flush the actual async fetch/read callbacks; no browser/server is started.
   await new Promise(resolve => setImmediate(resolve));
@@ -120,8 +121,9 @@ async function mountActualComponent(search: string, preloaded?: V4Session) {
 test("v4 lab: actual first-mount effects read status only and do not create or write a session", async () => {
   const result = await mountActualComponent("?v4ControlTest=1");
   assert.deepEqual(result.calls, [{ url: "/api/v4/status", method: "GET" }]);
-  assert.match(JSON.stringify(result.rendered), /Synthetic control tests are separate from manual API research validation/);
-  assert.match(JSON.stringify(result.rendered), /This mode makes no real model API calls or automatic web searches/);
+  assert.match(JSON.stringify(result.rendered), /Historical v4 Records/);
+  assert.match(JSON.stringify(result.rendered), /Inspect saved v4 sessions, request packages, artifacts and presentation files/);
+  assert.doesNotMatch(JSON.stringify(result.rendered), /New Simulation Session|Create \(do not advance\)/);
 });
 
 test("v4 lab: actual refresh effects read the URL session and never auto-recover, dispatch, or use old cache", async () => {
@@ -138,7 +140,7 @@ test("manual source: waiting-page refresh reads only; saved request export does 
     manualProvider: { modelId: "operator-model", contextTokens: 64000, maxOutputTokens: 8000, safetyTokens: 1000 },
     activeAttemptId: "manual-attempt", attempts: [{ id: "manual-attempt", status: "waiting_manual", deadlineAt: Date.now() + 90000,
       preparedInput: { prompt: "COMPLETE EXACT SOURCE REQUEST" } }] } as unknown as V4Session;
-  const result = await mountActualComponent(`?v4ControlTest=1&session=${id}`, session);
+  const result = await mountActualComponent(`?v4ControlTest=1&session=${id}`, session, false);
   assert.deepEqual(result.calls, [{ url: "/api/v4/status", method: "GET" }, { url: `/api/v4/sessions/${id}`, method: "GET" }]);
   const rendered = JSON.stringify(result.rendered);
   assert.match(rendered, /COMPLETE EXACT SOURCE REQUEST/);
@@ -158,6 +160,37 @@ test("manual source: waiting-page refresh reads only; saved request export does 
   assert.equal(buttons.get("Recover"), false, "explicit deadline inspection remains available without creating another request");
   assert.equal(buttons.get("Stop"), false);
   assert.equal(buttons.get("Submit This Response (do not advance)"), true, "an empty editor cannot submit a fabricated answer");
+});
+
+test("historical diagnostic page defaults to saved reads and hides every creation, submission and execution control", async () => {
+  const stageId = "source_resolution_digest";
+  const session = { ...snapshot(4), status: "paused", stageId, stageProtocolId: "manual-research-v1",
+    stages: { [stageId]: { status: "active", requests: 1, calls: {} } }, limits: V4_POLICY.limits,
+    deadlineAt: Date.now() + 100000, totalRequests: 1,
+    artifacts: [{ id: "seed", kind: "source_seed" }, { id: "final_report", kind: "final_report" }],
+    activeAttemptId: "manual-attempt", attempts: [{ id: "manual-attempt", status: "waiting_manual",
+      deadlineAt: Date.now() + 90000, preparedInput: { prompt: "SAVED REQUEST CONTENT" } }],
+  } as unknown as V4Session;
+  const result = await mountActualComponent(`?v4ControlTest=1&session=${id}`, session);
+  const nodes: Array<{ type: unknown; props?: { children?: unknown; href?: string } }> = [];
+  function visit(value: unknown) {
+    if (Array.isArray(value)) { value.forEach(visit); return; }
+    if (!value || typeof value !== "object") return;
+    const node = value as typeof nodes[number];
+    if (node.type) nodes.push(node);
+    visit(node.props?.children);
+  }
+  visit(result.rendered);
+  assert.deepEqual(result.calls, [{ url: "/api/v4/status", method: "GET" }, { url: `/api/v4/sessions/${id}`, method: "GET" }]);
+  assert.deepEqual(nodes.filter(node => node.type === "button").map(node => node.props?.children),
+    ["Refresh (read-only)", "Read Presentation Records", "Read Presentation Records"]);
+  assert.equal(nodes.filter(node => ["input", "textarea", "select"].includes(String(node.type))).length, 0);
+  const links = nodes.filter(node => node.type === "a").map(node => node.props?.href);
+  assert(links.includes(`/api/v4/sessions/${id}/artifacts/seed`));
+  assert(links.includes(`/api/v4/sessions/${id}/manual-request`));
+  assert(links.includes(`/api/v4/sessions/${id}/scientific-report`));
+  assert.match(JSON.stringify(result.rendered), /SAVED REQUEST CONTENT/);
+  assert.doesNotMatch(JSON.stringify(result.rendered), /Create \(do not advance\)|Submit This Response|Generate Presentation|New Project/);
 });
 
 test("manual source client: explicit source/submission transport has no hidden retry and downloads are read-only URLs", async () => {
@@ -184,7 +217,7 @@ test("Source lab: actual checkpoint view disables forward commands and never aut
     .map(stageId => [stageId, { status: stageId === "idea_generation" ? "not_started" : "accepted", requests: 0, calls: {} }]));
   const session = { ...snapshot(12), status: "paused", stageId: "idea_generation", stageProtocolId: "source-literature-offline-v1",
     stages, limits: V4_POLICY.limits, deadlineAt: Date.now() + 1000, totalRequests: 3 } as V4Session;
-  const result = await mountActualComponent(`?v4ControlTest=1&session=${id}`, session);
+  const result = await mountActualComponent(`?v4ControlTest=1&session=${id}`, session, false);
   assert.deepEqual(result.calls, [{ url: "/api/v4/status", method: "GET" }, { url: `/api/v4/sessions/${id}`, method: "GET" }]);
   const buttons = new Map<string, boolean>();
   function visit(value: unknown) {
