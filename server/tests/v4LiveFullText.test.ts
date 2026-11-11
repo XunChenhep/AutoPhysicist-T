@@ -237,7 +237,7 @@ test("cross-paper redirects cannot relabel a downloaded paper, and original fail
   assert.match(result.receipt.observations[0].issues.join(" "), /redirect changed/); validateStoredLiveFullTextResult(result);
 });
 
-test("cancellation and stalled HTTP or PDF extraction use the shared deadline without discarding receipts", async () => {
+test("cancellation and stalled HTTP or PDF extraction use the shared deadline without discarding receipts", async t => {
   const cancelled = new AbortController(); cancelled.abort(); let calls = 0;
   const result = await retrieveLiveFullText({ sourceScopeSha256: scope, queries: [query()] }, {
     ...injected(async () => { calls++; return new Response(tex); }), signal: cancelled.signal });
@@ -246,11 +246,45 @@ test("cancellation and stalled HTTP or PDF extraction use the shared deadline wi
   const stalled = await retrieveLiveFullText({ sourceScopeSha256: scope, queries: [query()], limits: { requestMs: 20, totalMs: 30 } },
     injected(async () => new Promise<Response>(() => {})));
   assert.ok(performance.now() - start < 1000); assert.equal(stalled.evidenceRecords.length, 0); validateStoredLiveFullTextResult(stalled);
-  const pdfStart = performance.now();
-  const pdf = await retrieveLiveFullText({ sourceScopeSha256: scope, queries: [query()], limits: { totalMs: 40 } }, {
-    ...injected(async url => url.includes("/src/") ? new Response("no source", { status: 404 }) : new Response("%PDF-1.7\nsynthetic")),
-    pdfExtractor: { version: "synthetic-stalled-v1", extract: async () => new Promise(() => {}) },
+  // Drive the short synthetic PDF deadline independently of runner scheduling.
+  // The HTTP fixture spends 12 ms, leaving exactly 28 ms for extraction.
+  const pdfBody = "%PDF-1.7\nsynthetic";
+  let elapsedMs = 0;
+  t.mock.method(performance, "now", () => elapsedMs);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const advance = (ms: number) => {
+    elapsedMs += ms;
+    t.mock.timers.tick(ms);
+  };
+  const deadlineSignal = t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException("Synthetic deadline reached", "TimeoutError")), ms);
+    return controller.signal;
   });
-  assert.ok(performance.now() - pdfStart < 1000); assert.equal(pdf.evidenceRecords.length, 0);
-  assert.equal(pdf.receipt.observations[0].status, "preparation_failed"); validateStoredLiveFullTextResult(pdf);
+  const extractions: Array<{ timeoutMs: number; before: boolean | undefined; at: boolean | undefined }> = [];
+  const pdf = await retrieveLiveFullText({ sourceScopeSha256: scope, queries: [query()], limits: { totalMs: 40 } }, {
+    ...injected(async url => {
+      if (url.includes("/src/")) return new Response("no source", { status: 404 });
+      advance(12);
+      return new Response(pdfBody);
+    }),
+    pdfExtractor: { version: "synthetic-stalled-v1", extract: async (_bytes, limits, signal) => {
+      advance(27);
+      const before = signal?.aborted;
+      advance(1);
+      extractions.push({ timeoutMs: limits.pdfTimeoutMs, before, at: signal?.aborted });
+      return new Promise(() => {});
+    } },
+  });
+  assert.deepEqual(deadlineSignal.mock.calls.map(call => call.arguments), [[28]]);
+  assert.deepEqual(extractions, [{ timeoutMs: 28, before: false, at: true }]);
+  assert.equal(pdf.evidenceRecords.length, 0);
+  const observation = pdf.receipt.observations[0];
+  assert.equal(observation.status, "preparation_failed");
+  assert.match(observation.issues.join(" "), /shared operation deadline/);
+  const http = observation.acquisitionReceipt!.http.observations;
+  assert.deepEqual(http.map(item => item.httpStatus), [404, 200]);
+  assert.equal(http[1].rawResponse.complete, true);
+  assert.equal(http[1].rawResponse.sha256, acquisitionHash(pdfBody));
+  validateStoredLiveFullTextResult(pdf);
 });

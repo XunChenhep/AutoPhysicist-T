@@ -5857,8 +5857,8 @@
     },
     {
       "file": "server/tests/v4LiveFullText.test.ts",
-      "sha256": "05558d26ad358460982afd8771ef3b2a56c0ce4847d223b3930d38c9916acb8c",
-      "byteLength": 21699
+      "sha256": "21b4df5fe2ee7321c2d1446e8d2c9cf9c1145a07b488519279d332c692a983ee",
+      "byteLength": 23182
     },
     {
       "file": "server/tests/v4LiveFullTextEvidence.test.ts",
@@ -8351,5 +8351,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "b275486210cc6e29c6f3b421550912a6faaeb22825b7b9c9797097c35307e613"
+  "manifestSha256": "1e731f64b880bfcacc62b0e9cbdb574bf6f4762b4129475cb3aa88f413e457a2"
 }
