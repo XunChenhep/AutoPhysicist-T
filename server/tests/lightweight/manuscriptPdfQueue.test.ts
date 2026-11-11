@@ -248,7 +248,7 @@ test("M13a B3: REVTeX source is placed under the names its blocks gave (refs.bib
   for (const file of input.files!) assert.deepEqual(await fs.readFile(path.join(root, attempt.sourceDirectory!, file.path)), Buffer.from(file.bytes), `source/${file.path} is the byte copy compiled`);
   assert.equal(attempt.texPath, `${attempt.sourceDirectory}/paper.tex`);
   const log = await fs.readFile(path.join(root, attempt.logPath!), "utf8");
-  assert.match(log, /^--- manuscript layout \(lightweight-manuscript-v22; manuscript_review, delivered [^)]+\) ---\nformat: REVTeX source compiled as written; main file paper\.tex/);
+  assert.match(log, /^--- manuscript layout \(lightweight-manuscript-v23; manuscript_review, delivered [^)]+\) ---\nformat: REVTeX source compiled as written; main file paper\.tex/);
   assert.ok(log.includes(`${files}/refs-2.bib -> refs.bib\n`), "the renamed .bib is compiled under its given name");
   assert.ok(log.includes(`${files}/escape.txt -> escape.txt (given as "../escape.txt"; placed as escape.txt (the given name is not a safe relative path))`));
   assert.ok(log.endsWith("recorded compile"), "the compiler's own output follows the layout");

@@ -79,7 +79,7 @@ $$E = m c^2$$
 
 test("FP-MS01 a Markdown manuscript is a single-column REVTeX article with the title from a top-level heading at its start, the abstract and references from their sections, the task's authors, and workflow notice kept outside its body (M13a B2, TeX level)", () => {
   const tex = markdownManuscriptTex(DRAFT, [AUTHOR]);
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v23");
   assert.ok(tex.startsWith("% APS REVTeX 4.2, single-column manuscript layout. No acceptance or submission is implied.\n\\documentclass[aps,prd,onecolumn,10pt,tightenlines,superscriptaddress,amsmath,amssymb,nofootinbib]{revtex4-2}\n"));
   assert.ok(tex.includes("\\title{Sensitivity of a constructed quantity to a scale}"));
   assert.ok(tex.includes("\\author{Saved Author}\n\\thanks{Email: mail-field-of-the-author}\n\\affiliation{Saved Institute, Saved Address}"));

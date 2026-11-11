@@ -83,25 +83,30 @@ import { authorOrcidUrl, manuscriptOrcidIcon, ORCID_LINK_PREAMBLE } from "./orci
 // v20 displays linked ORCID icons on the byline without a text suffix.
 // v21 resolves explicit citation keys and fits bounded wide manuscript tables.
 // v22 keeps punctuation beside inline formulas.
-export const MANUSCRIPT_RENDERER = "lightweight-manuscript-v22";
+// v23 accepts a single boldsymbol atom, wraps measured scientific-notation cells,
+// and retains adjacent punctuation on length-promoted inline mathematics.
+export const MANUSCRIPT_RENDERER = "lightweight-manuscript-v23";
 
 /** The lightweight differences from the v4 original (header (a)-(d)); each can be switched off for the parity test. */
 export interface ManuscriptDifferences { text: boolean; headingLevels: boolean; longTables: boolean; cellBreaks: boolean; closedMathBlocks?: boolean;
   safeMathWrappers?: boolean; boundedMath?: boolean; basicEmphasis?: boolean; fencedCode?: boolean; inlineMarkup?: boolean; authoredHeadingNumbers?: boolean;
   inFlowWideMath?: boolean; wrappedCellMath?: boolean; markdownLinks?: boolean; controlWhitespace?: boolean; mathFallbackDiagnostics?: boolean;
   horizontalSpacing?: boolean; authorPlaceholders?: boolean; softLineBreaks?: boolean; spacedTableRows?: boolean;
-  adjacentTableCaptions?: boolean; scholarlyFrontmatter?: boolean; inlineTableMathPipes?: boolean; singleColumn?: boolean; inlineOrcid?: boolean }
+  adjacentTableCaptions?: boolean; scholarlyFrontmatter?: boolean; inlineTableMathPipes?: boolean; singleColumn?: boolean; inlineOrcid?: boolean;
+  singleTokenBoldsymbol?: boolean; scientificCellBreaks?: boolean; promotedInlinePunctuation?: boolean }
 export const LIGHTWEIGHT_DIFFERENCES: Readonly<ManuscriptDifferences> = Object.freeze({ text: true, headingLevels: true, longTables: true, cellBreaks: true, closedMathBlocks: true,
   safeMathWrappers: true, boundedMath: true, basicEmphasis: true, fencedCode: true, inlineMarkup: true, authoredHeadingNumbers: true,
   inFlowWideMath: true, wrappedCellMath: true, markdownLinks: true, controlWhitespace: true, mathFallbackDiagnostics: true,
   horizontalSpacing: true, authorPlaceholders: true, softLineBreaks: true, spacedTableRows: true,
-  adjacentTableCaptions: true, scholarlyFrontmatter: true, inlineTableMathPipes: true, singleColumn: true, inlineOrcid: true });
+  adjacentTableCaptions: true, scholarlyFrontmatter: true, inlineTableMathPipes: true, singleColumn: true, inlineOrcid: true,
+  singleTokenBoldsymbol: true, scientificCellBreaks: true, promotedInlinePunctuation: true });
 /** Every difference off: the v4 original's TeX, byte for byte. */
 export const NO_DIFFERENCES: Readonly<ManuscriptDifferences> = Object.freeze({ text: false, headingLevels: false, longTables: false, cellBreaks: false, closedMathBlocks: false,
   safeMathWrappers: false, boundedMath: false, basicEmphasis: false, fencedCode: false, inlineMarkup: false, authoredHeadingNumbers: false,
   inFlowWideMath: false, wrappedCellMath: false, markdownLinks: false, controlWhitespace: false, mathFallbackDiagnostics: false,
   horizontalSpacing: false, authorPlaceholders: false, softLineBreaks: false, spacedTableRows: false,
-  adjacentTableCaptions: false, scholarlyFrontmatter: false, inlineTableMathPipes: false, singleColumn: false, inlineOrcid: false });
+  adjacentTableCaptions: false, scholarlyFrontmatter: false, inlineTableMathPipes: false, singleColumn: false, inlineOrcid: false,
+  singleTokenBoldsymbol: false, scientificCellBreaks: false, promotedInlinePunctuation: false });
 
 /** Mechanical presentation observations only, never a scientific verdict. */
 export interface ManuscriptMathDiagnostics { literalFallbacks: number; inlineLayoutFallbacks: number; unclosedDelimiters: number;
@@ -215,11 +220,12 @@ const OUTER_SPLIT_DISPLAY = /^\\begin[ \t]*\{split\}[\s\S]+\\end[ \t]*\{split\}(
 
 /** Local presentation-only extension, not a change to the protected grammar.
  * Inert surrogates make that same grammar validate every operand and command.
- * Box/bold wrappers require explicit groups; the inert script font follows
- * the existing one-argument font grammar. Restore exact lexed occurrences;
+ * A box requires an explicit group. Boldsymbol can opt into the existing
+ * single-argument grammar. Restore exact lexed occurrences;
  * escaped backslashes and unknown commands never
  * become executable. No authored macro, path or definition is introduced. */
-function safePresentationMath(body: string, wrappers = false, controlWhitespace = false, horizontalSpacing = false): string | undefined {
+function safePresentationMath(body: string, differences?: ManuscriptDifferences): string | undefined {
+  const { safeMathWrappers, controlWhitespace, horizontalSpacing, singleTokenBoldsymbol } = differences ?? {};
   // Charge the original input before CRLF control-space normalization can
   // shorten it. The complete unchanged closed grammar still validates it.
   if (body.length > 20_000) return undefined;
@@ -236,14 +242,19 @@ function safePresentationMath(body: string, wrappers = false, controlWhitespace 
     const trailingSlashes = preview && /\\+$/.exec(preview)?.[0].length;
     return controlWhitespace && trailingSlashes && trailingSlashes % 2 ? `${preview} ` : preview;
   };
-  if (!wrappers) return completeControlSpace(safeManuscriptMathPreview(body, { horizontalSpacing }));
+  if (!safeMathWrappers) return completeControlSpace(safeManuscriptMathPreview(body, { horizontalSpacing }));
   if (body.length > 20_000) return undefined; // Same original-input bound as the protected grammar.
   const controls = /\\(?:operatorname[ \t]*\{(?:Re|Im)\}|[A-Za-z@]+|[\s\S])/g;
   const restored = new Map<string, string[]>([["\\overline", []], ["\\mathcal", []], ["\\det", []]]);
   let valid = true;
   const surrogate = body.replace(controls, (control, offset: number) => {
     if (control === "\\boxed" || control === "\\boldsymbol") {
-      if (!/^\s*\{/.test(body.slice(offset + control.length))) valid = false;
+      const tail = body.slice(offset + control.length);
+      // The operatorname alias consumes its argument during validation, so
+      // it must never masquerade as one ungrouped TeX token here.
+      const singleAtom = control === "\\boldsymbol" && singleTokenBoldsymbol === true
+        && /^\s*(?:[A-Za-z0-9]|\\(?!operatorname\b)[A-Za-z]+(?![A-Za-z@]))/.test(tail);
+      if (!singleAtom && !/^\s*\{/.test(tail)) valid = false;
       restored.get("\\overline")!.push(control); return "\\overline";
     }
     // A font wrapper changes typography only. The existing mathcal grammar
@@ -436,14 +447,14 @@ function renderManuscriptProse(text: string, literal: (value: string) => string,
     let end = text.indexOf(closing, at + opening.length);
     while (end >= 0 && escaped(end)) end = text.indexOf(closing, end + closing.length);
     if (end < 0) { if (diagnostics) diagnostics.unclosedDelimiters++; continue; }
-    const raw = text.slice(at, end + closing.length), body = safePresentationMath(text.slice(at + opening.length, end), differences?.safeMathWrappers,
-      differences?.controlWhitespace, differences?.horizontalSpacing);
+    const raw = text.slice(at, end + closing.length), body = safePresentationMath(text.slice(at + opening.length, end), differences);
     let before = text.slice(start, at);
     const label = /\((E[0-9]+[a-z]?)\)\s*$/.exec(before);
     // An authored amsmath tag owns its number. An adjacent prose label must
     // stay prose, not become a second tag injected by the layout adapter.
     const equationLabel = differences?.boundedMath && /\\tag\b/.test(body ?? "") ? undefined : label;
-    const display = displays && (Boolean(label) || opening === "$$" || opening === "\\[" || (body?.length ?? 0) > 100);
+    const explicitDisplay = Boolean(label) || opening === "$$" || opening === "\\[";
+    const display = displays && (explicitDisplay || (body?.length ?? 0) > 100);
     if (body && display && equationLabel) before = before.slice(0, equationLabel.index);
     parts.push(proseLiteral(before));
     if (!body || (!display && /\\(?:begin|end|tag|notag|nonumber)\b|\\\\/.test(body))) {
@@ -467,13 +478,17 @@ function renderManuscriptProse(text: string, literal: (value: string) => string,
       // including when a wide equation floats. Never infer or rewrite prose.
       const note = /^\s*\[[^[\]]*\]/.exec(text.slice(end + closing.length));
       const explanation = note ? renderManuscriptProse(note[0].trim(), literal, false, differences, false, undefined, diagnostics) : "";
-      const fallback = differences?.boundedMath ? `{${breakableMathLiteral(raw, literal)}}` : "";
+      // A length-promoted inline span still owns its immediately adjacent
+      // comma or period. Leave explicit displays and compound punctuation alone.
+      const punctuation = differences?.promotedInlinePunctuation && !explicitDisplay
+        ? /^[.,](?=\s|$)/.exec(text.slice(end + closing.length))?.[0] ?? "" : "";
+      const fallback = differences?.boundedMath ? `{${breakableMathLiteral(raw + punctuation, literal)}}` : "";
       const wrapped = differences?.singleColumn && differences.boundedMath ? wrappedTaggedDisplay(layout) : undefined;
-      parts.push(wrapped ? `\n\\APManuscriptWrappedEquation{${layout}}{${wrapped}}{${explanation}}${fallback}\n`
-        : `\n\\APManuscriptEquation{${equationLabel?.[1] ?? ""}}{${arranged}}{${explanation}}${fallback}\n`);
-      if (note) end += note[0].length;
+      parts.push(wrapped ? `\n\\APManuscriptWrappedEquation{${layout}${punctuation}}{${wrapped}${punctuation}}{${explanation}}${fallback}\n`
+        : `\n\\APManuscriptEquation{${equationLabel?.[1] ?? ""}}{${arranged}${punctuation}}{${explanation}}${fallback}\n`);
+      end += note?.[0].length ?? punctuation.length;
     } else if (cellMath && differences?.boundedMath) {
-      const rows = differences.wrappedCellMath ? manuscriptCellMathRows(body) : [body];
+      const rows = differences.wrappedCellMath ? manuscriptCellMathRows(body, differences.scientificCellBreaks) : [body];
       const arranged = rows.length > 1 ? `\\begin{aligned}\n${rows.map(row => `& ${row}`).join(" \\\\\n")}\n\\end{aligned}` : "";
       parts.push(`\\APManuscriptCellMath{${body}}${differences.wrappedCellMath ? `{${arranged}}` : ""}{${breakableMathLiteral(raw, literal)}}`);
     } else if (differences?.boundedMath && displays) {

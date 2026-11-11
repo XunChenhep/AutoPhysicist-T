@@ -1,10 +1,17 @@
 /** Typography only, after the closed mathematical grammar has accepted the
- * complete expression. Slice at complete top-level comma/semicolon tokens or
- * the binary sign of a plain complex decimal literal;
- * never split a macro, its grouped operands, or visual delimiters. Joining the
+ * complete expression. Slice at complete top-level comma/semicolon tokens,
+ * the binary sign of a plain complex decimal literal, or (when enabled) the
+ * multiplication sign of a decimal in scientific notation. Never split a
+ * macro, its grouped operands, or visual delimiters. Joining the
  * rows is byte-identical to the input, including control-space commands.
  * Ambiguous delimiter structure simply disables wrapping (not validation). */
-export function manuscriptCellMathRows(body: string): string[] {
+export function manuscriptCellMathRows(body: string, scientificCellBreaks = false): string[] {
+  if (scientificCellBreaks) {
+    // Keep the sign and every digit with the mantissa. Measure these rows
+    // only when the existing one-line cell is too wide.
+    const scientific = /^([+-]?[ \t]*(?:\d+(?:\.\d*)?|\.\d+)[ \t]*)(\\times[ \t]*10[ \t]*\^[ \t]*\{[+-]?\d+\})$/.exec(body);
+    if (scientific) return [scientific[1], scientific[2]];
+  }
   // A two-term complex literal has a single unambiguous break. Keep the
   // authored sign and both terms intact, including decimal precision.
   const complex = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)[ \t]*)([+-][ \t]*(?:\d+(?:\.\d*)?|\.\d+)[ \t]*i)$/.exec(body);

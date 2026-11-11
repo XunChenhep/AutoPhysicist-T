@@ -188,6 +188,34 @@ test("real XeLaTeX: a seven-column numerical manuscript table fits as a typeset 
   assert.doesNotMatch(all, /\\operatorname|\\times|\|---|\\\(/, "no table or math source leaks into the PDF");
 });
 
+test("real XeLaTeX: single-token vectors and signed scientific notation fit different manuscript cell widths", async t => {
+  const decimal = String.raw`-3.746238190\times10^{-12}`;
+  const source = [
+    "# Numeric layout fixture", "", "## Results", "",
+    String.raw`Compare \(\boldsymbol\eta\) with \(\boldsymbol v\).`, "",
+    String.raw`\[\begin{aligned}\boldsymbol\eta&=\boldsymbol v\\\boldsymbol a&=\boldsymbol{b}\end{aligned}\tag{7}\]`, "",
+    "Table 1. Wide cells.", "| Key | Value |", "|---|---:|", "| Control | \\(" + decimal + "\\) GeV |", "",
+    "The measurements use six columns below.", "",
+    "Table 2. Six-column measurements.", "| A | B | C | D | E | F |", "|---|---:|---:|---:|---:|---:|",
+    "| MMMMMMWWW | \\(" + decimal + "\\) | 2 | 3 | 4 | 5 |",
+    ...Array.from({ length: 13 }, (_, index) => "| " + index + " | 1 | 2 | 3 | 4 | 5 |"), "",
+    "The next grid gives a separate example.", "",
+    "Table 3. Eight-column measurements.", "| A | B | C | D | E | F | G | H |", "|---|---:|---:|---:|---:|---:|---:|---:|",
+    String.raw`| Key | \(-6.543209876\times10^{-11}\) | \(+4.321098765\times10^{12}\) | 3 | 4 | 5 | 6 | 7 |`, "",
+    "The final paragraph is visible.",
+  ].join("\n");
+  const result = await compileWithXelatex({ tex: markdownManuscriptTex(source), main: "manuscript.tex", bibtex: "never",
+    signal: new AbortController().signal, timeoutMs: MANUSCRIPT_COMPILE_TIMEOUT_MS, scratchRoot: await tempDirectory(t) });
+  assert.ok(result.pdf, result.failure + "\n" + result.log.slice(-3000));
+  assert.deepEqual(missingCharactersOf(result.log), []);
+  assert.doesNotMatch(result.log, /Overfull \\hbox|AP-MANUSCRIPT-MATH-FALLBACK-V1/);
+  const content = (await pages(result.pdf)).join("\n");
+  assert.doesNotMatch(content, /\\boldsymbol|\\times|\\begin/);
+  const compact = content.replace(/\s+/g, "");
+  for (const piece of ["η", "MMMMMMWWW", "−3.746238190×10−12GeV", "−6.543209876×10−11", "+4.321098765×1012", "(7)",
+    "Thefinalparagraphisvisible."]) assert.ok(compact.includes(piece), "rendered text retains " + piece);
+});
+
 test("real XeLaTeX (M13a part B review fix): revtex4-2 sets a \\section title in capitals, and a lower-case Greek letter in a heading stays lower case in the PDF (σ is not set as Σ), as do a fallback Latin letter and a Unicode subscript; the heading's plain text is in capitals (V2, constructed)", async t => {
   const scratchRoot = await tempDirectory(t);
   const tex = markdownManuscriptTex("# A constructed heading fixture\n\n## Abstract\n\nA constructed engineering fixture (M13a part B review fix), not research.\n\n## Scaling of σ with μ, ɛ and Tₛ\n\nThe body has σ too.\n");

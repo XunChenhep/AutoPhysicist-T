@@ -1159,14 +1159,37 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
           if (!manuscriptReview && !manuscriptWrapUp) keys.add(summary);
           if (review) keys.add(review);
           const executionKeys = new Set<string>();
+          const priorOutputReads = new Set<string>();
+          let programReads: ToolOutputItem[] = [];
           if (manuscriptReview) {
             // Keep the actual acceptance frame and the configured execution
             // handoff together when they fit. Only already supplied, compact
             // original outputs qualify; binary and path-only material stays so.
             const providedPaths = new Set(supplied.map(entry => entry.path));
+            let acceptanceFrameSupplied = false;
             for (const item of items) if (providedPaths.has(item.file.path)) {
-              if (item.stageBody && ["research_target_contract", "data_contract"].includes(item.originStage ?? "")) keys.add(item.key);
+              if (item.stageBody && ["research_target_contract", "data_contract"].includes(item.originStage ?? "")) {
+                keys.add(item.key);
+                acceptanceFrameSupplied = true;
+              }
               if (item.originStage === "program_execution" && (item.stageBody || item.compactOutput)) executionKeys.add(item.key);
+            }
+            const preferPriorReads = finishingReview && !latestProgramReturn && acceptanceFrameSupplied && !context.plan.releaseReadRetention;
+            if (latestProgramReturn || preferPriorReads) {
+              const programPaths = new Set(items.filter(item => item.role === "program_file" && item.registeredReviewTarget
+                && !providedPaths.has(item.file.path) && (latestProgramReturn || jointExecutionIdentity(item))).map(item => item.file.path));
+              programReads = [...outputs].reverse().filter(output => output.readTarget && programPaths.has(output.readTarget)
+                && canonicalSavedRead(output, outputCounts) && (output.verifiedCompleteRead || output.recordedPartialRead)
+                && output.bytes.length <= REVIEW_READ_MAX_SAVED_BYTES);
+              if (preferPriorReads) {
+                // A read-only final round can leave the decisive output in earlier rounds.
+                // Keep the latest producer target's verified original excerpts with the frame
+                // using only already resident bodies. The ordinary ladder can still release them.
+                const resident = programReads.filter(output => output.path && providedPaths.has(output.path) && how.retainedReads.has(output.key));
+                const target = resident.filter(output => output.readTarget === resident[0]?.readTarget);
+                const complete = target.find(output => output.verifiedCompleteRead);
+                for (const output of complete ? [complete] : preferredProperRanges(target)) priorOutputReads.add(output.key);
+              }
             }
           }
           const presentationReads = new Set(manuscriptWrapUp ? outputs.filter(output => output.currentPresentationRead && !output.locatingRead
@@ -1174,7 +1197,7 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
             && canonicalSavedRead(output, outputCounts)).map(output => output.key) : []);
           const handoff = (action: LadderAction) => action.kind === "level2" || action.kind === "level3"
             ? keys.has(action.key) || !latestProgramReturn && executionKeys.has(action.key)
-            : action.kind === "tool" && (presentationReads.has(action.key) || action.key === latestProgramReturn?.key);
+            : action.kind === "tool" && (presentationReads.has(action.key) || priorOutputReads.has(action.key) || action.key === latestProgramReturn?.key);
           const competing = ordered.filter(action => !handoff(action));
           if (competing.length < ordered.length) preferred = competing;
           if (latestProgramReturn && manuscriptReview) {
@@ -1183,11 +1206,6 @@ export async function composeRequest(store: FileRunStore, state: RunState, callI
             // Choose the latest verified target; for that target, a complete
             // returned rendering can stand on its own. Otherwise keep the
             // most recent actual range, with its original coverage unchanged.
-            const programPaths = new Set(items.filter(item => item.role === "program_file" && item.registeredReviewTarget
-              && !supplied.some(entry => entry.path === item.file.path)).map(item => item.file.path));
-            const programReads = [...outputs].reverse().filter(output => output.readTarget && programPaths.has(output.readTarget)
-              && canonicalSavedRead(output, outputCounts) && (output.verifiedCompleteRead || output.recordedPartialRead)
-              && output.bytes.length <= REVIEW_READ_MAX_SAVED_BYTES);
             const latest = programReads[0];
             const prior = programReads.find(output => output.readTarget === latest?.readTarget && output.verifiedCompleteRead) ?? latest;
             if (prior) {

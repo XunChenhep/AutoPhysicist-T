@@ -16,7 +16,7 @@ test("two-column compatibility retains its page-guarded in-flow strip without de
   const tex = manuscriptArticleTex({ title: "Neutral layout", abstract: "", sections: [{ heading: "Appendix A. Control",
     text: `Before equation.\n\\[${body}\\]\nAfter equation.` }, { heading: "Appendix B. Notes", text: "Later section." }],
     bibliography: [{ id: "r", citation: "A. Author." }] }, [], [], { ...LIGHTWEIGHT_DIFFERENCES, singleColumn: false });
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v23");
   assert.ok(tex.includes("\\onecolumngrid\\penalty\\z@\n\\setbox\\APManuscriptWideEquationBox\\vbox{\\hsize\\textwidth\\linewidth\\textwidth"));
   assert.ok(tex.includes("\\ifdim\\dimen@>\\dimexpr\\pagegoal-\\pagetotal-\\pagedepth\\relax\\newpage\\fi"));
   assert.ok(tex.includes("\\ifdim\\dimen@>\\textheight\\unvbox\\APManuscriptWideEquationBox"), "a long explanatory paragraph remains breakable");
@@ -63,6 +63,21 @@ test("a signed complex numeric cell may wrap at its binary sign without changing
   }
   for (const body of ["-0.001", "1e-10+2i", "-1-2i^2", "(1-2i)"])
     assert.deepEqual(manuscriptCellMathRows(body), [body]);
+});
+
+test("a measured scientific-notation cell can keep its entire signed mantissa and exponent on two rows", () => {
+  for (const [body, rows] of [[String.raw`-3.746238190\times10^{-12}`, ["-3.746238190", String.raw`\times10^{-12}`]],
+    [String.raw`+ .1234567890 \times 10^{+14}`, ["+ .1234567890 ", String.raw`\times 10^{+14}`]]] as const) {
+    assert.equal(safeManuscriptMathPreview(body), body);
+    assert.deepEqual(manuscriptCellMathRows(body), [body], "previous layout policy");
+    assert.deepEqual(manuscriptCellMathRows(body, true), rows);
+    assert.equal(rows.join(""), body);
+    const tex = article("| Key | Value |\n| --- | --- |\n| Neutral | \\(" + body + "\\) GeV |");
+    assert.ok(tex.includes("\\APManuscriptCellMath{" + body + "}{\\begin{aligned}\n& " + rows[0] + " \\\\\n& " + rows[1]));
+    assert.ok(tex.includes(" GeV"), "surrounding units remain attached to the cell");
+  }
+  for (const body of [String.raw`-a\times10^{n}`, String.raw`-3.0\times10^{-2}+x`, String.raw`-3.0\times10^{2+1}`])
+    assert.deepEqual(manuscriptCellMathRows(body, true), [body], "only complete decimal scientific notation gains a new row");
 });
 
 test("scalar cell behavior and unsafe math remain under the unchanged closed grammar", () => {

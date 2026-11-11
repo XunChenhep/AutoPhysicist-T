@@ -56,7 +56,7 @@ test("the lightweight v2 article typesets safe math and following inline notatio
   const body = "# Synthetic title\n\n## Synthetic section\n\n\\[\n|x|\\le y\n\\]\nAfter \\(r_i\\).\n";
   const original = body;
   const tex = markdownManuscriptTex(body, []);
-  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v22");
+  assert.equal(MANUSCRIPT_RENDERER, "lightweight-manuscript-v23");
   assert.ok(tex.includes("\\APManuscriptEquation{}{|x|\\le y}{}"));
   assert.ok(tex.includes("After \\APManuscriptInlineMath{r_i}{") && tex.includes("r\\_i"));
   assert.equal(body, original);

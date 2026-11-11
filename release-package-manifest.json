@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "54dc12caceb7dc0d6ad8e7bbabab09169775572143bd3139905aa15cafc96d44",
+  "releaseFingerprint": "0828b502cecb257d559deaf58fe0014a1a2c52f95b7df4f6b363ff21f75aaf31",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -82,8 +82,8 @@
     },
     {
       "file": "docs/autophysicist-design-charter.md",
-      "sha256": "7b2bfa3a872823f0992569ada8cc8b5a667ff477128c76683fed67fbec3f7b52",
-      "byteLength": 125129
+      "sha256": "e57ce15c84c7ff3702a7789d6148fc4e85271affb83ccabfe7f8143c9c4265ef",
+      "byteLength": 125530
     },
     {
       "file": "docs/autophysicist_workflow_prompts.txt",
@@ -152,8 +152,8 @@
     },
     {
       "file": "docs/lightweight/flow-prompts.txt",
-      "sha256": "5555f2cb7b75f2639e8f922449eb8da30a2692bf138d02c65bc239c314921eb4",
-      "byteLength": 190151
+      "sha256": "37fcc4bf4d5f9dbaa2487498d29e06eba2827ea330ca0aa7204637857301b40e",
+      "byteLength": 190888
     },
     {
       "file": "docs/lightweight/flow-revision-procedure.md",
@@ -647,12 +647,12 @@
     },
     {
       "file": "server/src/generated/lightweightFlow.generated.ts",
-      "sha256": "014cdaabf9372de4cbedbee76995c7281fb008c2dae9ddd30118a792ac156412",
-      "byteLength": 220385
+      "sha256": "85f098021ae86e213a9642a2ce63f0f3954902a40922013def44a0bbca57f80f",
+      "byteLength": 221122
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "910a9568a6e57e6b1710b303287c93262af22a5036de7cc06941cc86c800b7da",
+      "sha256": "d70a2bd3932a6c2a44a47c32b88814581f793eb51bda19138b97c7b9ab4a4b2e",
       "byteLength": 890
     },
     {
@@ -812,8 +812,8 @@
     },
     {
       "file": "server/src/lightweight/materials.ts",
-      "sha256": "530cfdda144486bb25cdca251883d3fde6a8ea1ad7399cbda424a30909ee14ff",
-      "byteLength": 74428
+      "sha256": "4e560e5a934a557a2dd521bafdcbd9432d3385f154b5937d8886f7b27d3608fd",
+      "byteLength": 74245
     },
     {
       "file": "server/src/lightweight/modelLimits.ts",
@@ -827,8 +827,8 @@
     },
     {
       "file": "server/src/lightweight/provenance.ts",
-      "sha256": "e12c4ca507d7ba3c5db8bcf467639bd3496809be2a1270c613330783f5520928",
-      "byteLength": 17388
+      "sha256": "254f01b8996dd5af4ab83ecf0fee23e7a0e7d65ba16b8a7ea0c2f1a9a389ae46",
+      "byteLength": 17082
     },
     {
       "file": "server/src/lightweight/recordsSummary.ts",
@@ -857,13 +857,13 @@
     },
     {
       "file": "server/src/lightweight/render/manuscript/article.ts",
-      "sha256": "ac89d25434ec7cd4a05b1292d78feedbef8e5967c742aa644ee168f48796d556",
-      "byteLength": 95374
+      "sha256": "a1b59ca639dfc1ad02a2bbd1d37093245a18c1212e7d530044ad983194805d73",
+      "byteLength": 97253
     },
     {
       "file": "server/src/lightweight/render/manuscript/cellMathLayout.ts",
-      "sha256": "f7fde48e5daaf7a35d8ded0f7b546e9a9333ad6b24d8751c1f114f3819d71224",
-      "byteLength": 4503
+      "sha256": "247fa4e5dbadcbf5db161d1538115fd81f8d78285cb2518f0f65376a59d38cb0",
+      "byteLength": 4963
     },
     {
       "file": "server/src/lightweight/render/manuscript/figures.ts",
@@ -937,8 +937,8 @@
     },
     {
       "file": "server/src/lightweight/request.ts",
-      "sha256": "40373321347b76ee811cd38faaf41da5dfe7257e7767a4ab1e5c938c7d7aa04a",
-      "byteLength": 291021
+      "sha256": "40705803d767ab2740bca17b0aadd69d0efc98941c58cf05219af2f15d3c77d3",
+      "byteLength": 299196
     },
     {
       "file": "server/src/lightweight/requestExport.ts",
@@ -3627,8 +3627,8 @@
     },
     {
       "file": "server/tests/lightweight/helpers/taskFixture.ts",
-      "sha256": "64eecdb574cd3d56c1b090a3f2249f63e1fb740e2e502f4bfb033d56c2573f14",
-      "byteLength": 52205
+      "sha256": "d073b1eee695f6d434d91d443e477a9fe5f3b3d7e25051f2e6182d417ee26225",
+      "byteLength": 52939
     },
     {
       "file": "server/tests/lightweight/helpers/tokenEstimateTexts.ts",
@@ -3976,8 +3976,13 @@
       "byteLength": 78743
     },
     {
+      "file": "server/tests/lightweight/manuscriptEvidenceHandoff.test.ts",
+      "sha256": "0e67c1626cdeb2ef21c35af484716c61ab207fc371ac39dc59db474bf6898225",
+      "byteLength": 21054
+    },
+    {
       "file": "server/tests/lightweight/manuscriptPdfQueue.test.ts",
-      "sha256": "26fb067ec51166ff6905011da0153ccebedfa3cbd1219e8197ad3a8e63d153ce",
+      "sha256": "6da8bcbc2031ab7e4690c84ea49aee1c81960f2c7d73effc1fd8ef6f7f646a61",
       "byteLength": 64620
     },
     {
@@ -4057,8 +4062,8 @@
     },
     {
       "file": "server/tests/lightweight/promptBearingManuscript.test.ts",
-      "sha256": "c297b9c8fe50dde914636c57257990d6129c8ad9f978f30cdad66f52815b1481",
-      "byteLength": 36142
+      "sha256": "46ffb8f350002bbc706e6fd2e672e342f12896ca0628a62f7a064cb4b88dcd52",
+      "byteLength": 36912
     },
     {
       "file": "server/tests/lightweight/promptBearingProgram.test.ts",
@@ -4142,7 +4147,7 @@
     },
     {
       "file": "server/tests/lightweight/render.authorPlaceholders.test.ts",
-      "sha256": "09efb91dc1adf171ca7a82fca9138ffcdf7fc53c6724ef77bab8d305691f2688",
+      "sha256": "c1d16a2ac9c254b037446bb76d7388a630719d75ecbd0beb53c0de1b254d0f8c",
       "byteLength": 16226
     },
     {
@@ -4162,7 +4167,7 @@
     },
     {
       "file": "server/tests/lightweight/render.m138MathDiagnostics.test.ts",
-      "sha256": "1f2b7dc998083f03857ef9e154884a01cb1c10d83bf49ebcaa1e403677363fd2",
+      "sha256": "9b78189f8a088dfc7a19307f08757a415381dd4c9350d4004f5728def1128b7d",
       "byteLength": 11568
     },
     {
@@ -4172,13 +4177,13 @@
     },
     {
       "file": "server/tests/lightweight/render.m220HorizontalSpacing.test.ts",
-      "sha256": "f8ee3b75db5d61695b628eb770ba2e085528d0d8bc223257a1b669a1e4201c1a",
+      "sha256": "b84b721e920198ea600078660247dfa90f2b04ab49ce2b84829aacc7bbdd0dc1",
       "byteLength": 14897
     },
     {
       "file": "server/tests/lightweight/render.m230AppendixWrapping.test.ts",
-      "sha256": "e24ae842eaaccbc83cf1edae14be83dca81b2609daa2d61e1af9cf42694c8cde",
-      "byteLength": 12602
+      "sha256": "a59b48013ce3ff8a23f222bfc2229954a16ee77004cdb89b2d0ea1feb6f5d515",
+      "byteLength": 12937
     },
     {
       "file": "server/tests/lightweight/render.m259CompilerEvidence.test.ts",
@@ -4187,7 +4192,7 @@
     },
     {
       "file": "server/tests/lightweight/render.m85ManuscriptPresentation.test.ts",
-      "sha256": "20ea9059b707cc07fd085e84070e889eb79ca1dd7a731b162d470a62cfc77c00",
+      "sha256": "5cc9fb1adf90fc3e42bb6438fae0a301979e4d2b284d77ba00d90c8606df394a",
       "byteLength": 12562
     },
     {
@@ -4202,8 +4207,8 @@
     },
     {
       "file": "server/tests/lightweight/render.manuscript.test.ts",
-      "sha256": "1ce5a6f466ce8083db6ffad6b3b253406294557955040deb947d04dc2bf3b008",
-      "byteLength": 36289
+      "sha256": "bc2d13b89ed1bfe537eea824b024e98c42deb931f9ba512fb52e56196bd00431",
+      "byteLength": 36422
     },
     {
       "file": "server/tests/lightweight/render.manuscriptBibliographyLabels.test.ts",
@@ -4232,17 +4237,17 @@
     },
     {
       "file": "server/tests/lightweight/render.manuscriptFutureLayout.test.ts",
-      "sha256": "7be2042814abc22bf31abb0d538c04ec12824ea257f9207dae388864106401cb",
-      "byteLength": 9624
+      "sha256": "4443a308b62cdc844852a49b4a609872b0c3add5fb2855dacfaf8537a5c69edb",
+      "byteLength": 12315
     },
     {
       "file": "server/tests/lightweight/render.manuscriptLayoutV4.test.ts",
-      "sha256": "577f7ad92dd198e1a5cf39dbf2972bc99f2128899a919274b05023621829f52a",
-      "byteLength": 11126
+      "sha256": "2bc92392421296634f933e1db7ef9e830da576bf436da8832f6ded3b819283a9",
+      "byteLength": 12272
     },
     {
       "file": "server/tests/lightweight/render.manuscriptMathBlocks.test.ts",
-      "sha256": "03ab627de87b865cd466c49748d483a28992bea6c60329287c029480ac5ec4a8",
+      "sha256": "6db3caf04e5c70b6d62288efb5a880b3e441b6c76ced868c0841c97c0ac40c63",
       "byteLength": 5610
     },
     {
@@ -4307,7 +4312,7 @@
     },
     {
       "file": "server/tests/lightweight/render.readingTextPunctuation.test.ts",
-      "sha256": "744d0fdcec0ec4b82832e2198b088c4337abacfaf89b058d132f1d447e7c2957",
+      "sha256": "dd12608c3e9f80012fa6588159b015c0beebe1ec560ada024c9ef32955981ed4",
       "byteLength": 11674
     },
     {
@@ -4762,8 +4767,8 @@
     },
     {
       "file": "server/tests/lightweight/v2/render.manuscript.v2.ts",
-      "sha256": "9df2c291b292f886e2a2a29621b6d2e8473d51ae0fa46d4666ddf27045366031",
-      "byteLength": 49622
+      "sha256": "ea016e941d797e1d5ec6299bcb8b9df416954cceb81b5c143a12c76ee4fa8aab",
+      "byteLength": 51701
     },
     {
       "file": "server/tests/lightweight/v2/render.manuscriptFencedCode.v2.ts",
@@ -6907,18 +6912,18 @@
     },
     {
       "file": "shared/lightweight-flow/stages/21-evidence_synthesis.md",
-      "sha256": "86c24d5dbacab25da8d35ac141e869f73f16356db70c19b90b06f5dc9b80681b",
-      "byteLength": 4359
+      "sha256": "acfa73e45b2acc6db641cef119037c4b8977c4b703d3e56b1f9bf54dcd2117aa",
+      "byteLength": 4654
     },
     {
       "file": "shared/lightweight-flow/stages/22-manuscript_draft.md",
-      "sha256": "96b702fca5398ee1edfe6508c30a6f66deb35672dac9a79c270d8a24b876d810",
-      "byteLength": 8211
+      "sha256": "9c40f8663daa976d2ccfbe22520e79a7b2b95c8ed76ef1e36a758ea11e22a768",
+      "byteLength": 8344
     },
     {
       "file": "shared/lightweight-flow/stages/23-manuscript_review.md",
-      "sha256": "9d7b9948b614bf8f0782dd3591b38faa0889c36ec635489e8a0ed6ccc2793192",
-      "byteLength": 6159
+      "sha256": "27ee583f25f69f7f2935050bfc1cb80851256b37f32e180a2b6cb3ecaeed4de4",
+      "byteLength": 6468
     },
     {
       "file": "shared/lightweight-flow/stages/24-journal_fit_review.md",
@@ -6987,7 +6992,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "b71681bbb25c80915dbc29ad1b3300d0bfa6c98a422ee8fa5a9b8348a7f89e92",
+      "sha256": "4bd725d664d2be0cf7681014228fa4a10c5e86efc5ab8601644e9e3b4cf58ed1",
       "byteLength": 887
     },
     {
@@ -8346,5 +8351,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "c919b2ab99994fda7b947d36fca6687de1504a6a9ea17f66914f584c1c2e7fe6"
+  "manifestSha256": "b275486210cc6e29c6f3b421550912a6faaeb22825b7b9c9797097c35307e613"
 }
