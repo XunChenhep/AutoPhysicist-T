@@ -204,3 +204,110 @@ test("an offline manuscript handoff keeps direct execution material and a bounde
   assert.ok(changedWorking.text.includes(compact));
   assert.deepEqual(snapshotChanges(before, await snapshotTree(root)), []);
 });
+
+test("a read-only manuscript review close keeps exact prior producer ranges with the manuscript and criterion", async t => {
+  const { root } = await newTask(t, { roundCap: 2, modelId: MODEL });
+  const store = new FileRunStore(root), programs = new FakePrograms();
+  const producer = "working/interval-producer.py", output = "working/interval-measurements.txt";
+  const ancillary = "working/interval-notes.txt";
+  const draft = "# Neutral interval study\n\n" + rows("interval-manuscript", 120);
+  const criterion = "# Neutral interval criterion\n\n" + rows("interval-contract", 125);
+  const execution = "# Neutral interval execution\n\n" + rows("interval-run", 125);
+  const readings = [[51, 100], [121, 170], [191, 240], [261, 310]] as const;
+  programs.script = () => ({ stdout: "Offline producer.\n",
+    files: { "interval-measurements.txt": rows("recorded-output", 350), "interval-notes.txt": rows("competing-notebook", 550) } });
+  await store.writeText(producer, "# FakePrograms; no external interpreter.\n");
+  let originalExec: string | undefined;
+  const calls: string[] = [];
+  const provider = new ScriptedProvider(request => {
+    if (request.stageId === "research_target_contract") return { text: criterion, finishReason: "stop" };
+    if (request.stageId === "program_execution") {
+      if (originalExec) return { text: execution, finishReason: "stop" };
+      originalExec = `${request.callId}-op-01`;
+      return { text: toolBlock([{ tool: "python", entrypoint: producer }]), finishReason: "stop" };
+    }
+    if (request.stageId === "manuscript_draft") return { text: structuredAnswer({ body: "Synthetic draft cover.\n",
+      files: [{ name: "route-study.md", content: draft, manuscript: true }] }), finishReason: "stop" };
+    if (request.stageId === STAGE) {
+      calls.push(request.callId);
+      const read = ([startLine, endLine]: readonly [number, number]) => ({ tool: "read_file" as const,
+        path: outputCopyPath(originalExec!, output), startLine, endLine });
+      if (calls.length === 1) return { text: toolBlock(readings.map(read)), finishReason: "stop" };
+      if (calls.length === 2) return { text: toolBlock([
+        { tool: "read_file", path: outputCopyPath(originalExec!, ancillary), startLine: 1, endLine: 150 },
+        read(readings[0]),
+      ]), finishReason: "stop" };
+    }
+    return syntheticAnswer(request);
+  });
+  const reader = new SourceTools({ cacheRoot: null, fetch: async () => assert.fail("Neutral fixture must not fetch") });
+  const engine = await restart(root, { provider, tools: new CompositeTools([reader, programs.tools()]),
+    offeredTools: ["read_file", "python"], recordsSummary: async () => "Offline records summary.\n",
+    modelLimits: { limits: new Map([[MODEL, { modelId: MODEL, inputTokens: CAP }]]), problems: [] } });
+  await engine.setStopBoundary(STAGE);
+  await engine.setAuto(true);
+  const done = await engine.runAuto(100);
+  assert.deepEqual(done.view.machine, { kind: "waiting_user", reason: "stop_boundary" });
+  assert.equal(calls.length, 3);
+  assert.equal(programs.spawnCount, 1);
+  const [first, last, close] = calls;
+  const closeMeta = await readMeta(root, close);
+  assert.equal(closeMeta.wrapUp, "rounds_exhausted");
+  assert.deepEqual(closeMeta.offeredTools, []);
+  const expected = await Promise.all([toolRoundPaths(last).op(2), ...[2, 3, 4].map(index => toolRoundPaths(first).op(index))].map(async path => {
+    const op = await store.readJson<ToolOpRecord>(path);
+    assert.equal(op.result?.outcome, "completed");
+    const relative = op.result!.outputPath!, bytes = await store.readBytes(relative);
+    assert.equal(sha256(bytes), op.result!.outputSha256);
+    return { relative, bytes };
+  }));
+  const oldRead = await store.readJson<ToolOpRecord>(toolRoundPaths(first).op(1));
+  assert.equal(oldRead.result?.outputSha256, sha256(expected[0].bytes));
+  const context: RequestContext = { plan: closeMeta.plan!, offeredTools: [], withheld: { reason: "rounds_exhausted" },
+    roundsUsed: 2, roundCap: 2, toolRounds: [first, last], answerSoFar: [], continuation: null,
+    declaredLimit: { modelId: MODEL, inputTokens: CAP }, records: { summaryPath: `${callPaths(close).dir}/records-summary.md` } };
+  const state = await store.readState();
+  const reviewState = { ...state, position: { ...state.position, stageId: STAGE as typeof STAGE } };
+  const compose = (reader: FileRunStore, overrides: Partial<RequestContext> = {}) =>
+    composeRequest(reader, reviewState, close, "offline-handoff", { ...context, ...overrides });
+  const before = await snapshotTree(root);
+  class PressuredStore extends FileRunStore {
+    override async readBytes(relative: string): Promise<Buffer> {
+      if (relative === "run/current-research.md") return Buffer.from(rows("interval-mandatory", 120));
+      return super.readBytes(relative);
+    }
+  }
+  const result = await compose(new PressuredStore(root));
+  const delivery = (inventory: InputInventory, path: string) => inventory.entries.find(entry => entry.path === path);
+  assert.equal(result.limitWalk?.stillOver, false, JSON.stringify(result.limitWalk));
+  assert.ok(result.limitWalk?.steps.length, "fixture causes request pressure");
+  for (const path of [DRAFT, CRITERION, EXECUTION]) {
+    const bytes = await store.readBytes(path);
+    assert.equal(delivery(result.inventory, path)?.delivery, "provided", path);
+    assert.ok(result.text.includes(bytes.toString("utf8")));
+  }
+  for (const [index, { relative, bytes }] of expected.entries()) {
+    assert.match(bytes.toString("utf8"), new RegExp(`begin lines ${readings[index][0]}-${readings[index][1]} of 350`));
+    assert.equal(delivery(result.inventory, relative)?.delivery, "provided", relative);
+    assert.equal(delivery(result.inventory, relative)?.sha256, sha256(bytes));
+    assert.ok(result.text.includes(bytes.toString("utf8")));
+  }
+  assert.equal(delivery(result.inventory, oldRead.result!.outputPath!)?.delivery, "path_only");
+  assert.equal(delivery(result.inventory, outputCopyPath(originalExec!, output))?.delivery, "path_only");
+  class ChangedReadStore extends PressuredStore {
+    override async readBytes(relative: string): Promise<Buffer> {
+      const bytes = await super.readBytes(relative);
+      if (relative !== expected[1].relative) return bytes;
+      const changed = Buffer.from(bytes);
+      changed[0] ^= 1;
+      return changed;
+    }
+  }
+  const changed = await compose(new ChangedReadStore(root));
+  assert.equal(delivery(changed.inventory, expected[1].relative)?.delivery, "path_only");
+  assert.match(delivery(changed.inventory, expected[1].relative)?.note ?? "", /saved output original identity: changed/);
+  const squeezed = await compose(store, { declaredLimit: { modelId: MODEL, inputTokens: 1 } });
+  assert.equal(squeezed.limitWalk?.stillOver, true);
+  for (const { relative } of expected) assert.equal(delivery(squeezed.inventory, relative)?.delivery, "path_only");
+  assert.deepEqual(snapshotChanges(before, await snapshotTree(root)), []);
+});

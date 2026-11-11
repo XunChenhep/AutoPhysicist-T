@@ -17,6 +17,46 @@ test("future wrappers validate nested complete operands and restore original box
   assert.ok(article(`\\[${body}\\]`).includes(body));
 });
 
+test("manuscript v23 preserves exact unbraced boldsymbol atoms through the closed operand grammar", () => {
+  const inline = String.raw`\boldsymbol\eta_2+\overline{b}+\boldsymbol v`;
+  const display = String.raw`\begin{aligned}\boldsymbol\eta&=\boldsymbol v\\\boldsymbol{b}&=\overline{b}\end{aligned}\tag{7}`;
+  const result = markdownManuscriptPresentation("# Neutral vectors\n\n## Body\n\n"
+    + "Before \\(" + inline + "\\), after.\n\n\\[" + display + "\\]");
+  assert.deepEqual(result.warnings, []);
+  assert.ok(result.tex.includes("\\APManuscriptInlineMath{" + inline + "}{"));
+  assert.ok(result.tex.includes("\\APManuscriptEquation{}{" + display + "}{"));
+  assert.equal(safeManuscriptMathPreview(inline), undefined, "the protected grammar itself stays unchanged");
+  assert.ok(article("\\(" + inline + "\\)", { ...LIGHTWEIGHT_DIFFERENCES, singleTokenBoldsymbol: false })
+    .includes("\\APManuscriptRawMath{"), "the preceding presentation policy remains opt-out compatible");
+});
+
+test("single-token boldsymbol never consumes a macro operand, control symbol or incomplete token", () => {
+  for (const body of [String.raw`\boldsymbol`, String.raw`\boldsymbol^2`, String.raw`\boldsymbol\ `,
+    String.raw`\boldsymbol\dot{x}`, String.raw`\boldsymbol\operatorname{Re}`, String.raw`\boldsymbol\left(x\right)`,
+    String.raw`\boldsymbol\eta@unsafe`, String.raw`\boxed x`, String.raw`\boldsymbol\input{secret}`,
+    String.raw`\boldsymbol v+\write18{run}`, String.raw`\boldsymbol v% hidden`, String.raw`\boldsymbol v^^41`]) {
+    const tex = article("\\(" + body + "\\)");
+    assert.ok(tex.includes("\\APManuscriptRawMath{"), body);
+    assert.ok(!tex.includes(body), "the unvalidated source remains inert: " + body);
+  }
+});
+
+test("length-promoted inline math keeps one adjacent sentence punctuation mark without changing explicit displays", () => {
+  const body = String.raw`F(\boldsymbol\theta)=` + String.raw`\,a_{1234567890}`.repeat(7);
+  for (const punctuation of [".", ","]) {
+    const source = `Let \\(${body}\\)${punctuation} then continue.`;
+    const current = article(source);
+    assert.ok(current.includes(`\\APManuscriptEquation{}{${body}${punctuation}}{}`));
+    assert.ok(current.includes("then continue."));
+    assert.ok(!current.includes(`\n${punctuation} then continue.`));
+    assert.ok(article(source, { ...LIGHTWEIGHT_DIFFERENCES, promotedInlinePunctuation: false })
+      .includes(`\\APManuscriptEquation{}{${body}}{}`));
+  }
+  for (const source of [`\\[${body}\\]. Explicit display.`, `\\(${body}\\)... Compound punctuation.`, `\\(${body}\\),12 Remaining digits.`]) {
+    assert.ok(article(source).includes(`\\APManuscriptEquation{}{${body}}{}`));
+  }
+});
+
 test("complex operators preserve their exact tokens, mixed with already accepted operators", () => {
   const expressions = [String.raw`\arg(q_b)\approx-178.7^\circ`, String.raw`\Re(q_b)<0`, String.raw`\Im z+\det A`];
   const result = markdownManuscriptPresentation(`# Neutral\n\n## Body\n\n${expressions.map(body => `\\(${body}\\)`).join(" and ")}`);
