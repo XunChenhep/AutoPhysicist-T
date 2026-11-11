@@ -10,7 +10,10 @@ import { MODEL_CAPACITY_POLICY } from "../shared/model-capacity.mjs";
 
 const moduleRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const hash = value => createHash("sha256").update(value).digest("hex");
-const projectId = /^v4-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIGHTWEIGHT = "/api/v4/lightweight";
+const TASKS = `${LIGHTWEIGHT}/tasks`;
+const projectId = /^lw-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const uploadId = /^file-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const plain = value => value && typeof value === "object" && !Array.isArray(value);
 const SOURCE_NAME = "release-smoke-source.tex";
 const SOURCE_TEXT = String.raw`\documentclass{article}\begin{document}Offline browser smoke fixture, not a scientific paper. Define \(q\) and \(r\).\begin{equation}q=2r.\end{equation}\end{document}`;
@@ -43,7 +46,7 @@ export function exampleDisplayModels(examples) {
       contextWindowTokens: MODEL_CAPACITY_POLICY.contextTokens, maxOutputTokens: MODEL_CAPACITY_POLICY.maxOutputTokens, hasStoredApiKey: false };
   });
 }
-export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels = [] }, health, config, sessions, projects) {
+export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels = [] }, health, config, sessions, projects, tasks) {
   assert.notEqual(expectedAppRoot, sourceRoot, "The source checkout is never a browser mutation target.");
   assert.equal(scriptRoot, expectedAppRoot, "Run the smoke script from the fresh clone's own tool and dependencies.");
   assert.equal(path.resolve(health?.projectRoot ?? ""), expectedAppRoot, "The listening backend belongs to a different project root.");
@@ -51,9 +54,11 @@ export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRo
   assertReleaseCompatibility(FRONTEND_RELEASE_CONTRACT, health.releaseContract);
   assertReleaseCompatibility(FRONTEND_RELEASE_CONTRACT, config?.releaseContract);
   assert(config.workspaceProjects === true, "This backend does not expose the original project controls.");
+  assert.equal(config.lightweightFlow, true, "The release must start in lightweight mode with no activation flag.");
   assert.deepEqual(sessions?.sessions, [], "Scientific sessions already exist; refusing to mutate a nonempty workspace.");
   assert.deepEqual(sessions?.issues, [], "Existing scientific state has integrity issues; this is not a fresh clone.");
   assert.deepEqual(projects?.drafts, [], "Project drafts already exist; refusing to touch an existing workspace.");
+  assert.deepEqual(tasks, [], "Lightweight tasks already exist or cannot be listed in this workspace.");
   assert.deepEqual(config.models, exampleDisplayModels(exampleModels), "The registry differs from tracked keyless examples; refusing to touch existing model credentials/configuration.");
   const workspace = path.resolve(config.settings?.workspacePath ?? "");
   assert(workspace === expectedAppRoot || inside(expectedAppRoot, workspace), "Fresh-clone settings must not point outside the isolated root.");
@@ -106,10 +111,25 @@ async function openWorkspacePage(page, name) {
   await page.locator(".workspace-navigation").getByRole("button", { name, exact: true }).click();
   await page.waitForFunction(id => globalThis.document.querySelector(".dashboard-shell")?.dataset.workspacePage === id, WORKSPACE_PAGES[name]);
 }
-/** The browser can only mutate a synthetic draft and local display/settings metadata. Scientific/model execution is never whitelisted. */
+async function checkAppearance(page, preference, theme) {
+  await page.getByLabel("Appearance", { exact: true }).selectOption(preference);
+  await page.waitForFunction(expected => {
+    const shell = globalThis.document.querySelector(".dashboard-shell");
+    return shell?.dataset.appearancePreference === expected.preference && shell?.dataset.theme === expected.theme;
+  }, { preference, theme });
+  await page.reload({ waitUntil: "networkidle" }); await uiReady(page);
+  const reloaded = await currentWorkspaceLayout(page);
+  assertCurrentWorkspaceLayout(reloaded);
+  assert.equal(reloaded.preference, preference);
+  assert.equal(reloaded.theme, theme);
+}
+/** The browser can only mutate its synthetic task and local display/settings metadata. */
 export function allowedSmokeWrite(method, pathname, payload, state) {
+  const prefix = `${TASKS}/${state.id}`;
+  if (method === "DELETE" && projectId.test(state.id ?? "") && uploadId.test(state.fileId ?? "") && pathname === `${prefix}/files/${state.fileId}`)
+    return payload === null;
   if (!plain(payload)) return false;
-  if (method === "POST" && pathname === "/api/v4/workspace/projects") return Object.keys(payload).length === 0 && !state.id;
+  if (method === "POST" && pathname === TASKS) return Object.keys(payload).length === 0 && !state.id && !state.creationForwarded;
   if (method === "POST" && pathname === "/api/settings/workspace") return Object.keys(payload).join() === "workspacePath" && payload.workspacePath === state.workspace;
   if (method === "POST" && pathname === "/api/models") {
     const defaults = state.defaults ?? [];
@@ -121,25 +141,28 @@ export function allowedSmokeWrite(method, pathname, payload, state) {
           : model.provider === "ollama" && model.model === MODEL_NAME && model.baseUrl === `${state.baseUrl}/never-inference`
             && typeof model.label === "string" && model.label.startsWith("Release smoke")));
   }
-  if (!projectId.test(state.id ?? "") || !Number.isSafeInteger(payload.expectedRevision)) return false;
-  const prefix = `/api/v4/workspace/projects/${state.id}`;
-  if (method === "PATCH" && pathname === prefix) return Object.keys(payload).every(key => ["expectedRevision", "title", "authors", "archived"].includes(key))
-    && (payload.title === undefined || payload.title === "Release smoke renamed project") && (payload.archived === undefined || payload.archived === true)
-    && (payload.authors === undefined || Array.isArray(payload.authors) && payload.authors.length === 1 && payload.authors[0].name === "Release Smoke Author");
-  if (method === "POST" && pathname === `${prefix}/files`) return Object.keys(payload).every(key => ["expectedRevision", "fileName", "mediaType", "contentBase64"].includes(key))
-    && payload.fileName === SOURCE_NAME && payload.contentBase64 === SOURCE_BYTES.toString("base64");
-  if (method === "DELETE" && pathname === `${prefix}/files/${state.fileId}`) return Boolean(state.fileId) && Object.keys(payload).join() === "expectedRevision";
+  if (!projectId.test(state.id ?? "")) return false;
+  if (method === "PATCH" && pathname === prefix)
+    return isDeepStrictEqual(payload, { title: "Release smoke renamed project" }) || isDeepStrictEqual(payload, { archived: true });
+  if (method === "PUT" && pathname === `${prefix}/authors` && Object.keys(payload).join() === "authors" && Array.isArray(payload.authors) && payload.authors.length === 1) {
+    const { id, ...profile } = payload.authors[0] ?? {};
+    return typeof id === "string" && id.length > 0 && isDeepStrictEqual(profile, { name: "Release Smoke Author",
+      affiliation: "Offline release validation only", address: "", email: "", orcid: "", fund: "" });
+  }
+  if (method === "POST" && pathname === `${prefix}/files`)
+    return isDeepStrictEqual(payload, { fileName: SOURCE_NAME, mediaType: "application/x-tex", contentBase64: SOURCE_BYTES.toString("base64") });
   return false;
 }
-function allowedRead(pathname) {
+function allowedRead(pathname, state) {
   return ["/api/health", "/api/v4/workspace/config", "/api/v4/workspace/projects", "/api/v4/sessions", "/api/v4/workspace/metadata", "/api/runtime", "/api/models"].includes(pathname)
-    || /^\/api\/v4\/workspace\/projects\/v4-[0-9a-f-]{36}(?:\/files\/[0-9a-f]{64})?$/i.test(pathname);
+    || [TASKS, `${LIGHTWEIGHT}/status`, `${LIGHTWEIGHT}/author-defaults`].includes(pathname)
+    || (projectId.test(state?.id ?? "") && ["", "/events", "/calls", "/files/content", "/executions"].some(suffix => pathname === `${TASKS}/${state.id}${suffix}`));
 }
 async function emptyDirectory(directory) {
   try { return (await readdir(directory)).length === 0; } catch (error) { if (error.code === "ENOENT") return true; throw error; }
 }
-async function json(baseUrl, pathname) {
-  assert(allowedRead(new URL(pathname, baseUrl).pathname), "Smoke HTTP reads must stay inside the bounded inspection list.");
+async function json(baseUrl, pathname, state) {
+  assert(allowedRead(new URL(pathname, baseUrl).pathname, state), "Smoke HTTP reads must stay inside the bounded inspection list.");
   const response = await fetch(`${baseUrl}${pathname}`, { signal: AbortSignal.timeout(30_000), redirect: "error" });
   assert.equal(response.status, 200, `Read ${pathname} failed (${response.status}).`); return response.json();
 }
@@ -159,6 +182,27 @@ async function mutation(page, method, pathname, act) {
   assert(result.status() >= 200 && result.status() < 300, `${method} ${pathname} failed with ${result.status()}: ${await result.text()}`);
   const payload = await result.json(); await uiReady(page); return payload;
 }
+function assertIdleTask(view, id, version) {
+  assert.equal(view.task.taskId, id);
+  assert.equal(view.task.createdDefinitionVersion, version);
+  assert.equal(view.task.requestCount, 0);
+  assert.equal(view.task.auto, false);
+  assert.equal(view.task.busy, false);
+  assert.equal(view.engine.machine.kind, "waiting_user");
+  assert.equal(view.openCall, null);
+  assert.deepEqual(view.deliveries, []);
+  assert.deepEqual(view.userTools, []);
+  assert.deepEqual(view.programRuns, []);
+}
+async function assertOriginalUpload(baseUrl, prefix, file) {
+  assert.equal(file.originalName, SOURCE_NAME);
+  assert.equal(file.sha256, hash(SOURCE_BYTES));
+  assert.equal(file.bytes, SOURCE_BYTES.length);
+  const download = await fetch(`${baseUrl}${prefix}/files/content?path=${encodeURIComponent(file.path)}`,
+    { redirect: "error", signal: AbortSignal.timeout(30_000) });
+  assert.equal(download.status, 200);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), SOURCE_BYTES);
+}
 export async function fillSyntheticModelForm(page, baseUrl) {
   // The actual original UI invalidates its Model ID when Provider or Base URL changes.
   await page.getByLabel("Provider", { exact: true }).selectOption("ollama");
@@ -170,7 +214,7 @@ export async function fillSyntheticModelForm(page, baseUrl) {
   assert.equal(await page.getByLabel("Model ID", { exact: true }).inputValue(), MODEL_NAME);
 }
 async function guardedContext(browser, options, receipt, state, fixtureConfig) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, serviceWorkers: "block", locale: "en-US" });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, serviceWorkers: "block", locale: "en-US", colorScheme: "light" });
   await context.routeWebSocket("**", route => {
     const url = new URL(route.url());
     if (url.host !== new URL(options.baseUrl).host || url.protocol !== "ws:") { receipt.blocked.push({ kind: "websocket", url: route.url() }); route.close({ code: 1008, reason: "Smoke permits only the isolated frontend's own socket." }); }
@@ -186,13 +230,24 @@ async function guardedContext(browser, options, receipt, state, fixtureConfig) {
     receipt.requests.push({ mode: fixtureConfig ? "readonly-layout-fixture" : "real-isolated-backend", method: request.method(), path: url.pathname });
     if (fixtureConfig) {
       const fixtures = { "/api/v4/workspace/config": fixtureConfig, "/api/v4/workspace/metadata": { revision: 0, items: [] },
-        "/api/v4/workspace/projects": { drafts: [] }, "/api/v4/sessions": { sessions: [], issues: [] } };
+        "/api/v4/workspace/projects": { drafts: [] }, "/api/v4/sessions": { sessions: [], issues: [] },
+        [TASKS]: [], [`${LIGHTWEIGHT}/author-defaults`]: { authors: [] } };
       if (request.method() === "GET" && Object.hasOwn(fixtures, url.pathname)) return route.fulfill({ json: fixtures[url.pathname] });
-    } else if (request.method() === "GET" && allowedRead(url.pathname)) return route.continue();
+    } else if (request.method() === "GET" && allowedRead(url.pathname, state)) return route.continue();
     let payload; try { payload = request.postDataJSON(); } catch { payload = null; }
     if (!fixtureConfig && allowedSmokeWrite(request.method(), url.pathname, payload, state)) {
       const write = { method: request.method(), path: url.pathname, payloadSha256: hash(request.postData() ?? ""), status: null }; receipt.writes.push(write);
-      try { const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }); write.status = response.status(); await route.fulfill({ response }); }
+      const creating = request.method() === "POST" && url.pathname === TASKS;
+      if (creating) state.creationForwarded = true;
+      try {
+        const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }); write.status = response.status();
+        if (creating && response.ok()) {
+          const id = (await response.json())?.task?.taskId;
+          assert.match(id ?? "", projectId, "The creation response must identify a lightweight task.");
+          state.id = id;
+        }
+        await route.fulfill({ response });
+      }
       catch (error) { receipt.errors.push(`Allowed write failed: ${error.message}`); await route.abort("failed"); }
       return;
     }
@@ -215,11 +270,18 @@ export async function runBrowserSmoke(options) {
   // Verify identity before even reading application configuration/state from the claimed service.
   assert.equal(path.resolve(health.projectRoot), expectedAppRoot, "Backend identity differs from the isolated clone.");
   const config = await json(options.baseUrl, "/api/v4/workspace/config"), sessions = await json(options.baseUrl, "/api/v4/sessions"), projects = await json(options.baseUrl, "/api/v4/workspace/projects");
+  const tasks = await json(options.baseUrl, TASKS + "?includeArchived=1");
   const exampleModels = JSON.parse(await readFile(path.join(moduleRoot, "data/models.example.json"), "utf8"));
-  assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels }, health, config, sessions, projects);
+  assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels }, health, config, sessions, projects, tasks);
+  const definition = JSON.parse(await readFile(path.join(moduleRoot, "shared/lightweight-flow/definition.json"), "utf8"));
+  const status = await json(options.baseUrl, `${LIGHTWEIGHT}/status`);
+  assert.equal(status.enabled, true);
+  assert.equal(status.flowId, definition.flowId);
+  assert.equal(status.definitionVersion, definition.version);
+  assert.equal(status.releaseFingerprint, health.releaseContract.fingerprint);
   try { await readFile(path.join(expectedAppRoot, "data/models.json")); throw new Error("A private model registry file already exists; a genuine fresh checkout must use its tracked example defaults."); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
-  for (const relative of ["app-data/v4/sessions", "app-data/v4/projects/records", "app-data/v4/automatic-provider", "app-data/sessions"])
+  for (const relative of ["app-data/v4/sessions", "app-data/v4/projects/records", "app-data/v4/automatic-provider", "app-data/sessions", "app-data/lightweight/tasks", "output/runs"])
     assert(await emptyDirectory(path.join(expectedAppRoot, relative)), `Existing private state in ${relative} means this is not a fresh checkout.`);
   await mkdir(options.output, { recursive: true });
   const state = { baseUrl: options.baseUrl, id: null, fileId: null, defaults: exampleModels, workspace: path.join(expectedAppRoot, "release-smoke-workspace") };
@@ -227,7 +289,7 @@ export async function runBrowserSmoke(options) {
   const receipt = { schemaVersion: "autophysicist-release-browser-smoke-v1", startedAt: new Date().toISOString(), status: "running", browser: options.browser,
     identity: { projectRoot: health.projectRoot, pid: health.pid, releaseFingerprint: health.releaseContract.fingerprint, sourceFingerprint: health.releaseContract.sourceFingerprint },
     fixedCapacity: MODEL_CAPACITY_POLICY, coverage: [], requests: [], writes: [], blocked: [], errors: [], screenshots: [], geometry: null,
-    scientificSessionsBefore: 0, scientificSessionsAfter: null, limitations: ["This browser smoke does not call a research model, retrieve external literature, execute research code, compile a manuscript or establish scientific/journal readiness.",
+     lightweightVersion: status.definitionVersion, legacySessionsBefore: 0, legacySessionsAfter: null, limitations: ["This browser smoke does not call a research model, retrieve external literature, execute research code, compile a manuscript or establish scientific/journal readiness.",
       "The current layout checks five visible navigation entries, resolved appearance, content bounds and 25 mounted stages; screenshot filenames retain historical compatibility labels, not old geometry or pixel claims.", "Workspace settings refresh may inspect the installed Python runtime; no package installation or scientific execution is requested."] };
   let browser, activePage;
   const abortBrowser = () => { void browser?.close().catch(() => undefined); };
@@ -249,12 +311,20 @@ export async function runBrowserSmoke(options) {
     // Capacity belongs to the verified runtime contract, not a new visible developer banner.
     assert.equal(fixtureConfig.releaseContract.modelCapacity.contextTokens, MODEL_CAPACITY_POLICY.contextTokens);
     assert.equal(fixtureConfig.releaseContract.modelCapacity.maxOutputTokens, MODEL_CAPACITY_POLICY.maxOutputTokens);
-    await screenshot(fixturePage, options.output, "original-layout-reference-check.png", receipt); receipt.coverage.push("current five-page English workspace, visible sidebar and appearance, 25 mounted workflow stages, existing model editor and fixed capacity controls");
+    await screenshot(fixturePage, options.output, "original-layout-reference-check.png", receipt);
+    await fixturePage.setViewportSize({ width: 390, height: 844 });
+    await checkAppearance(fixturePage, "night", "night");
+    await screenshot(fixturePage, options.output, "narrow-night-workspace.png", receipt);
+    await checkAppearance(fixturePage, "day", "day");
+    await checkAppearance(fixturePage, "system", "day");
+    await fixturePage.emulateMedia({ colorScheme: "dark" });
+    await checkAppearance(fixturePage, "system", "night");
+    receipt.coverage.push("current five-page English workspace, responsive sidebar, Night/Day/System retained across reload and system appearance change, 25 mounted workflow stages, existing model editor and fixed capacity controls");
     await fixtureContext.close();
 
     const context = await guardedContext(browser, options, receipt, state), page = await context.newPage(); activePage = page; page.setDefaultTimeout(30_000);
     page.on("dialog", async dialog => {
-      if (/^(Delete this model config|Delete source file "release-smoke-source\.tex"|Remove project "Release smoke renamed project")/.test(dialog.message())) await dialog.accept();
+      if (/^(Delete this model config|Stop using "release-smoke-source\.tex" in later requests\? The original file is kept\.)/.test(dialog.message())) await dialog.accept();
       else { receipt.errors.push(`Unexpected confirmation: ${dialog.message()}`); await dialog.dismiss(); }
     });
     await page.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(page); assert.equal(await page.title(), "AutoPhysicist"); assert.equal(await page.locator("html").getAttribute("lang"), "en");
@@ -272,48 +342,78 @@ export async function runBrowserSmoke(options) {
     await page.locator("#workspace-path").fill(state.workspace);
     await mutation(page, "POST", "/api/settings/workspace", () => page.getByRole("button", { name: "Save Workspace", exact: true }).click());
     assert.equal((await json(options.baseUrl, "/api/v4/workspace/config")).settings.workspacePath, state.workspace); receipt.coverage.push("real workspace settings save inside isolated checkout");
-    const created = await mutation(page, "POST", "/api/v4/workspace/projects", () => page.getByRole("button", { name: "New Project", exact: true }).click());
-    state.id = created.draft.id; assert(projectId.test(state.id)); assert.equal(created.session, null); assert.equal(created.runtime.automatic, null);
-    const prefix = `/api/v4/workspace/projects/${state.id}`;
+    const created = await mutation(page, "POST", TASKS, () => page.getByRole("button", { name: "New Project", exact: true }).click());
+    const prefix = `${TASKS}/${state.id}`;
+    assertIdleTask(created, state.id, definition.version);
+    assert.equal(created.engine.machine.reason, "not_started");
+    await page.waitForFunction(id => new URL(globalThis.location.href).searchParams.get("session") === id, state.id);
     await openWorkspacePage(page, "Research");
     await page.locator(".editable-conversation-title").click(); await page.locator(".conversation-title-input").fill("Release smoke renamed project");
     await mutation(page, "PATCH", prefix, () => page.locator(".conversation-title-input").press("Enter"));
     await openWorkspacePage(page, "Settings");
     await page.locator('input[name="authors.0.name"]').fill("Release Smoke Author"); await page.locator('input[name="authors.0.affiliation"]').fill("Offline release validation only");
-    await mutation(page, "PATCH", prefix, () => page.getByRole("button", { name: "Save Authors", exact: true }).click());
-    const authored = await json(options.baseUrl, prefix); assert.equal(authored.draft.title, "Release smoke renamed project"); assert.equal(authored.draft.authors[0].name, "Release Smoke Author");
-    receipt.coverage.push("real draft creation, inline rename and author save persist without creating research");
+    for (const field of ["address", "email", "orcid", "fund"])
+      await page.locator(`[name="authors.0.${field}"]`).fill("");
+    await mutation(page, "PUT", `${prefix}/authors`, () => page.getByRole("button", { name: "Save Authors", exact: true }).click());
+    const authored = await json(options.baseUrl, prefix, state);
+    assert.equal(authored.task.title, "Release smoke renamed project");
+    assert.equal(authored.authors.authors[0].name, "Release Smoke Author");
+    assertIdleTask(authored, state.id, definition.version);
+    receipt.coverage.push("New Project creates an idle lightweight task on the installed definition, and inline rename and author save persist");
     await openWorkspacePage(page, "Files & Manuscript");
     const upload = () => page.locator('.upload-control input[type="file"]').setInputFiles({ name: SOURCE_NAME, mimeType: "application/x-tex", buffer: SOURCE_BYTES });
-    const uploaded = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = uploaded.draft.sourceFiles[0].id;
-    assert.equal(uploaded.draft.sourceFiles[0].rawSha256, hash(SOURCE_BYTES)); assert.equal(uploaded.session, null);
-    const download = await fetch(`${options.baseUrl}${prefix}/files/${state.fileId}`, { redirect: "error", signal: AbortSignal.timeout(30_000) });
-    assert.equal(download.status, 200); assert.equal(hash(Buffer.from(await download.arrayBuffer())), hash(SOURCE_BYTES));
-    await screenshot(page, options.output, "real-draft-upload-authors.png", receipt);
-    await mutation(page, "DELETE", `${prefix}/files/${state.fileId}`, () => page.getByRole("button", { name: `Delete ${SOURCE_NAME}`, exact: true }).click());
-    assert.deepEqual((await json(options.baseUrl, prefix)).draft.sourceFiles, []);
-    const restored = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = restored.draft.sourceFiles[0].id;
-    assert.equal(restored.draft.sourceFiles[0].rawSha256, hash(SOURCE_BYTES)); receipt.coverage.push("real source upload, exact-byte download, draft unlink and same-byte reupload");
+    const uploaded = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = uploaded.file.fileId;
+    assert.match(state.fileId, uploadId);
+    assert.equal(uploaded.file.status, "in_use");
+    await assertOriginalUpload(options.baseUrl, prefix, uploaded.file);
+    await screenshot(page, options.output, "lightweight-upload-authors.png", receipt);
+    const unusedButton = page.getByRole("button", { name: `Stop using ${SOURCE_NAME} (original kept)`, exact: true });
+    const unused = await mutation(page, "DELETE", `${prefix}/files/${state.fileId}`, () => unusedButton.click());
+    assert.equal(unused.file.status, "unused");
+    assert.equal(await unusedButton.count(), 1);
+    assert.equal(await unusedButton.isDisabled(), true);
+    assert.match(await page.locator(".document-row").filter({ has: unusedButton }).innerText(), /No longer used.*original kept/);
+    await assertOriginalUpload(options.baseUrl, prefix, unused.file);
+    const restored = await mutation(page, "POST", `${prefix}/files`, upload);
+    assert.notEqual(restored.file.fileId, state.fileId);
+    assert.equal(restored.file.status, "in_use");
+    await assertOriginalUpload(options.baseUrl, prefix, restored.file);
+    receipt.coverage.push("real source upload, exact-byte download, mark unused with original retained, and same-byte reupload");
     assert.equal(await page.getByRole("group", { name: "External Data Acquisition mode" }).count(), 0);
-    const acquisitionView = await json(options.baseUrl, prefix);
-    assert.equal(acquisitionView.runtime.externalDataAcquisitionEnabled, true);
-    assert.equal(acquisitionView.runtime.busy, false); assert.equal(acquisitionView.runtime.autoResearchEnabled, false);
-    assert.equal(acquisitionView.session, null); assert.equal(acquisitionView.runtime.automatic, null);
-    receipt.coverage.push("external acquisition is always available without a toggle, retrieval or model execution on read");
+    assertIdleTask(await json(options.baseUrl, prefix, state), state.id, definition.version);
+    receipt.coverage.push("external acquisition has no toggle, and viewing and uploading start no retrieval or model call");
     await page.reload({ waitUntil: "networkidle" }); await uiReady(page);
-    assert.equal((await json(options.baseUrl, prefix)).draft.authors[0].name, "Release Smoke Author");
+    assert.equal(new URL(page.url()).searchParams.get("session"), state.id);
+    assert.equal((await json(options.baseUrl, prefix, state)).authors.authors[0].name, "Release Smoke Author");
     assert.equal(await page.locator(".workflow-stage-chip.done").count(), 0);
     await openWorkspacePage(page, "Research");
-    await page.locator(".composer").scrollIntoViewIfNeeded(); await screenshot(page, options.output, "real-draft-fixed-controls.png", receipt);
+    await page.locator(".composer").scrollIntoViewIfNeeded(); await screenshot(page, options.output, "lightweight-fixed-controls.png", receipt);
     await openWorkspacePage(page, "Projects");
-    await mutation(page, "PATCH", prefix, () => page.getByRole("button", { name: "Delete Release smoke renamed project", exact: true }).click());
+    // Archive the synthetic task through the metadata endpoint. The Delete button has a separate Recycle Bin contract.
+    const archived = await page.evaluate(async ({ url, fingerprint }) => {
+      const response = await fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json", "X-AutoPhysicist-Release": fingerprint },
+        body: JSON.stringify({ archived: true }), signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error(`Archive failed with HTTP ${response.status}`);
+      return response.json();
+    }, { url: prefix, fingerprint: FRONTEND_RELEASE_CONTRACT.fingerprint });
+    assert.equal(archived.task.archived, true);
+    assert.equal(archived.authors.authors[0].name, "Release Smoke Author");
+    assert.deepEqual(archived.files.map(file => file.status), ["unused", "in_use"]);
+    for (const file of archived.files) await assertOriginalUpload(options.baseUrl, prefix, file);
+    assert.deepEqual(await json(options.baseUrl, TASKS), []);
+    assert.deepEqual((await json(options.baseUrl, TASKS + "?includeArchived=1")).map(task => task.taskId), [state.id]);
+    await page.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(page);
+    await openWorkspacePage(page, "Projects");
+    assert.equal(await page.getByRole("button", { name: "Delete Release smoke renamed project", exact: true }).count(), 0);
+    receipt.coverage.push("real lightweight archive hides the task from the active list and retains authors and exact uploaded bytes");
+    assertIdleTask(await json(options.baseUrl, prefix, state), state.id, definition.version);
+    assert.deepEqual(await json(options.baseUrl, `${prefix}/calls`, state), []);
+    assert.deepEqual((await json(options.baseUrl, `${prefix}/executions`, state)).executions, []);
+    const after = await json(options.baseUrl, "/api/v4/sessions"); assert.deepEqual(after.sessions, []); assert.deepEqual(after.issues, []); receipt.legacySessionsAfter = 0;
     assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/projects")).drafts, []);
-    const archived = await json(options.baseUrl, prefix); assert.equal(archived.draft.archived, true); assert.equal(archived.draft.sourceFiles.length, 1); assert.equal(archived.session, null);
-    receipt.coverage.push("real project archive hides draft while retaining exact source and author metadata");
-    const after = await json(options.baseUrl, "/api/v4/sessions"); assert.deepEqual(after.sessions, []); assert.deepEqual(after.issues, []); receipt.scientificSessionsAfter = 0;
     assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/config")).models, exampleDisplayModels(exampleModels));
     assert(await emptyDirectory(path.join(expectedAppRoot, "app-data/v4/automatic-provider")), "A provider transport journal was unexpectedly created.");
-    receipt.project = { id: state.id, revision: archived.draft.revision, archived: true, sourceSha256: hash(SOURCE_BYTES), scientificSessionCreated: false, providerJournalCreated: false };
+    receipt.project = { id: state.id, archived: true, sourceSha256: hash(SOURCE_BYTES), requestCount: 0, legacyDraftsCreated: 0, providerJournalCreated: false };
     assert.equal(receipt.blocked.length, 0, `Unexpected attempted requests: ${JSON.stringify(receipt.blocked)}`); assert.deepEqual(receipt.errors, []);
     assert(receipt.writes.every(write => write.status >= 200 && write.status < 300)); receipt.status = "passed";
     await context.close();

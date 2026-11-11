@@ -13,11 +13,11 @@ const GENERATED = new Set(Object.values(RELEASE_OUTPUTS));
 export const RELEASE_SOURCE_ROOTS = Object.freeze(["src", "server/src", "shared", "tools", "public"]);
 export const RELEASE_SOURCE_FILES = Object.freeze(["package.json", "package-lock.json", "server/package.json", "server/package-lock.json",
   "workflow-definition.json", "index.html", "vite.config.ts", "tsconfig.json", "tsconfig.app.json", "tsconfig.node.json",
-  "server/tsconfig.json", "eslint.config.js", "start_autophysicist.bat", ".gitattributes", ".gitignore",
+  "server/tsconfig.json", "eslint.config.js", "start_autophysicist.bat", "start_autophysicist.exe", ".gitattributes", ".gitignore",
   "requirements.txt", "requirements-lock-win64-py314.txt", "environment-contract.json"]);
 const IGNORED_DIRECTORIES = new Set(["node_modules", "dist", "tests", "live-api", "__pycache__", ".runtime"]);
-const SOURCE_EXTENSIONS = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|css|html|svg|png|jpe?g|webp|woff2?|ico|ps1|bat|py)$/i;
-const TEXT_EXTENSIONS = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|txt|css|html|svg|ps1|bat|py)$/i;
+const SOURCE_EXTENSIONS = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|css|html|svg|png|jpe?g|webp|woff2?|ico|ps1|bat|py|cs)$/i;
+const TEXT_EXTENSIONS = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs|json|txt|css|html|svg|ps1|bat|py|cs)$/i;
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 
 export function getReleaseProjectRoot() { return fileURLToPath(new URL("..", import.meta.url)); }

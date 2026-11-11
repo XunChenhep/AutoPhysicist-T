@@ -28,7 +28,7 @@ function initialLocation() {
   catch (error) { return { id: null, error: errorText(error) }; }
 }
 
-export default function V4ControlLab() {
+export default function V4ControlLab({ readOnly = true }: { readOnly?: boolean } = {}) {
   const [initial] = useState(initialLocation);
   const [sessionId, setSessionId] = useState(initial.id);
   const [session, setSession] = useState<V4Session | null>(null);
@@ -84,7 +84,7 @@ export default function V4ControlLab() {
 
   const observing = (busy !== null && busy !== "create") || session?.status === "running" || Boolean(session?.activeCommandKey);
   useEffect(() => {
-    if (!sessionId || !observing || session?.terminal) return;
+    if (readOnly || !sessionId || !observing || session?.terminal) return;
     const abort = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
@@ -93,10 +93,10 @@ export default function V4ControlLab() {
     }
     timer = setTimeout(() => { void poll(); }, 1500);
     return () => { abort.abort(); if (timer) clearTimeout(timer); };
-  }, [sessionId, observing, session?.terminal, refresh]);
+  }, [readOnly, sessionId, observing, session?.terminal, refresh]);
 
   async function createSession(source = false) {
-    if (primaryLock.current || !status || !scenario || observing || (source && !status.sourceLab?.enabled)) return;
+    if (readOnly || primaryLock.current || !status || !scenario || observing || (source && !status.sourceLab?.enabled)) return;
     primaryLock.current = true;
     setBusy("create"); setError("");
     try {
@@ -122,7 +122,7 @@ export default function V4ControlLab() {
   }
 
   async function createProvidedSession() {
-    if (primaryLock.current || !sourceFile || !status?.sourceValidation?.enabled || observing) return;
+    if (readOnly || primaryLock.current || !sourceFile || !status?.sourceValidation?.enabled || observing) return;
     primaryLock.current = true; setBusy("create"); setError("");
     try {
       // The server applies the stricter full-seed bound after preserving both bytes and text.
@@ -147,7 +147,7 @@ export default function V4ControlLab() {
   async function submitManualResponse() {
     const id = activeId.current;
     const attempt = session?.attempts?.find(item => item.id === session.activeAttemptId && item.status === "waiting_manual");
-    if (!id || !attempt?.preparedInput || !manualResponse.trim() || primaryLock.current) return;
+    if (readOnly || !id || !attempt?.preparedInput || !manualResponse.trim() || primaryLock.current) return;
     primaryLock.current = true; setBusy("manual-submit"); setError("");
     try {
       const parseUsage = (value: string) => {
@@ -172,7 +172,7 @@ export default function V4ControlLab() {
 
   async function renderPresentation(stageId: string, retry: boolean) {
     const id = activeId.current;
-    if (!id || presentationLock.current) return;
+    if (readOnly || !id || presentationLock.current) return;
     presentationLock.current = true; setPresentationBusy(true); setError("");
     try {
       await api.render(id, stageId, crypto.randomUUID(), retry);
@@ -188,7 +188,7 @@ export default function V4ControlLab() {
   async function send(action: V4Command["action"]) {
     const id = activeId.current;
     const interrupt = action === "pause" || action === "stop";
-    if (!id || session?.terminal || (interrupt ? interruptLock.current : primaryLock.current)) return;
+    if (readOnly || !id || session?.terminal || (interrupt ? interruptLock.current : primaryLock.current)) return;
     if (interrupt) { interruptLock.current = true; setInterruptBusy(true); }
     else { primaryLock.current = true; setBusy(action); }
     setError("");
@@ -212,13 +212,15 @@ export default function V4ControlLab() {
   const sourceCheckpoint = Boolean(session?.stageProtocolId && session.stageProtocolId !== "manual-research-v1" && session.stageId === "idea_generation" && session.stages.literature_survey?.status === "accepted");
   return <main style={{ maxWidth: 1150, margin: "0 auto", padding: "2rem 1rem", display: "grid", gap: "1rem" }}>
     <header>
-      <p>AutoPhysicist v4 · Independent Control Diagnostics</p>
-      <h1>Forward-Only Workflow Validation</h1>
-      <p role="note">Synthetic control tests are separate from manual API research validation. This mode makes no real model API calls or automatic web searches. Research code requires separate inspection and explicit approval. Host execution is not a secure sandbox. Request counts are not measured costs, and workflow acceptance is not journal-level validation.</p>
+      <p>{readOnly ? "AutoPhysicist · Historical v4" : "AutoPhysicist v4 · Independent Control Diagnostics"}</p>
+      <h1>{readOnly ? "Historical v4 Records" : "Forward-Only Workflow Validation"}</h1>
+      <p role="note">{readOnly
+        ? "Inspect saved v4 sessions, request packages, artifacts and presentation files. Use the Research workspace to start a lightweight project."
+        : "Synthetic control tests are separate from manual API research validation. This mode makes no real model API calls or automatic web searches. Research code requires separate inspection and explicit approval. Host execution is not a secure sandbox. Request counts are not measured costs, and workflow acceptance is not journal-level validation."}</p>
     </header>
     <section className="panel" aria-labelledby="scenario-heading">
-      <h2 id="scenario-heading">New Simulation Session</h2>
-      <div style={layout}>
+      <h2 id="scenario-heading">{readOnly ? "Read-only History" : "New Simulation Session"}</h2>
+      {readOnly ? <a href="/">Open Research Workspace</a> : <><div style={layout}>
         <label style={{ flex: "1 1 260px" }}>Simulation scenario
           <select value={scenario} onChange={event => setScenario(event.target.value)} disabled={!status || Boolean(busy) || observing}>
             {!status && <option value="success">Loading simulation settings…</option>}
@@ -227,9 +229,9 @@ export default function V4ControlLab() {
         </label>
         <button disabled={!status || !scenario || Boolean(busy) || observing} onClick={() => { void createSession(); }}>Create (do not advance)</button>
       </div>
-      <p>Refreshing reads only the session ID in the URL. It does not automatically create, recover, or advance a session.</p>
+      <p>Refreshing reads only the session ID in the URL. It does not automatically create, recover, or advance a session.</p></>}
     </section>
-    {status?.sourceLab?.enabled && <section className="panel" aria-labelledby="source-lab-heading">
+    {!readOnly && status?.sourceLab?.enabled && <section className="panel" aria-labelledby="source-lab-heading">
       <h2 id="source-lab-heading">Source → Literature Artifact Validation</h2>
       <p>Uses built-in synthetic material with local source registration. Digest, Ledger, and Literature normally use one simulated request each. Stops before Idea Generation; no live literature retrieval occurs.</p>
       <div style={layout}>
@@ -239,7 +241,7 @@ export default function V4ControlLab() {
         <button disabled={Boolean(busy) || observing} onClick={() => { void createSession(true); }}>Create Source Chain (do not advance)</button>
       </div>
     </section>}
-    {status?.manualResearch?.enabled && <V4ManualResearchPanel key={`${session?.id ?? "new"}:${session?.stageId ?? "new"}`} status={status} session={session} disabled={Boolean(busy) || observing}
+    {!readOnly && status?.manualResearch?.enabled && <V4ManualResearchPanel key={`${session?.id ?? "new"}:${session?.stageId ?? "new"}`} status={status} session={session} disabled={Boolean(busy) || observing}
       onError={setError} onBusy={value => { primaryLock.current = value; setBusy(value ? "manual-research" : null); }}
       onSession={(next, created) => {
         if (!created) { applySnapshot(next, next.id); return; }
@@ -247,7 +249,7 @@ export default function V4ControlLab() {
         activeId.current = next.id; window.history.replaceState(null, "", v4SessionHref(window.location.href, next.id));
         setSessionId(next.id); setSession(next); setPresentations({}); setManualResponse(""); submissionIdentity.current = null;
       }} />}
-    {status?.sourceValidation?.enabled && <section className="panel" aria-labelledby="provided-source-heading">
+    {!readOnly && status?.sourceValidation?.enabled && <section className="panel" aria-labelledby="provided-source-heading">
       <h2 id="provided-source-heading">User Source + Manual API Validation</h2>
       <p>Accepts one UTF-8 text or TeX file with its exact original bytes. PDF, archives, and server paths are not accepted here. The complete input, including original bytes, text, and receipts, is limited to 64 KiB; the usable file size is therefore smaller. Oversized inputs are explicitly rejected, not truncated.</p>
       <div style={layout}>
@@ -261,30 +263,30 @@ export default function V4ControlLab() {
     </section>}
     {error && <div className="panel" role="alert">{error}</div>}
     {sessionId && <section className="panel" aria-labelledby="control-heading">
-      <h2 id="control-heading">Current Validation Session</h2>
+      <h2 id="control-heading">{readOnly ? "Saved Session" : "Current Validation Session"}</h2>
       <p style={{ overflowWrap: "anywhere" }}>{sessionId}</p>
       <p aria-live="polite">{session ? `${statuses[session.status] ?? session.status} · ${status?.stages.find(item => item.id === session.stageId)?.label ?? session.stageId} · revision ${session.revision}` : "Reading passively; no advance command was sent."}</p>
       <div style={layout}>
-        {(["continue", "auto", "pause", "recover", "stop"] as const).map(action => {
+        {!readOnly && <>{(["continue", "auto", "pause", "recover", "stop"] as const).map(action => {
           const interrupt = action === "pause" || action === "stop";
           const disabled = !session || Boolean(terminal) || (sourceCheckpoint && action !== "stop")
             || (Boolean(waitingManual) && action !== "stop" && action !== "recover")
             || (interrupt ? interruptBusy : Boolean(busy) || (action !== "recover" && observing));
           return <button key={action} className={action === "stop" ? "ghost danger-button" : "ghost"} disabled={disabled} onClick={() => { void send(action); }}>{actionLabels[action]}</button>;
-        })}
+        })}</>}
         <button className="ghost" onClick={() => { void refresh(sessionId); }}>Refresh (read-only)</button>
       </div>
       {busy && <p role="status">{busy === "create" ? "Creating" : busy === "manual-submit" ? "Saving and validating the manual response. No next request is prepared automatically." : `${actionLabels[busy as V4Command["action"]]} command is being processed. An automatic run can still be paused or stopped.`}</p>}
-      <p>Step reserves at most one request. Manual mode only reserves the allowance and saves the request package. Recover does not imply a resend or scientific acceptance. Technical and user stops are not classified as scientific conclusions.</p>
-      {sourceCheckpoint && <p role="status">The source-chain checkpoint is complete. Idea Generation has not started and the full research workflow has not completed. Inspect the accepted JSON and optionally generate separate presentation copies.</p>}
-      {session?.activeAttemptId && <p style={{ overflowWrap: "anywhere" }}>Pending attempt: {session.activeAttemptId}. {waitingManual ? "The manual request is saved. After a restart, it can be read and submitted without preparing another request." : "After restarting, inspect the state and explicitly click Recover."}</p>}
+      {!readOnly && <p>Step reserves at most one request. Manual mode only reserves the allowance and saves the request package. Recover does not imply a resend or scientific acceptance. Technical and user stops are not classified as scientific conclusions.</p>}
+      {!readOnly && sourceCheckpoint && <p role="status">The source-chain checkpoint is complete. Idea Generation has not started and the full research workflow has not completed. Inspect the accepted JSON and optionally generate separate presentation copies.</p>}
+      {session?.activeAttemptId && <p style={{ overflowWrap: "anywhere" }}>Saved pending attempt: {session.activeAttemptId}.{!readOnly && (waitingManual ? " The manual request is saved. After a restart, it can be read and submitted without preparing another request." : " After restarting, inspect the state and explicitly click Recover.")}</p>}
     </section>}
     {waitingManual?.preparedInput && session && <section className="panel" aria-labelledby="manual-heading">
-      <h2 id="manual-heading">Waiting Manual API Request</h2>
-      <p>One request allowance is reserved; no model API call was sent. The download contains the complete prompt, template, and binding information. The response must match this request; no automatic resend occurs. Request deadline: {new Date(waitingManual.deadlineAt).toLocaleString()} (not extended by refreshing). Recover checks only the waiting state and deadline; it does not create another request.</p>
+      <h2 id="manual-heading">{readOnly ? "Saved Manual Request" : "Waiting Manual API Request"}</h2>
+      <p>{readOnly ? "The saved request package contains its original prompt, template and binding information. Recorded deadline: " : "One request allowance is reserved; no model API call was sent. The download contains the complete prompt, template, and binding information. Request deadline: "}{new Date(waitingManual.deadlineAt).toLocaleString()}.</p>
       <p><a href={api.manualRequestHref(session.id)}>Download Saved Request (read-only)</a></p>
       <details><summary>View Complete Prompt</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 420, overflow: "auto" }}>{waitingManual.preparedInput.prompt}</pre></details>
-      <label>Paste the complete matching JSON response (limit {session?.stageProtocolId === "manual-research-v1" ? 512 : 128} KiB)
+      {!readOnly && <><label>Paste the complete matching JSON response (limit {session?.stageProtocolId === "manual-research-v1" ? 512 : 128} KiB)
         <textarea rows={12} value={manualResponse} onChange={event => setManualResponse(event.target.value)} disabled={Boolean(busy)} />
       </label>
       <div style={layout}>
@@ -292,16 +294,22 @@ export default function V4ControlLab() {
         <label>Reported output tokens (blank means unknown)<input inputMode="numeric" value={reportedOutput} onChange={event => setReportedOutput(event.target.value)} /></label>
         <button disabled={Boolean(busy) || !manualResponse.trim()} onClick={() => { void submitManualResponse(); }}>Submit This Response (do not advance)</button>
       </div>
-      <p>Usage is operator-reported, not measured by the application. Unreported tokens and costs remain unknown, not zero.</p>
+      <p>Usage is operator-reported, not measured by the application. Unreported tokens and costs remain unknown, not zero.</p></>}
+    </section>}
+    {readOnly && session && <section className="panel" aria-labelledby="saved-artifacts-heading">
+      <h2 id="saved-artifacts-heading">Saved Artifacts</h2>
+      <ul>{session.artifacts.map(artifact => <li key={artifact.id}><a href={api.artifactHref(session.id, artifact.id)} target="_blank" rel="noreferrer">{artifact.kind} · {artifact.id}</a></li>)}</ul>
+      {session.stageProtocolId === "manual-research-v1" && session.artifacts.some(artifact => artifact.kind === "final_report") &&
+        <a href={api.scientificReportHref(session.id)} target="_blank" rel="noreferrer">Open Saved Final Report</a>}
     </section>}
     {session?.stageProtocolId && status?.sourceLab?.presentationEnabled && <section className="panel" aria-labelledby="presentation-heading">
-      <h2 id="presentation-heading">Independent Presentation Copies</h2>
-      <p>PDF compilation occurs locally only after an explicit click. Failure does not regenerate scientific JSON or consume model allowance. Each authority artifact has at most three local compilation attempts. Equation-preview limitations and original formulas remain in the presentation records.</p>
+      <h2 id="presentation-heading">{readOnly ? "Saved Presentation Copies" : "Independent Presentation Copies"}</h2>
+      {!readOnly && <p>PDF compilation occurs locally only after an explicit click. Failure does not regenerate scientific JSON or consume model allowance. Each authority artifact has at most three local compilation attempts. Equation-preview limitations and original formulas remain in the presentation records.</p>}
       {(["source_resolution_digest", "source_formula_ledger"] as const).map(stageId => <div key={stageId} style={{ marginBottom: "1rem" }}>
         <h3>{stageId === "source_resolution_digest" ? "Source Digest" : "Source Formula Ledger"}</h3>
         <div style={layout}>
-          <button disabled={presentationBusy || session.stages[stageId]?.status !== "accepted"} onClick={() => { void renderPresentation(stageId, false); }}>Generate Presentation (preserve existing copies)</button>
-          <button disabled={presentationBusy || session.stages[stageId]?.status !== "accepted"} onClick={() => { void renderPresentation(stageId, true); }}>Retry Local Presentation Explicitly</button>
+          {!readOnly && <><button disabled={presentationBusy || session.stages[stageId]?.status !== "accepted"} onClick={() => { void renderPresentation(stageId, false); }}>Generate Presentation (preserve existing copies)</button>
+          <button disabled={presentationBusy || session.stages[stageId]?.status !== "accepted"} onClick={() => { void renderPresentation(stageId, true); }}>Retry Local Presentation Explicitly</button></>}
           <button onClick={() => { void readPresentations(stageId); }}>Read Presentation Records</button>
         </div>
         {(presentations[stageId] ?? []).map(record => <div key={record.attemptId}>
@@ -329,8 +337,8 @@ export default function V4ControlLab() {
       </table></div>
     </section>}
     {terminal && session && <section className="panel" aria-labelledby="terminal-heading">
-      <h2 id="terminal-heading">{terminalLabels[terminal.kind] ?? terminal.kind}</h2>
-      <p>This terminal state is immutable. The following is the simulation control record, not a manuscript or scientific acceptance.</p>
+      <h2 id="terminal-heading">{readOnly ? "Recorded Outcome" : terminalLabels[terminal.kind] ?? terminal.kind}</h2>
+      <p>{readOnly ? "This is the saved v4 terminal record." : "This terminal state is immutable. The following is the simulation control record, not a manuscript or scientific acceptance."}</p>
       <pre>{terminal.reportText}</pre>
       <p><a href={api.reportHref(session.id)} target="_blank" rel="noreferrer">Open Terminal Text Report (read-only)</a></p>
     </section>}

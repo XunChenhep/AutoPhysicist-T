@@ -1,15 +1,14 @@
-// M5: with AP_LIGHTWEIGHT_FLOW unset the backend is the one of M4 (implementation plan 1.3; FP-E05), and
-// with it set the lightweight wiring sits where the plan puts it. server/src/index.ts starts a server
-// when imported, so the proof is static, on the real file:
+// The release always starts the lightweight workflow (FP-E05). Importing server/src/index.ts starts
+// a server, so these tests check its composition without importing the production entry point:
 // 1. Text: every M5 change in index.ts is inside a "lightweight-flow" marker block or is one of three
 //    declared substitutions; removing the blocks and undoing the substitutions gives the M4 file byte for
-//    byte (pinned sha256), and each block and substitution is inert when the flag is off (lightweight is
-//    null, the substituted names equal the M4 objects, the config spread adds nothing).
+//    byte (pinned sha256). The release always constructs the lightweight service and its historical
+//    read-only wrappers, without a process-environment switch.
 // 2. Order: in index.ts the legacy read-only guard comes right after the write-release guard and before
 //    the JSON parsers; the lightweight routes come right after the JSON parsers and before the legacy
 //    routers; the service starts in initialize and is disposed in the shutdown. In mount.ts the body
 //    error answers come before the lightweight router.
-// 3. No side effect on import: index.ts imports mount.js even with the flag off, so every module of
+// 3. No side effect on import: index.ts imports mount.js, and every module of
 //    server/src/lightweight (mount.js imports them transitively) only imports and declares at its top
 //    level; a top-level initializer calls nothing but a known pure builder. The runtime import graph of
 //    the marker blocks adds no module outside server/src/lightweight to what the M4 backend loads, except
@@ -49,8 +48,8 @@ const LEGACY_EXPORT_MOUNT = `mountLightweightLegacyExports(app, lightweight, lig
     compiler: async () => { throw new Error("Historical exports never compile or update saved files."); } }),
   finalDelivery: session => projectFinalDelivery(session as unknown as Parameters<typeof projectFinalDelivery>[0]),
 });`;
-/** Only the declared bound-index startup call is allowed; its flag/reader guard stays exact. */
-const LEGACY_INDEX_PREPARE = `if (lightweight && lightweightLegacyReader) await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
+/** Only the declared bound-index startup call is allowed. */
+const LEGACY_INDEX_PREPARE = `await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
         { expectedSha256: process.env.AP_LW_LEGACY_INDEX_SHA256 });`;
 
 async function indexSource(): Promise<string> {
@@ -88,23 +87,23 @@ test("FP-E05 index.ts without the lightweight marker blocks and substitutions is
   assert.equal(createHash("sha256").update(m4IndexText(source), "utf8").digest("hex"), M4_INDEX_LF_SHA256);
 });
 
-test("FP-E05 every marker block and substitution is inert when the flag is off", async () => {
+test("FP-E05 the production entry point always constructs the lightweight service and historical read-only wrappers", async () => {
   const source = await indexSource();
   const texts = blocks(source).map(block => block.text.trim());
   const definitions = texts.join("\n");
-  assert.match(definitions, /^const LIGHTWEIGHT_FLOW = process\.env\.AP_LIGHTWEIGHT_FLOW === "1";$/m, "the flag");
-  assert.match(definitions, /^const lightweight = LIGHTWEIGHT_FLOW \? createLightweightFlow\(\{[\s\S]*?\n\}\) : null;$/m, "lightweight is null when the flag is off");
-  assert.match(definitions, /^const v4RouterPresentation = lightweight \? [^\n]+ : v4Presentation;$/m);
-  assert.match(definitions, /^const v4RouterMetadata = lightweight \? [^\n]+ : v4WorkspaceMetadata;$/m);
-  assert.match(definitions, /^const lightweightConfig = lightweight \? \{ lightweightFlow: true \} : \{\};$/m);
-  assert.match(definitions, /^const lightweightLegacyReader = lightweight \? new LegacyTaskReader\(legacyRootsFromEnvironment\(path\.join\(APP_ROOT, "app-data", "v4"\), process\.env\.AP_LW_LEGACY_ROOTS\)\) : null;$/m,
-    "the historical reader is constructed only with an enabled flow; external roots are explicit registry inputs");
+  assert.doesNotMatch(source, /\bAP_LIGHTWEIGHT_FLOW\b/, "an environment variable cannot switch the release to the legacy workflow");
+  assert.match(definitions, /^const lightweight = createLightweightFlow\(\{[\s\S]*?\n\}\);$/m);
+  assert.match(definitions, /^const v4RouterPresentation = lightweight\.legacy\.presentation as unknown as V4PresentationService;$/m);
+  assert.match(definitions, /^const v4RouterMetadata = lightweight\.legacy\.metadata as unknown as V4WorkspaceMetadataStore;$/m);
+  assert.match(definitions, /^const lightweightConfig = \{ lightweightFlow: true \};$/m);
+  assert.match(definitions, /^const lightweightLegacyReader = new LegacyTaskReader\(legacyRootsFromEnvironment\(path\.join\(APP_ROOT, "app-data", "v4"\), process\.env\.AP_LW_LEGACY_ROOTS\)\);$/m,
+    "external historical roots are explicit registry inputs");
   assert.equal(definitions.split(AUTHOR_DEFAULTS_DECLARATION).length - 1, 1, "only the exact callback-only author-default declaration is permitted");
   const untouchedStorage = new Proxy({}, { get() { throw new Error("Constructing author-default callbacks must not access storage, models or tasks."); } }) as Parameters<typeof createLightweightAuthorDefaults>[0];
   assert.deepEqual(Object.keys(createLightweightAuthorDefaults(untouchedStorage)).sort(), ["read", "save"]);
-  // Every other statement of the blocks acts only through `lightweight` (null when off) or is an import.
+  // Keep the production wiring limited to its declared mounts, lifecycle and read-only wrappers.
   const file = ts.createSourceFile("blocks.ts", texts.join("\n"), ts.ScriptTarget.Latest, true);
-  const allowed = /^(?:import |const (?:LIGHTWEIGHT_FLOW|lightweight|v4RouterPresentation|v4RouterMetadata|lightweightConfig|lightweightLegacyReader) = |mountLegacyGuard\(app, lightweight\);$|mountLightweight\(app, lightweight\);$|mountLightweightLegacyHistory\(app, lightweight, lightweightLegacyReader, \{ project: id => v4OriginalWorkspace\.read\(id\), session: id => v4Controller\.read\(id\), list: \(\) => v4Controller\.list\(\) \}\);$|lightweight\?\.dispose\(\);$|if \(lightweight\) await lightweight\.service\.start\(\);$|\/\/)/;
+  const allowed = /^(?:import |const (?:lightweight|v4RouterPresentation|v4RouterMetadata|lightweightConfig|lightweightLegacyReader) = |mountLegacyGuard\(app, lightweight\);$|mountLightweight\(app, lightweight\);$|mountLightweightLegacyHistory\(app, lightweight, lightweightLegacyReader, \{ project: id => v4OriginalWorkspace\.read\(id\), session: id => v4Controller\.read\(id\), list: \(\) => v4Controller\.list\(\) \}\);$|lightweight\.dispose\(\);$|await lightweight\.service\.start\(\);$|\/\/)/;
   for (const statement of file.statements) {
     const text = statement.getText(file).trim();
     if (text === LEGACY_EXPORT_MOUNT || text === LEGACY_INDEX_PREPARE || text === AUTHOR_DEFAULTS_DECLARATION) continue;
@@ -151,14 +150,14 @@ test("FP-E05 index.ts mounts the guard after the write-release guard and before 
   assert.ok(onlyMarkers(order[4], order[5]) && onlyMarkers(order[5], order[6]) && onlyMarkers(order[6], order[7]) && onlyMarkers(exportEnd, order[8]), "the lightweight routes, historical read fallback and pinned exports sit directly between the JSON parsers and the legacy routers");
   // The service starts inside initialize (before the server listens) and is disposed inside the shutdown.
   const initialize = lineOf(lines, "initialize: async () => {");
-  const start = lineOf(lines, "if (lightweight) await lightweight.service.start();");
+  const start = lineOf(lines, "await lightweight.service.start();");
   const prepare = lineOf(lines, LEGACY_INDEX_PREPARE.split("\n")[0]), prepareEnd = prepare + LEGACY_INDEX_PREPARE.split("\n").length - 1;
-  assert.equal(lines.slice(prepare, prepareEnd + 1).join("\n").trimStart(), LEGACY_INDEX_PREPARE, "only the exact flag-and-reader guarded index SHA binding is declared");
+  assert.equal(lines.slice(prepare, prepareEnd + 1).join("\n").trimStart(), LEGACY_INDEX_PREPARE, "only the exact index SHA binding is declared");
   assert.ok(prepare > initialize && prepareEnd < start && lines.slice(initialize + 1, prepare).every(line => !/^ {4}\},?$/.test(line)), "the enabled-flow historical index is prepared inside initialize before service.start()");
   assert.ok(onlyMarkers(prepareEnd, start), "no extra startup side effect is inserted between guarded index verification and the unchanged service.start()");
   assert.ok(start > initialize && lines.slice(initialize + 1, start).every(line => !/^ {4}\},?$/.test(line)), "service.start() runs inside initialize");
   const shutdown = lineOf(lines, "function beginGracefulShutdown(");
-  const dispose = lineOf(lines, "lightweight?.dispose();");
+  const dispose = lineOf(lines, "lightweight.dispose();");
   assert.ok(dispose > shutdown && lines.slice(shutdown + 1, dispose).every(line => !/^\}/.test(line)), "dispose runs inside beginGracefulShutdown");
   // mount.ts: the body error answers are registered before the lightweight router.
   const mount = await fs.readFile(path.join(REPOSITORY, "server/src/lightweight/mount.ts"), "utf8");

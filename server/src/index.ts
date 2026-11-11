@@ -115,12 +115,9 @@ const v4OriginalWorkspace = new V4OriginalWorkspaceRuntime({ controller: v4Contr
   },
   readModels: () => storage.readModelsForDisplay(), workspacePath: async () => (await storage.loadSettings()).workspacePath });
 // lightweight-flow:begin
-// Lightweight forward flow (implementation plan 1.3, M5): only with AP_LIGHTWEIGHT_FLOW=1. With the flag
-// off, lightweight is null, the legacy router gets v4Presentation and v4WorkspaceMetadata as before, the
-// config answer is unchanged and mountLegacyGuard and mountLightweight do nothing, so every route behaves as in M4.
-const LIGHTWEIGHT_FLOW = process.env.AP_LIGHTWEIGHT_FLOW === "1";
+// The release starts the lightweight workflow and guards the historical v4 routes on every launch.
 const lightweightAuthorDefaults = createLightweightAuthorDefaults(storage);
-const lightweight = LIGHTWEIGHT_FLOW ? createLightweightFlow({
+const lightweight = createLightweightFlow({
   appDataRoot: path.join(APP_ROOT, "app-data"), applicationRoot: APP_ROOT, models: storage, readDefaultAuthors: lightweightAuthorDefaults.read,
   saveDefaultAuthors: lightweightAuthorDefaults.save,
   detectPython: async () => {
@@ -133,11 +130,11 @@ const lightweight = LIGHTWEIGHT_FLOW ? createLightweightFlow({
     conflict: message => new V4StoreConflictError(message) },
   legacyPresentation: v4Presentation,
   createLegacyPresentation: (rootPath, readAuthors) => new V4PresentationService({ rootPath, readSession: id => v4Controller.read(id), readAuthors }),
-}) : null;
-const v4RouterPresentation = lightweight ? lightweight.legacy.presentation as unknown as V4PresentationService : v4Presentation;
-const v4RouterMetadata = lightweight ? lightweight.legacy.metadata as unknown as V4WorkspaceMetadataStore : v4WorkspaceMetadata;
-const lightweightConfig = lightweight ? { lightweightFlow: true } : {};
-const lightweightLegacyReader = lightweight ? new LegacyTaskReader(legacyRootsFromEnvironment(path.join(APP_ROOT, "app-data", "v4"), process.env.AP_LW_LEGACY_ROOTS)) : null;
+});
+const v4RouterPresentation = lightweight.legacy.presentation as unknown as V4PresentationService;
+const v4RouterMetadata = lightweight.legacy.metadata as unknown as V4WorkspaceMetadataStore;
+const lightweightConfig = { lightweightFlow: true };
+const lightweightLegacyReader = new LegacyTaskReader(legacyRootsFromEnvironment(path.join(APP_ROOT, "app-data", "v4"), process.env.AP_LW_LEGACY_ROOTS));
 // lightweight-flow:end
 const requestRuntimeRegistry = new RequestRuntimeRegistry();
 const programRunRuntimeRegistry = new ProgramRunRuntimeRegistry();
@@ -3762,7 +3759,7 @@ function beginGracefulShutdown(signalName: "SIGTERM" | "SIGINT"): void {
     v4Presentation.dispose();
     v4Execution?.dispose();
     // lightweight-flow:begin
-    lightweight?.dispose();
+    lightweight.dispose();
     // lightweight-flow:end
     const closePromise = server
       ? new Promise<void>((resolve) => {
@@ -3792,9 +3789,9 @@ try {
     initialize: async () => {
       await storage.init();
       // lightweight-flow:begin
-      if (lightweight && lightweightLegacyReader) await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
+      await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
         { expectedSha256: process.env.AP_LW_LEGACY_INDEX_SHA256 });
-      if (lightweight) await lightweight.service.start();
+      await lightweight.service.start();
       // lightweight-flow:end
       const startupOrphanCount = await reconcilePersistedWorkflowGenerationRuns("startup");
       if (startupOrphanCount > 0) {

@@ -120,6 +120,7 @@ test("release browser runner startup failure and pre-cancellation cannot leave a
 test("release browser runner and CI keep isolated actual defaults, fixed versions, clone-only verification and no legacy service cleanup", async () => {
   const code = await fs.readFile(path.join(root, "tools/run-release-browser.mjs"), "utf8"), ci = await fs.readFile(path.join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(code, /AP_AUTO_RESEARCH_HEARTBEAT_MS: "0"/); assert.match(code, /await import\("\.\/release-browser-smoke\.mjs"\)/);
+  assert.match(code, /delete environment\.AP_LIGHTWEIGHT_FLOW;/, "The production browser gate proves the default without a caller's old flag.");
   assert.match(code, /path\.join\(safe\.expectedAppRoot, "tools\/stable-frontend\.mjs"\)/);
   assert.match(code, /"--root", safe\.expectedAppRoot, "--port", String\(LOCAL_RUNTIME\.frontendPort\)/);
   assert.match(code, /"--backend-port", String\(LOCAL_RUNTIME\.backendPort\), "--expected-release", FRONTEND_RELEASE_CONTRACT\.fingerprint/);

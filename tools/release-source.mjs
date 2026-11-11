@@ -13,7 +13,7 @@ const OMIT_DIRS = new Set(["node_modules", "dist", "app-data", ".venv", "venv", 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 // ignoreBOM keeps the original UTF-8 signature as text instead of consuming it.
 // Only line endings are normalized; BOM presence is part of the shipped bytes.
-const sourceBytes = (file, bytes) => /\.(?:[cm]?[jt]sx?|json|md|txt|yml|yaml|css|html|svg|ps1|bat|py|tex|bib)$/i.test(file)
+const sourceBytes = (file, bytes) => /\.(?:[cm]?[jt]sx?|json|md|txt|yml|yaml|css|html|svg|ps1|bat|py|tex|bib|cs)$/i.test(file)
   || [".gitattributes", ".gitignore", ".env.example"].includes(file)
   ? Buffer.from(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).replace(/\r\n?/g, "\n")) : bytes;
 const portable = (root, file) => {

@@ -21,7 +21,8 @@ async function fixture(t, lineEnding = "\n") {
     const text = name.endsWith("package.json") ? '{"type":"module","version":"0.1.0"}\n'
       : name.endsWith(".json") ? '{"fixture":true}\n' : "fixture source\n";
     await fs.mkdir(path.dirname(path.join(root, name)), { recursive: true });
-    await fs.writeFile(path.join(root, name), text.replace(/\n/g, lineEnding));
+    const bytes = name.endsWith(".exe") ? Buffer.from([0x4d, 0x5a, 0, 13, 10]) : text.replace(/\n/g, lineEnding);
+    await fs.writeFile(path.join(root, name), bytes);
   }
   const capacity = await fs.readFile(path.join(actualRoot, "shared/model-capacity.mjs"), "utf8");
   await fs.writeFile(path.join(root, "shared/model-capacity.mjs"), capacity.replace(/\r\n?/g, "\n").replace(/\n/g, lineEnding));
