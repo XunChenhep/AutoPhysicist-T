@@ -184,6 +184,25 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\start-autophysicist.
 
 Use `-NoBrowser` to start or reuse services without opening a browser, or `-StartupTimeoutSeconds 180` to allow a slower machine more readiness time. The same switches can be passed to `start_autophysicist.bat`.
 
+## Known Limitations
+
+- Network interruptions, provider errors and insufficient account balance can require user-confirmed recovery. Follow the task's displayed recovery instructions after checking the provider connection and account status.
+- Long equations, numeric lists and table cells can overflow the PDF layout or appear as literal TeX. Inspect the rendered pages and compilation log before sharing a manuscript.
+- A Final Report can describe an earlier PDF compilation state. Check the latest manuscript PDF and its current compilation status when reviewing the delivery.
+- Scientific claims, numerical conventions and publication suitability require review against the evidence retained with the task.
+
+## Reporting a Problem
+
+Open a report in [GitHub Issues](https://github.com/XunChenhep/AutoPhysicist-T/issues). Include the following details to help reproduce the problem.
+
+- AutoPhysicist version and download source or commit.
+- Operating system and, when relevant, Node.js, Python and TeX versions.
+- Workflow stage, whether Auto Research was enabled, and the steps immediately before the problem.
+- Expected behavior and the exact error message.
+- A short relevant log excerpt with API keys, authorization headers and private information removed.
+
+Startup logs are under `.runtime/startup/`. Task-specific records are stored with the task under `output/runs/<taskId>/`. Choose the excerpts relevant to the error and review their contents before attaching them.
+
 ## Development and Verification
 
 Install both locked Node.js dependency trees, then run the verification gate:
