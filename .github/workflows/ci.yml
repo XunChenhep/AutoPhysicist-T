@@ -1,0 +1,192 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Clean-release verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    # Keep room for both 40-minute hosted layers, legacy integration, and UI/PDF
+    # checks. Individual test assertions and the local 350-second gate still apply.
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          # Keep the runner on an image with the pinned CPython build.
+          - ubuntu-24.04
+          - windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.16.0
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Select the explicit Python interpreter
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.14.5
+          architecture: x64
+
+      - name: Bind the selected interpreter to the test suites
+        shell: pwsh
+        run: |
+          $pythonExe = python -I -c 'import os, sys; print(os.path.realpath(sys.executable))'
+          if ($LASTEXITCODE -ne 0 -or -not $pythonExe -or -not (Test-Path -LiteralPath $pythonExe -PathType Leaf)) {
+            throw 'The configured Python executable could not be resolved.'
+          }
+          "AUTOPHYSICIST_V4_TEST_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "AP_V4_TEST_PYTHON=$pythonExe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $testTemp = node -e 'console.log(require("node:fs").realpathSync.native(process.env.RUNNER_TEMP))'
+          if ($LASTEXITCODE -ne 0 -or -not $testTemp -or -not (Test-Path -LiteralPath $testTemp -PathType Container)) {
+            throw 'The isolated runner temporary directory could not be resolved.'
+          }
+          "TMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TEMP=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "TMPDIR=$testTemp" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Export source only and locally Git-clone the exact release into an isolated root
+        shell: pwsh
+        run: |
+          $result = node tools/prepare-clean-release.mjs --parent $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "Source-only clean clone failed; no verification was started." }
+          $receipt = $result | ConvertFrom-Json
+          "CLEAN_RELEASE_ROOT=$($receipt.clone)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CLEAN_RELEASE_SOURCE=$($receipt.sourceRoot)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Install frontend dependencies from lockfile
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npm ci
+
+      - name: Install backend dependencies from lockfile
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npm --prefix server ci
+
+      - name: Install and verify the Windows-only frozen scientific Python baseline
+        if: runner.os == 'Windows'
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: python tools/bootstrap_python_environment.py --install --json
+
+      - name: Verify Python standard-library contract tests (Linux core only, not Windows scientific-lock parity)
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: python -I -B -m unittest discover -s tools/tests -p test_python_environment.py
+
+      - name: Check clean-checkout release snapshots and offline compatibility guards
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npm run check:release
+
+      - name: Check path, interpreter and audit portability first
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}/server
+        run: >-
+          node --import tsx --test --test-concurrency=2
+          tests/lightweight/blindAuditRulesV16.test.ts
+          tests/lightweight/blindHarnessDecisions.test.ts
+          tests/lightweight/blindHarnessCompoundShell.test.ts
+          tests/lightweight/blindHarnessCompoundShellV8.test.ts
+          tests/lightweight/blindHarnessIntegrity.test.ts
+          tests/lightweight/blindHarnessRecheck.test.ts
+          tests/lightweight/blindHarnessReview.test.ts
+          tests/lightweight/blindM11aAuditV12.test.ts
+          tests/lightweight/blindAuthorExecution.test.ts
+          tests/lightweight/blindCredentialOrg.test.ts
+          tests/lightweight/blindInstructionV4.test.ts
+          tests/lightweight/blindControl.test.ts
+          tests/lightweight/blindSelftestPacket.test.ts
+          tests/lightweight/blindToolSelftestPacket.test.ts
+          ../tools/tests/codex-process-postclose-cadence.test.mjs
+          ../tools/tests/lightweight/blind-auto-codex.test.mjs
+          tests/researchContractInputConvergence.test.ts
+          tests/storageAutoResearch.test.ts
+          tests/pythonRuntimeProbe.test.ts
+          tests/v4Execution.test.ts
+          tests/v4ExecutionBridge.test.ts
+          tests/v4ExecutionOutputObservations.test.ts
+          tests/v4ExecutionRoutesBoundary.test.ts
+          tests/v4ManualResearchIntegration.test.ts
+          tests/v4ProgramAmendmentController.test.ts
+          tests/v4ProgramAmendmentExecution.test.ts
+          tests/v4ProgramAmendmentExecutionBridge.test.ts
+          tests/v4SupplementaryOutputReview.test.ts
+        env:
+          AP_LW_HOSTED_CORRECTNESS: "true"
+
+      - name: Verify source, tests, and production builds
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npm run verify
+        env:
+          CI: "true"
+          AP_LW_HOSTED_CORRECTNESS: "true"
+          AP_LW_SOURCE_ONLY_TESTS: "true"
+          AP_ALLOW_UNSANDBOXED_MODEL_TERMINAL: "false"
+          AP_AUTO_RESEARCH_HEARTBEAT_MS: "0"
+
+      - name: Confirm built frontend and backend share the exact source and capacity contract
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npm run check:release-build
+
+      - name: Install Chromium for the npm-locked Playwright version (Windows functional UI gate)
+        if: runner.os == 'Windows'
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: npx playwright install chromium
+
+      - name: Exercise actual original UI only in the isolated clone; stop only owned services
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: node tools/run-release-browser.mjs "--source-root=$env:CLEAN_RELEASE_SOURCE" "--output=$env:CLEAN_RELEASE_ROOT/output/qa/release-browser" --browser=chromium
+
+      - name: Preserve isolated browser receipts, logs and screenshots without publishing research data
+        if: always() && runner.os == 'Windows' && env.CLEAN_RELEASE_ROOT != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-release-browser-${{ runner.os }}
+          path: ${{ env.CLEAN_RELEASE_ROOT }}/output/qa/release-browser
+          if-no-files-found: warn
+
+      - name: Install actual PDF compilation and rasterization tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y texlive-xetex texlive-latex-extra texlive-publishers poppler-utils
+
+      - name: Compile and rasterize the trusted synthetic math fixture (not scientific evidence)
+        if: runner.os == 'Linux'
+        working-directory: ${{ env.CLEAN_RELEASE_ROOT }}
+        run: |
+          node --import ./server/node_modules/tsx/dist/loader.mjs tools/v4-restoration-pdf-qa.ts
+          mkdir -p output/qa/release-pdf
+          pdfinfo output/pdf/v4-restoration-visual-fixture.pdf
+          pdftoppm -r 110 -png output/pdf/v4-restoration-visual-fixture.pdf output/qa/release-pdf/page
+
+      - name: Preserve only synthetic PDF evidence for visual review
+        if: always() && runner.os == 'Linux' && env.CLEAN_RELEASE_ROOT != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-release-pdf-${{ runner.os }}
+          path: |
+            ${{ env.CLEAN_RELEASE_ROOT }}/output/pdf/v4-restoration-visual-fixture.pdf
+            ${{ env.CLEAN_RELEASE_ROOT }}/output/qa/release-pdf
+            ${{ env.CLEAN_RELEASE_ROOT }}/output/qa/v4-restoration-pdf/receipt.json
+          if-no-files-found: warn
+
+      # Linux's trusted synthetic PDF compile/rasterization is not human visual
+      # approval, Windows TeX parity, or a full scientific Python environment.

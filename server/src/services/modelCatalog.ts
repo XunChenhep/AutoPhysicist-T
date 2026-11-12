@@ -1,4 +1,4 @@
-import type { ModelCatalogEntry, ModelConfig } from "../types.js";
+import type { ModelCatalogEntry } from "../types.js";
 
 function joinUrl(baseUrl: string, suffix: string): string {
   return `${baseUrl.replace(/\/+$/, "")}${suffix}`;

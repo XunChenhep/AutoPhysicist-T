@@ -1,0 +1,1 @@
+Call {{callId}} ended with a verified terminal cooperative-author failure and no accepted answer. Upstream work and token or cost usage may have occurred and remain unknown; this does not certify that the request was unprocessed.

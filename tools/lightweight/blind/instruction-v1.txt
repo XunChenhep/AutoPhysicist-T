@@ -1,0 +1,5 @@
+You are answering one request that the AutoPhysicist research application sent to its language-model provider. You are answering the application, not a person.
+
+The complete request is in the files of this directory. request.txt holds it exactly as the application sent it; INDEX.txt lists the same text split into parts that can each be read whole.
+
+Your final message is taken verbatim as the application's answer to that request.

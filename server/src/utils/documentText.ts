@@ -46,47 +46,6 @@ const COMMON_MOJIBAKE_HYPHEN_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\u9225/g, "-"],
 ];
 
-const SCIENTIFIC_SYMBOL_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/[鉄铁]╝\s*lphasG2\s*[鉄铁]\?/gi, "<alpha_s G^2>"],
-  [/[鉄铁]╝\s*alpha_s\s*G\^?2\s*[鉄铁]\?/gi, "<alpha_s G^2>"],
-  [/違(?=\s*\()/g, "Upsilon"],
-  [/违(?=\s*\()/g, "Upsilon"],
-  [/J\/蠄/g, "J/psi"],
-  [/蠄(?=\s*\()/g, "psi"],
-  [/脳/g, " x "],
-  [/胃/g, "theta"],
-  [/藛/g, "hat "],
-  [/虅/g, "bar "],
-  [/鈫\?/g, "->"],
-  [/鈥\?/g, "'"],
-  [/鈭\?(?=\s*\()/g, "~"],
-  [/鈭\?(?=\s*exp)/g, "~"],
-  [/鈭\?(?=\s*$)/gm, "infinity"],
-  [/\u6E2D_B/g, "\u03BC_B"],
-  [/\u6E2DB/g, "\u03BCB"],
-  [/\u6E2D(?=[A-Za-z])/g, "\u03BC"],
-  [/\u6E2D/g, "\u03BC"],
-  [/\u8802_B\^2/g, "\u03C7_B^2"],
-  [/\u8802_2\^B/g, "\u03C7_2^B"],
-  [/\u8802_4\^B/g, "\u03C7_4^B"],
-  [/\u8802B\s*2/g, "\u03C7B2"],
-  [/\u8802B\s*4/g, "\u03C7B4"],
-  [/\u8802(?=[A-Za-z_])/g, "\u03C7"],
-  [/\u87FD/g, "\\sigma"],
-  [/\u87FA/g, "\\pi"],
-  [/\u8796/g, "\\Delta"],
-  [/\u922D\u7399/g, "\\int_"],
-  [/\u87FB/g, "\u03C1"],
-  [/\u8805/g, "\u03C9"],
-  [/\u754F\/s/g, "\u03B7/s"],
-  [/\u754F(?=[A-Za-z_])/g, "\u03B7"],
-  [/\u60DF/g, "\u03B8"],
-  [/O_theta/g, "O_\u03B8"],
-  [/H_theta/g, "H_\u03B8"],
-  [/O_\u60DF/g, "O_\u03B8"],
-  [/H_\u60DF/g, "H_\u03B8"],
-];
-
 function escapeRegExpLiteral(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -212,7 +171,15 @@ function buildUtf8ReadAsGb18030RepairEntries(): Array<[RegExp, string]> {
     .map(([mojibake, replacement]) => [new RegExp(escapeRegExpLiteral(mojibake), "g"), replacement]);
 }
 
-const UTF8_READ_AS_GB18030_REPAIR_ENTRIES = buildUtf8ReadAsGb18030RepairEntries();
+const UTF8_READ_AS_GB18030_REPAIR_ENTRIES: Array<[RegExp, string]> = (() => {
+  try {
+    return buildUtf8ReadAsGb18030RepairEntries();
+  } catch {
+    // Some Node/ICU builds do not ship the gb18030 encoding; skip mojibake repair rather than
+    // crashing module load (which would take down every importer, including the orchestrator).
+    return [];
+  }
+})();
 
 function repairUtf8ReadAsGb18030Mojibake(value: string): string {
   return UTF8_READ_AS_GB18030_REPAIR_ENTRIES.reduce(
@@ -243,43 +210,8 @@ export function repairCommonMojibakeCharacters(value: string): string {
 }
 
 export function normalizeScientificPlainText(value: string): string {
-  let normalized = repairCommonMojibakeCharacters(value ?? "").normalize("NFKC");
-
-  normalized = normalized
-    .replace(/\u0008ar/g, "\\bar")
-    .replace(/\u0009heta/g, "\\theta")
-    .replace(/\u0009imes/g, "\\times")
-    .replace(/\u000Crac/g, "\\frac")
-    .replace(/\u000Dho/g, "\\rho")
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
-
-  normalized = normalized.replace(/\u8133/g, " x ");
-  normalized = normalized.replace(/Schr\u679Adinger/g, "Schrodinger");
-  normalized = normalized.replace(/Schrödinger/g, "Schrodinger");
-  normalized = normalized.replace(/Schr["'`´’]odinger/g, "Schrodinger");
-  normalized = normalized.replace(/\u922B\?/g, "->");
-  normalized = normalized.replace(/\u922E\?/g, "~");
-  normalized = normalized.replace(/±/g, "+/-");
-  normalized = normalized.replace(/卤/g, "+/-");
-  normalized = normalized.replace(/鈮\?/g, ">=");
-
-  normalized = normalized
-    .replace(/\r\n/g, "\n")
-    .replace(/\u00A0/g, " ")
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .replace(/[\u201C\u201D]/g, '"')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u2010-\u2015\u2212]/g, "-")
-    .replace(/\u2026/g, "...")
-    .replace(/[•·]/g, "*");
-
-  for (const [pattern, replacement] of SCIENTIFIC_SYMBOL_REPLACEMENTS) {
-    normalized = normalized.replace(pattern, replacement);
-  }
-  normalized = COMMON_MOJIBAKE_HYPHEN_REPLACEMENTS.reduce(
-    (currentValue, [pattern, replacement]) => currentValue.replace(pattern, replacement),
-    normalized,
-  );
-
-  return normalized.replace(/\n{3,}/g, "\n\n").replace(/[ \t]+\n/g, "\n").trim();
+  return (value ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\p{Cc}/gu, (character) => (character === "\n" || character === "\t" ? character : ""))
+    .trim();
 }

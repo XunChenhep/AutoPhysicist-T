@@ -1,56 +1,86 @@
-﻿import { ChangeEvent, FormEvent, KeyboardEvent, useEffect, useMemo, useState } from "react";
+import type { ChangeEvent, FormEvent, KeyboardEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRef } from "react";
-import { Children } from "react";
 import type { ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import autoPhysicistLogoMark from "./assets/autophysicist-logo-mark.svg";
+import { WORKFLOW_DEFINITION } from "../server/src/generated/workflowDefinition.generated";
 import {
-  advanceResearchWorkflow,
+  candidateNoveltyClosureStage,
+  candidateNoveltyControlHint,
+  candidateNoveltyMechanicalControl,
+  candidateNoveltyArtifactIsCurrent,
+} from "../shared/candidate-novelty-presentation.mjs";
+import { dataNeedCheckRoutingControlHint, dataNeedCheckRoutingHold } from "../shared/data-need-routing.mjs";
+import { BROWSER_STORAGE_KEYS } from "../shared/local-runtime.mjs";
+import { lightweightChatCommand, workspaceChatCommand } from "../shared/workspace-chat-command.mjs";
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  DEFAULT_WORKFLOW_STEP_TIMEOUT_MS,
+} from "../shared/workflow-timeouts.mjs";
+import autoPhysicistLogoMark from "./assets/autophysicist-logo-mark.svg";
+import { extendV4WorkspaceExecution, extendV4WorkspaceRequest, fetchV4OriginalSession, getV4OriginalSnapshot, originalWorkspaceFetch, originalWorkspaceProjectsEnabled, rememberV4OriginalSnapshot, submitV4OriginalText, v4WorkspaceAction } from "./v4OriginalApi";
+import { V4OriginalArtifacts, V4OriginalTools } from "./V4OriginalTools";
+import { V4ReadingProgress } from "./V4ReadingProgress";
+import type { V4Session } from "../server/src/v4/types";
+import { isV4DraftDocument, isV4DraftSession, isV4OriginalDocument, isV4OriginalSession, workspaceRuntime, type V4OriginalSummary } from "./v4OriginalProjection";
+import { projectV4ExecutionTiming, projectV4RequestTiming } from "./v4RequestTiming";
+import { isV4DiagnosticMessage } from "./v4Conversation";
+// lightweight-flow (M6): every element below renders only for lw tasks or with config.lightweightFlow; flag off, none does.
+import { originalWorkspaceLegacyReadOnly, originalWorkspaceLightweightEnabled } from "./v4OriginalApi";
+import { LightweightArtifacts } from "./lightweight/LightweightArtifacts";
+import { LegacyFrozenBanner } from "./lightweight/LegacyLinkedRun";
+import {
+  LightweightComposerHint, LightweightDefaultAuthors, LightweightListNotices, LightweightManualHandoff,
+  LightweightPausePanel,
+} from "./lightweight/LightweightPanels";
+import {
+  LEGACY_READ_ONLY_HINT, lightweightAutoOffUnsaved, lightweightChipClass, lightweightChipTitle, lightweightDeleteAllConfirmTitle, lightweightDocument, lightweightDocumentStats,
+  lightweightFileButtonLabel, lightweightFileUnuseConfirmation, lightweightFlowLabel, lightweightInterruptDraft, lightweightPhaseClass, lightweightStartSourceRefusal, lightweightStopNotice,
+} from "./lightweight/display";
+import { isLightweightSession, isLightweightSummary, isLightweightTaskId, lightweightComposerPlaceholder, lightweightPhaseSummary, projectLightweightStageTiming, projectLightweightTiming } from "./lightweight/projection";
+import { LightweightInlineHint } from "./lightweight/client";
+import { noteLightweightDraftEdit, noteLightweightHint } from "./lightweight/uiState";
+import {
+  configureWorkspaceTransport,
   createSession,
+  advanceResearchWorkflow,
   deleteAllSessions,
   deleteSourceDocument,
   deleteSession,
   extendWorkflowProgramRun,
+  extendWorkflowGenerationRun,
+  extendWorkflowPaperRun,
   fetchApiModels,
-  fetchBootstrap,
   extendActiveRequest,
   fetchRuntime,
   fetchSession,
   refreshSessions,
+  resumeSessionAutoResearch,
   saveModels,
   scanLocalModels,
-  setWorkflowDerivationFeedbackPreference,
-  selectWorkflowIdea,
-  selectWorkflowPlan,
   sendMessage,
-  setWorkflowPlanFeedbackPreference,
-  setWorkflowUserScoringPreference,
-  submitWorkflowUserScores,
   updateSessionAutoResearch,
   updateSessionAuthors,
-  uploadSourceDocument,
   updateSessionTitle,
   updateWorkspace,
+  uploadSourceDocument,
   stopActiveRequest,
   stopWorkflowPaperRun,
   stopWorkflowGenerationRun,
   stopWorkflowProgramRun,
 } from "./api";
+import {
+  describeStartupConnectionError,
+  loadStartupConnection,
+  type StartupConnectionProgress,
+} from "./startupConnection";
 import type {
   AuthorProfile,
   ModelCatalogEntry,
   ModelConfig,
-  ResearchCitationPlanEntry,
-  ResearchDataArtifact,
-  ResearchDerivationNote,
-  ResearchPaperDraft,
   ResearchPaperRunState,
-  ResearchIdea,
-  ResearchPlan,
-  ResearchProgramDraft,
   ResearchWorkflowGenerationRunState,
   ResearchProgramRunState,
+  ResearchValidationGateId,
   ResearchWorkflowStage,
   ResearchSession,
   RuntimeInfo,
@@ -59,80 +89,97 @@ import type {
   SessionSummary,
 } from "./types";
 
-const SELECTED_MODEL_STORAGE_KEY = "autophysicist:selected-model-id";
-const LEGACY_SELECTED_MODEL_STORAGE_KEY = "research-workbench:selected-model-id";
-const ACTIVE_REQUEST_STORAGE_KEY = "autophysicist:active-request";
+configureWorkspaceTransport(originalWorkspaceFetch);
+
+const SELECTED_MODEL_STORAGE_KEY = BROWSER_STORAGE_KEYS.selectedModel;
+const ACTIVE_REQUEST_STORAGE_KEY = BROWSER_STORAGE_KEYS.activeRequest;
+const AUTHOR_DRAFT_STORAGE_KEY_PREFIX = BROWSER_STORAGE_KEYS.authorDraftPrefix;
 const CHAIR_AI_KICKOFF_PROMPT = "Which source paper should AutoPhysicist start from?";
-const DEFAULT_REQUEST_TIMEOUT_SECONDS = 1_800;
-const AUTO_RESEARCH_REQUEST_TIMEOUT_SECONDS = 1_800;
-const REQUEST_EXTENSION_THIRTY_MINUTES_SECONDS = 1_800;
-const REQUEST_EXTENSION_ONE_HOUR_SECONDS = 3_600;
+const PDF_UPLOAD_WARNING =
+  "PDF uploads are supported, but equations and complex layouts may not always be parsed completely.";
+const DEFAULT_REQUEST_TIMEOUT_SECONDS = Math.ceil(DEFAULT_REQUEST_TIMEOUT_MS / 1000);
+const DEFAULT_WORKFLOW_STEP_TIMEOUT_SECONDS = Math.ceil(
+  DEFAULT_WORKFLOW_STEP_TIMEOUT_MS / 1000,
+);
 const MAX_MODEL_REGISTRY_ENTRIES = 5;
-const WORKFLOW_MILESTONES: Array<{ id: string; label: string; stages: ResearchWorkflowStage[] }> = [
-  { id: "topic", label: "Topic", stages: ["topic_input", "topic_confirmation"] },
-  { id: "literature", label: "Literature", stages: ["literature_confirmation"] },
-  { id: "ideas", label: "Ideas", stages: ["idea_scoring_choice", "user_scoring", "idea_selection", "idea_custom_confirmation", "idea_selected", "claim_evidence_contract"] },
-  { id: "plans", label: "Plans", stages: ["plan_feedback_choice", "plan_user_feedback", "plan_selection", "plan_custom_confirmation", "plan_selected"] },
-  { id: "derivation", label: "Derivation", stages: ["derivation_review", "derivation_feedback_choice", "derivation_user_feedback"] },
-  { id: "data", label: "Data", stages: ["data_need_check", "data_contract", "data_auto_acquisition", "data_intake_validation", "data_feedback_choice", "data_revision", "data_user_feedback"] },
-  {
-    id: "program",
-    label: "Program",
-    stages: ["calculation_need_check", "program_plan_feedback_choice", "program_plan_user_feedback", "program_data_preparation", "program_feedback_choice", "program_user_feedback", "program_scoring_choice", "program_user_scoring", "computation_review", "evidence_ledger"],
-  },
-  {
-    id: "paper",
-    label: "Paper",
-    stages: ["claim_reconciliation", "manuscript_draft", "manuscript_review", "repair_router", "journal_fit_review", "paper_feedback_choice", "paper_user_feedback", "paper_scoring_choice", "paper_user_scoring"],
-  },
-  { id: "check", label: "Check", stages: [] },
-  { id: "export", label: "Export", stages: ["export_complete", "final_report"] },
-];
-const SKELETON_FLOW_STAGES = [
-  { id: "reference_intake", label: "Reference Intake", phase: "source" },
-  { id: "source_resolution_digest", label: "Source Resolution / Source Digest", phase: "source" },
-  { id: "source_formula_ledger", label: "Source Formula Ledger", phase: "source" },
-  { id: "literature_survey", label: "Literature Survey", phase: "source" },
-  { id: "idea_generation", label: "Idea Generation", phase: "idea" },
-  { id: "novelty_context_check", label: "Novelty Context Check", phase: "idea" },
-  { id: "idea_confirmation", label: "Idea Selection", phase: "idea" },
-  { id: "research_target_contract", label: "Research Target Contract", phase: "idea" },
-  { id: "claim_evidence_contract", label: "Claim-Evidence Contract", phase: "idea" },
-  { id: "data_need_check", label: "Data-Need Check", phase: "data_derivation" },
-  { id: "data_contract", label: "Data Contract", phase: "data_derivation" },
-  { id: "data_auto_acquisition", label: "Data Auto Acquisition", phase: "data_derivation" },
-  { id: "data_intake_validation", label: "Data Intake Validation", phase: "data_derivation" },
-  { id: "derivation_plan", label: "Derivation Plan", phase: "data_derivation" },
-  { id: "equation_lock", label: "Equation Lock", phase: "data_derivation" },
-  { id: "algebra_draft", label: "Algebra Draft", phase: "data_derivation" },
-  { id: "algebra_review", label: "Algebra Review", phase: "data_derivation" },
-  { id: "derivation_execution", label: "Derivation Execution", phase: "data_derivation" },
-  { id: "derivation_review", label: "Derivation Review", phase: "data_derivation" },
-  { id: "calculation_need_check", label: "Calculation-Need Check", phase: "data_derivation" },
-  { id: "programming_plan", label: "Programming Plan", phase: "program" },
-  { id: "program_data_preparation", label: "Program Data Preparation", phase: "program" },
-  { id: "code_generation", label: "Code Generation", phase: "program" },
-  { id: "program_execution", label: "Program Execution", phase: "program" },
-  { id: "figures", label: "Figure Outputs", phase: "program" },
-  { id: "computation_review", label: "Computation Review", phase: "program" },
-  { id: "evidence_ledger", label: "Evidence Ledger", phase: "program" },
-  { id: "claim_reconciliation", label: "Claim Reconciliation", phase: "manuscript" },
-  { id: "manuscript_draft", label: "Manuscript Draft", phase: "manuscript" },
-  { id: "manuscript_review", label: "Manuscript Review", phase: "manuscript" },
-  { id: "repair_router", label: "Repair Router", phase: "manuscript" },
-  { id: "journal_fit_review", label: "Journal-Fit Review", phase: "manuscript" },
-  { id: "export_paper", label: "Export Paper", phase: "manuscript" },
-  { id: "final_report", label: "Final Report", phase: "manuscript" },
-] as const;
-const SKELETON_FLOW_PHASES = [
-  { id: "source", label: "Source", caption: "reference and literature context" },
-  { id: "idea", label: "Idea", caption: "selection, publication viability, and claim boundary" },
-  { id: "data_derivation", label: "Data & Derivation", caption: "inputs, equations, and checks" },
-  { id: "program", label: "Program & Evidence", caption: "Python run, figures, evidence ledger" },
-  { id: "manuscript", label: "Manuscript", caption: "review, routing, and export" },
-] as const;
-const WORKFLOW_IDEA_CANDIDATE_TARGET = 5;
+const SKELETON_FLOW_STAGES = WORKFLOW_DEFINITION.navigatorStages;
+type SkeletonFlowStageId = typeof SKELETON_FLOW_STAGES[number]["id"];
+const VALIDATION_GATE_SKELETON_STAGE: Record<ResearchValidationGateId, SkeletonFlowStageId> = {
+  novelty_context_check: "novelty_context_check",
+  publication_viability: "research_target_contract",
+  data_need_check: "data_need_check",
+  data_contract: "data_contract",
+  data_intake_validation: "data_intake_validation",
+  derivation_review: "derivation_review",
+  calculation_need_check: "calculation_need_check",
+  computation_review: "computation_review",
+  evidence_ledger: "evidence_synthesis",
+  claim_reconciliation: "evidence_synthesis",
+  manuscript_review: "manuscript_review",
+  journal_fit_review: "journal_fit_review",
+};
+const SKELETON_FLOW_PHASES = WORKFLOW_DEFINITION.navigatorPhases;
+const SKELETON_STAGE_ACTIVE_LABELS: Record<string, string> = {
+  reference_intake: "receiving",
+  source_resolution_digest: "resolving",
+  source_formula_ledger: "extracting",
+  literature_survey: "surveying",
+  idea_generation: "generating",
+  novelty_context_check: "reviewing",
+  idea_confirmation: "selecting",
+  research_target_contract: "authoring",
+  data_need_check: "assessing",
+  data_contract: "authoring",
+  data_auto_acquisition: "acquiring",
+  data_intake_validation: "validating",
+  derivation_plan: "planning",
+  derivation_execution: "deriving",
+  derivation_review: "reviewing",
+  calculation_need_check: "assessing",
+  programming_plan: "planning",
+  program_data_preparation: "preparing",
+  program_execution: "executing",
+  computation_review: "reviewing",
+  evidence_synthesis: "synthesizing",
+  manuscript_draft: "drafting",
+  manuscript_review: "reviewing",
+  journal_fit_review: "reviewing",
+  final_report: "finalizing",
+};
+const SKELETON_STAGE_DONE_LABELS: Record<string, string> = {
+  reference_intake: "received",
+  source_resolution_digest: "resolved",
+  source_formula_ledger: "extracted",
+  literature_survey: "completed",
+  idea_generation: "generated",
+  novelty_context_check: "reviewed",
+  idea_confirmation: "selected",
+  research_target_contract: "authored",
+  data_need_check: "assessed",
+  data_contract: "authored",
+  data_auto_acquisition: "acquired",
+  data_intake_validation: "validated",
+  derivation_plan: "authored",
+  derivation_execution: "completed",
+  derivation_review: "reviewed",
+  calculation_need_check: "assessed",
+  programming_plan: "authored",
+  program_data_preparation: "prepared",
+  program_execution: "completed",
+  computation_review: "reviewed",
+  evidence_synthesis: "synthesized",
+  manuscript_draft: "drafted",
+  manuscript_review: "reviewed",
+  journal_fit_review: "reviewed",
+  final_report: "completed",
+};
 const SKELETON_STAGE_IDS = SKELETON_FLOW_STAGES.map((stage) => stage.id);
+const NO_CALCULATION_PROGRAM_STAGE_IDS = new Set<string>([
+  "programming_plan",
+  "program_data_preparation",
+  "program_execution",
+  "computation_review",
+]);
 const SKELETON_COMPLETED_STAGE_LABELS: Record<string, typeof SKELETON_FLOW_STAGES[number]["id"]> = {
   "reference intake": "reference_intake",
   "source resolution": "source_resolution_digest",
@@ -150,11 +197,12 @@ const SKELETON_COMPLETED_STAGE_LABELS: Record<string, typeof SKELETON_FLOW_STAGE
   "final idea": "idea_confirmation",
   "final idea ready": "idea_confirmation",
   "idea selection": "idea_confirmation",
+  "research contract": "research_target_contract",
   "research target contract": "research_target_contract",
   "publication viability gate": "research_target_contract",
   "publication-viability gate": "research_target_contract",
-  "claim evidence contract": "claim_evidence_contract",
-  "claim-evidence contract": "claim_evidence_contract",
+  "claim evidence contract": "research_target_contract",
+  "claim-evidence contract": "research_target_contract",
   "data need check": "data_need_check",
   "data-need check": "data_need_check",
   "data contract": "data_contract",
@@ -165,18 +213,8 @@ const SKELETON_COMPLETED_STAGE_LABELS: Record<string, typeof SKELETON_FLOW_STAGE
   "data validation": "data_intake_validation",
   "research plan": "derivation_plan",
   "derivation plan": "derivation_plan",
-  "equation lock": "equation_lock",
-  "source equation lock": "equation_lock",
-  "source-equation lock": "equation_lock",
-  "notation lock": "equation_lock",
-  "algebra draft": "algebra_draft",
-  "algebra self-audit": "algebra_draft",
-  "algebra review": "algebra_review",
-  "algebra verification": "algebra_review",
-  "derivation peer review": "derivation_execution",
   derivation: "derivation_review",
   "derivation execution": "derivation_execution",
-  "derivation execution draft": "derivation_execution",
   "derivation review": "derivation_review",
   "calculation need check": "calculation_need_check",
   "calculation-need check": "calculation_need_check",
@@ -184,57 +222,90 @@ const SKELETON_COMPLETED_STAGE_LABELS: Record<string, typeof SKELETON_FLOW_STAGE
   "program data preparation": "program_data_preparation",
   "data binding manifest": "program_data_preparation",
   "data binding": "program_data_preparation",
-  "code generation": "code_generation",
+  "code generation": "program_execution",
   "program execution": "program_execution",
-  figures: "figures",
-  "program figures": "figures",
-  "figure generation": "figures",
-  "generated figures": "figures",
+  figures: "program_execution",
+  "program figures": "program_execution",
+  "figure generation": "program_execution",
+  "generated figures": "program_execution",
   "computation review": "computation_review",
-  "evidence ledger": "evidence_ledger",
-  "claim reconciliation": "claim_reconciliation",
+  "evidence synthesis": "evidence_synthesis",
+  "evidence ledger": "evidence_synthesis",
+  "claim reconciliation": "evidence_synthesis",
   "manuscript draft": "manuscript_draft",
-  "export paper": "export_paper",
   "manuscript review": "manuscript_review",
-  "repair router": "repair_router",
-  "journal-fit improvement route": "repair_router",
-  "journal fit improvement route": "repair_router",
-  "improvement route": "repair_router",
   "journal-fit review": "journal_fit_review",
   "journal fit review": "journal_fit_review",
   "final report": "final_report",
 };
-type CompareDomain = "ideas" | "plans" | "derivations" | "programs" | "papers";
-type CompareEntry = {
-  id: string;
-  title: string;
-  proposerLabel: string;
-  scoreLabel: string;
-  summary: string;
-  details: string[];
-  emphasis: "Top option" | "Strong alternative" | "Alternative";
-};
-
-type WorkflowQualityLedgerEntry = {
-  id: string;
-  label: string;
-  status: string;
-  summary: string;
+// Authoritative floor: maps the durable workflow.stage to the SKELETON_FLOW_STAGES id that
+// must already be reached once that stage is active. Used so the displayed progress can never
+// fall below the real workflow.stage even when a stale program-stage cap would clamp it lower.
+// Every value below is an id that exists in SKELETON_FLOW_STAGES.
+const WORKFLOW_STAGE_SKELETON_FLOOR: Partial<Record<ResearchWorkflowStage, typeof SKELETON_FLOW_STAGES[number]["id"]>> = {
+  literature_confirmation: "literature_survey",
+  idea_generation_confirmation: "idea_generation",
+  idea_check_confirmation: "novelty_context_check",
+  idea_confirm_selection: "idea_confirmation",
+  idea_scoring_choice: "idea_confirmation",
+  user_scoring: "idea_confirmation",
+  idea_selection: "idea_confirmation",
+  idea_custom_confirmation: "idea_confirmation",
+  idea_selected: "idea_confirmation",
+  claim_evidence_contract: "research_target_contract",
+  data_need_check: "research_target_contract",
+  data_contract: "data_need_check",
+  data_auto_acquisition: "data_contract",
+  data_intake_validation: "data_auto_acquisition",
+  plan_feedback_choice: "data_intake_validation",
+  plan_user_feedback: "data_intake_validation",
+  plan_selection: "derivation_plan",
+  plan_custom_confirmation: "data_intake_validation",
+  plan_selected: "derivation_plan",
+  derivation_review: "derivation_execution",
+  derivation_feedback_choice: "derivation_execution",
+  derivation_user_feedback: "derivation_execution",
+  data_feedback_choice: "data_intake_validation",
+  data_revision: "data_intake_validation",
+  data_user_feedback: "data_intake_validation",
+  calculation_need_check: "derivation_review",
+  program_plan_feedback_choice: "calculation_need_check",
+  program_plan_user_feedback: "calculation_need_check",
+  program_data_preparation: "programming_plan",
+  program_feedback_choice: "program_data_preparation",
+  program_user_feedback: "program_data_preparation",
+  program_scoring_choice: "program_data_preparation",
+  program_user_scoring: "program_data_preparation",
+  computation_review: "program_execution",
+  evidence_ledger: "computation_review",
+  claim_reconciliation: "computation_review",
+  manuscript_draft: "evidence_synthesis",
+  manuscript_review: "manuscript_draft",
+  journal_fit_review: "manuscript_review",
+  paper_feedback_choice: "journal_fit_review",
+  paper_user_feedback: "journal_fit_review",
+  paper_scoring_choice: "journal_fit_review",
+  paper_user_scoring: "journal_fit_review",
+  export_complete: "final_report",
+  final_report: "final_report",
 };
 
 function isProgramGeneratedFigurePath(value: string | undefined | null): boolean {
   const normalized = String(value ?? "").replace(/\\/g, "/");
+  if (!normalized || ["*", "?", "[", "]", "{", "}", "!"].some((token) => normalized.includes(token))) {
+    return false;
+  }
   const fileName = normalized.split("/").filter(Boolean).pop()?.toLowerCase() ?? "";
   if (!/\.pdf$/i.test(fileName)) {
     return false;
   }
+  if (/(?:^|\/)figures?\//i.test(normalized)) {
+    return true;
+  }
   if (/(?:report|review|ledger|contract|summary|diagnostic_report|calculation_diagnostic_report)/i.test(fileName)) {
     return false;
   }
-  return (
-    /(?:^|\/)figures?\//i.test(normalized) ||
-    /(?:^fig(?:ure)?|[_-]fig(?:ure)?|plot|chart|residual|curve)/i.test(fileName)
-  );
+  return /(?:^fig(?:ure)?|[_-]fig(?:ure)?|plot|chart|residual|curve)/i.test(fileName);
 }
 
 function getWorkflowProgramFigurePath(session?: ResearchSession | null): string {
@@ -245,18 +316,123 @@ function getWorkflowProgramFigurePaths(session?: ResearchSession | null): string
   if (!session) {
     return [];
   }
-  const topProgram =
-    session.workflow.programs.find((entry) => entry.id === session.workflow.topProgramId) ??
-    [...session.workflow.programs].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
   const candidates = [
     ...(session.workflow.programRun?.generatedFiles ?? []),
-    ...(topProgram?.outputs ?? []),
+    ...(session.workflow.manuscriptFigurePaths ?? []),
   ];
   const prioritized = [
     ...candidates.filter((candidate) => /(?:^|[\\/])figures?[\\/]/i.test(candidate) && isProgramGeneratedFigurePath(candidate)),
     ...candidates.filter(isProgramGeneratedFigurePath),
   ];
-  return Array.from(new Set(prioritized));
+  // De-duplicate by file BASENAME, not full path. The same generated figure exists both in the program's
+  // figures/ dir (the original) and, after a manuscript compile, in manuscript-draft/figures/ (an identical
+  // staging copy). Path-string dedup keeps both and double-counts one figure as "2 generated figures".
+  // Order program-figures originals before manuscript-draft staging copies so the original survives.
+  const orderedForDedup = [
+    ...prioritized.filter((candidate) => !/manuscript-draft/i.test(candidate)),
+    ...prioritized.filter((candidate) => /manuscript-draft/i.test(candidate)),
+  ];
+  const seenBasenames = new Set<string>();
+  const deduped: string[] = [];
+  for (const candidate of orderedForDedup) {
+    const basename = candidate.replace(/^.*[\\/]/, "").toLowerCase();
+    if (seenBasenames.has(basename)) {
+      continue;
+    }
+    seenBasenames.add(basename);
+    deduped.push(candidate);
+  }
+  return deduped;
+}
+
+function workflowExpectsProgramFigures(session?: ResearchSession | null): boolean {
+  if (!session) {
+    return false;
+  }
+  const topProgram =
+    session.workflow.programs.find((entry) => entry.id === session.workflow.topProgramId) ??
+    [...session.workflow.programs].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
+  const topDerivation =
+    session.workflow.derivations.find((entry) => entry.id === session.workflow.topDerivationId) ??
+    [...session.workflow.derivations].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
+  return [...(topProgram?.outputs ?? []), ...(topDerivation?.figurePlan ?? [])].some((value) =>
+    /\.pdf(?:\b|$)/i.test(String(value ?? "")),
+  );
+}
+
+function getWorkflowManuscriptFigureStems(session?: ResearchSession | null): Set<string> {
+  if (!session) {
+    return new Set();
+  }
+  const recordedFigurePaths = session.workflow.manuscriptFigurePaths ?? [];
+  const topPaper =
+    session.workflow.papers.find((entry) => entry.id === session.workflow.topPaperId) ??
+    [...session.workflow.papers].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
+  const latex = topPaper?.latex ?? "";
+  const stems = new Set<string>();
+  for (const recordedPath of recordedFigurePaths) {
+    const fileName = recordedPath.replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? "";
+    const stem = fileName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase();
+    if (stem) {
+      stems.add(stem);
+    }
+  }
+  const pattern = /\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g;
+  for (const match of latex.matchAll(pattern)) {
+    const fileName = (match[1] ?? "").replace(/\\/g, "/").split("/").filter(Boolean).pop() ?? "";
+    const stem = fileName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase();
+    if (stem) {
+      stems.add(stem);
+    }
+  }
+  return stems;
+}
+
+function resolveLocalArtifactPath(workspacePath: string | undefined, artifactPath: string): string {
+  const trimmedPath = artifactPath.trim();
+  if (
+    !trimmedPath ||
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmedPath) ||
+    /^[A-Za-z]:[\\/]/.test(trimmedPath) ||
+    /^\\\\/.test(trimmedPath) ||
+    trimmedPath.startsWith("/")
+  ) {
+    return trimmedPath;
+  }
+
+  const root = (workspacePath ?? "").trim().replace(/[\\/]+$/, "");
+  if (!root) {
+    return trimmedPath;
+  }
+  const separator = root.includes("\\") ? "\\" : "/";
+  const normalizedRelativePath = trimmedPath.replace(/[\\/]+/g, separator).replace(/^[\\/]+/, "");
+  return `${root}${separator}${normalizedRelativePath}`;
+}
+
+type ArtifactReviewTone = "neutral" | "success" | "warning" | "danger";
+
+function humanizeArtifactStatus(status: string): string {
+  return status.trim().replace(/_/g, " ");
+}
+
+function getArtifactReviewTone(status: string): ArtifactReviewTone {
+  const normalized = status.trim().toLowerCase();
+  if (
+    /(?:failed|blocked|needs_repair|needs_revision|not_met|validation_failure)/.test(normalized)
+  ) {
+    return "danger";
+  }
+  if (
+    /(?:warning|limitation|partial|minor_revision|arxiv_ready|internal_only|deferred|unresolved)/.test(normalized)
+  ) {
+    return "warning";
+  }
+  if (
+    /(?:passed|ready|accepted|validated|completed|synthesized|journal_ready)/.test(normalized)
+  ) {
+    return "success";
+  }
+  return "neutral";
 }
 
 const LATEX_MATH_PATTERN = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(^|[^\\])\$([^\s$][^$\n]{0,260}?[^\\])\$)/g;
@@ -284,48 +460,44 @@ function formatLatexMathPreview(value: string): string {
   for (let pass = 0; pass < 3; pass += 1) {
     formatted = formatted
       .replace(/\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}/g, "($1)/($2)")
-      .replace(/\\sqrt\s*\{([^{}]+)\}/g, "√($1)")
+      .replace(/\\sqrt\s*\{([^{}]+)\}/g, "\u221a($1)")
       .replace(/\\(?:mathrm|operatorname|text|mathbf|mathcal|rm)\s*\{([^{}]+)\}/g, "$1")
       .replace(/\\bar\s*\{([^{}]+)\}/g, "$1\u0305");
   }
-
   const replacements: Array<[RegExp, string]> = [
-    [/\\pm\b/g, "±"],
-    [/\\mp\b/g, "∓"],
-    [/\\times\b/g, "×"],
-    [/\\cdot\b/g, "·"],
-    [/\\leq?\b/g, "≤"],
-    [/\\geq?\b/g, "≥"],
-    [/\\neq\b/g, "≠"],
-    [/\\approx\b/g, "≈"],
-    [/\\sim\b/g, "∼"],
-    [/\\to\b|\\rightarrow\b/g, "→"],
+    [/\\pm\b/g, "\u00b1"],
+    [/\\mp\b/g, "\u2213"],
+    [/\\times\b/g, "\u00d7"],
+    [/\\cdot\b/g, "\u00b7"],
+    [/\\leq?\b/g, "\u2264"],
+    [/\\geq?\b/g, "\u2265"],
+    [/\\neq\b/g, "\u2260"],
+    [/\\approx\b/g, "\u2248"],
+    [/\\sim\b/g, "\u223c"],
+    [/\\to\b|\\rightarrow\b/g, "\u2192"],
     [/\\left\b|\\right\b/g, ""],
-    [/\\,/g, " "],
-    [/\\;/g, " "],
-    [/\\:/g, " "],
-    [/\\alpha\b/g, "α"],
-    [/\\beta\b/g, "β"],
-    [/\\gamma\b/g, "γ"],
-    [/\\delta\b/g, "δ"],
-    [/\\epsilon\b|\\varepsilon\b/g, "ε"],
-    [/\\theta\b/g, "θ"],
-    [/\\lambda\b/g, "λ"],
-    [/\\mu\b/g, "μ"],
-    [/\\nu\b/g, "ν"],
-    [/\\rho\b/g, "ρ"],
-    [/\\sigma\b/g, "σ"],
-    [/\\tau\b/g, "τ"],
-    [/\\phi\b|\\varphi\b/g, "φ"],
-    [/\\chi\b/g, "χ"],
-    [/\\ell\b/g, "ℓ"],
-    [/\\pi\b/g, "π"],
-    [/\\Delta\b/g, "Δ"],
-    [/\\Gamma\b/g, "Γ"],
-    [/\\Lambda\b/g, "Λ"],
-    [/\\infty\b/g, "∞"],
+    [/\\[,;:]/g, " "],
+    [/\\alpha\b/g, "\u03b1"],
+    [/\\beta\b/g, "\u03b2"],
+    [/\\gamma\b/g, "\u03b3"],
+    [/\\delta\b/g, "\u03b4"],
+    [/\\epsilon\b|\\varepsilon\b/g, "\u03b5"],
+    [/\\theta\b/g, "\u03b8"],
+    [/\\lambda\b/g, "\u03bb"],
+    [/\\mu\b/g, "\u03bc"],
+    [/\\nu\b/g, "\u03bd"],
+    [/\\rho\b/g, "\u03c1"],
+    [/\\sigma\b/g, "\u03c3"],
+    [/\\tau\b/g, "\u03c4"],
+    [/\\phi\b|\\varphi\b/g, "\u03c6"],
+    [/\\chi\b/g, "\u03c7"],
+    [/\\ell\b/g, "\u2113"],
+    [/\\pi\b/g, "\u03c0"],
+    [/\\Delta\b/g, "\u0394"],
+    [/\\Gamma\b/g, "\u0393"],
+    [/\\Lambda\b/g, "\u039b"],
+    [/\\infty\b/g, "\u221e"],
   ];
-
   formatted = replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), formatted);
   return formatted
     .replace(/_\{([^{}]+)\}/g, "_$1")
@@ -334,6 +506,25 @@ function formatLatexMathPreview(value: string): string {
     .replace(/\\([A-Za-z]+)/g, "$1")
     .replace(/\s{2,}/g, " ")
     .trim();
+}
+
+function unescapeLatexTextOutsideMath(value: string): string {
+  const decodeText = (segment: string) =>
+    segment
+      .replace(/\\textbackslash\{\}/g, "\\")
+      .replace(/\\textasciitilde\{\}/g, "~")
+      .replace(/\\textasciicircum\{\}/g, "^")
+      .replace(/\\([_%&#{}])/g, "$1");
+  const pattern = new RegExp(LATEX_MATH_PATTERN.source, "g");
+  let decoded = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(value)) !== null) {
+    decoded += decodeText(value.slice(lastIndex, match.index));
+    decoded += match[0];
+    lastIndex = match.index + match[0].length;
+  }
+  return decoded + decodeText(value.slice(lastIndex));
 }
 
 function renderTextWithMath(value: string, keyPrefix: string): ReactNode[] {
@@ -374,74 +565,6 @@ function renderTextWithMath(value: string, keyPrefix: string): ReactNode[] {
   return nodes.length ? nodes : [value];
 }
 
-function renderLatexDisplayChildrenWithMath(children: ReactNode, keyPrefix = "tex"): ReactNode {
-  return Children.map(children, (child, index) => {
-    if (typeof child === "string") {
-      return renderTextWithMath(child, `${keyPrefix}-${index}`);
-    }
-    return child;
-  });
-}
-
-function replaceSimpleLatexCommand(
-  value: string,
-  command: string,
-  replacer: (body: string) => string,
-): string {
-  const pattern = new RegExp(`\\\\${command}\\s*\\{([^{}]*(?:\\{[^{}]*\\}[^{}]*)*)\\}`, "g");
-  return value.replace(pattern, (_match, body: string) => replacer(body));
-}
-
-function normalizeLatexWorkflowTextForDisplay(content: string): string {
-  let text = (content || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const documentMatch = text.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/i);
-  if (documentMatch?.[1]) {
-    text = documentMatch[1].trim();
-  }
-
-  if (!/\\(?:section|subsection|subsubsection|paragraph|begin\{itemize\}|begin\{enumerate\}|item\b|textbf|emph|textit|texttt|noindent|par\b|href|url|path)\b/.test(text)) {
-    return text;
-  }
-
-  text = text
-    .replace(/\\maketitle\b/g, "")
-    .replace(/\\title\{([^{}]*)\}/g, "# $1")
-    .replace(/\\author\{([^{}]*)\}/g, "$1")
-    .replace(/\\date\{[^{}]*\}/g, "")
-    .replace(/\\section\*?\{([^{}]*)\}/g, "\n# $1\n")
-    .replace(/\\subsection\*?\{([^{}]*)\}/g, "\n## $1\n")
-    .replace(/\\subsubsection\*?\{([^{}]*)\}/g, "\n### $1\n")
-    .replace(/\\paragraph\*?\{([^{}]*)\}/g, "\n**$1.** ")
-    .replace(/\\begin\{itemize\}/g, "\n")
-    .replace(/\\end\{itemize\}/g, "\n")
-    .replace(/\\begin\{enumerate\}/g, "\n")
-    .replace(/\\end\{enumerate\}/g, "\n")
-    .replace(/^[ \t]*\\item\s+/gm, "- ")
-    .replace(/\\noindent\b/g, "")
-    .replace(/\\par\b/g, "\n")
-    .replace(/\\href\{([^{}]+)\}\{([^{}]+)\}/g, "[$2]($1)")
-    .replace(/\\url\{([^{}]+)\}/g, "$1")
-    .replace(/\\path\{([^{}]+)\}/g, "`$1`");
-
-  for (let pass = 0; pass < 3; pass += 1) {
-    text = replaceSimpleLatexCommand(text, "textbf", (body) => `**${body}**`);
-    text = replaceSimpleLatexCommand(text, "emph", (body) => `*${body}*`);
-    text = replaceSimpleLatexCommand(text, "textit", (body) => `*${body}*`);
-    text = replaceSimpleLatexCommand(text, "texttt", (body) => `\`${body}\``);
-  }
-
-  return text
-    .replace(/\\&/g, "&")
-    .replace(/\\%/g, "%")
-    .replace(/\\_/g, "_")
-    .replace(/\\#/g, "#")
-    .replace(/\\\$/g, "$")
-    .replace(/\\textasciitilde\{\}/g, "~")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
 function createClientId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -461,6 +584,21 @@ function createEmptyDraft(provider: ModelConfig["provider"] = "openai-compatible
     apiKeyEnv: "",
     hasStoredApiKey: false,
     clearStoredApiKey: false,
+  };
+}
+
+function createModelSavePayload(model: ModelConfig): ModelConfig {
+  return {
+    id: model.id,
+    label: model.label,
+    provider: model.provider,
+    model: model.model,
+    baseUrl: model.baseUrl,
+    apiKey: model.apiKey,
+    apiKeyEnv: model.apiKeyEnv,
+    hasStoredApiKey: model.hasStoredApiKey,
+    clearStoredApiKey: model.clearStoredApiKey,
+    temperatureOverride: model.temperatureOverride,
   };
 }
 
@@ -492,12 +630,11 @@ function getProviderBaseUrlPlaceholder(provider: ModelConfig["provider"]): strin
   return "e.g. https://api.openai.com/v1";
 }
 
-function getProviderApiKeyLabel(provider: ModelConfig["provider"]): string {
+function getProviderApiKeyLabel(): string {
   return "API key";
 }
 
 function getProviderApiKeyPlaceholder(
-  provider: ModelConfig["provider"],
   hasStoredApiKey: boolean,
   clearStoredApiKey: boolean,
 ): string {
@@ -508,33 +645,8 @@ function getProviderApiKeyPlaceholder(
   return "Paste the API key for this provider";
 }
 
-function getProviderApiKeyEnvPlaceholder(provider: ModelConfig["provider"]): string {
+function getProviderApiKeyEnvPlaceholder(): string {
   return "Optional: environment variable name, e.g. OPENAI_API_KEY";
-}
-
-function getPaperRevisionTaskDisplayList(paper?: ResearchPaperDraft): string[] {
-  const detailLines =
-    paper?.sectionRevisionTaskDetails
-      ?.map((detail) => ({
-        section: detail.section?.trim() ?? "",
-        issue: detail.issue?.trim() ?? "",
-        action: detail.action?.trim() ?? "",
-      }))
-      .filter((detail) => detail.section || detail.issue || detail.action)
-      .map((detail) =>
-        detail.issue ? `${detail.section}: ${detail.action} (Issue: ${detail.issue})` : `${detail.section}: ${detail.action}`,
-      ) ?? [];
-
-  if (detailLines.length) {
-    return detailLines;
-  }
-
-  return (paper?.sectionRevisionTasks ?? []).map((task) => task.trim()).filter(Boolean);
-}
-
-function getPaperRevisionTaskSummary(paper?: ResearchPaperDraft, limit = 3): string {
-  const tasks = getPaperRevisionTaskDisplayList(paper);
-  return tasks.slice(0, limit).join(" | ");
 }
 
 function createEmptyAuthorProfile(): AuthorProfile {
@@ -549,6 +661,85 @@ function createEmptyAuthorProfile(): AuthorProfile {
   };
 }
 
+const AUTHOR_PROFILE_FIELDS: Array<keyof Omit<AuthorProfile, "id">> = [
+  "name",
+  "affiliation",
+  "address",
+  "email",
+  "orcid",
+  "fund",
+];
+
+function hasMeaningfulAuthorData(authors: AuthorProfile[]): boolean {
+  return authors.some((author) => AUTHOR_PROFILE_FIELDS.some((field) => author[field].trim().length > 0));
+}
+
+function normalizeAuthorProfiles(authors: AuthorProfile[]): AuthorProfile[] {
+  const normalized = authors.map((author) => ({
+    ...author,
+    ...Object.fromEntries(AUTHOR_PROFILE_FIELDS.map((field) => [field, author[field].trim()])),
+  })) as AuthorProfile[];
+  return normalized.length ? normalized : [createEmptyAuthorProfile()];
+}
+
+function authorProfilesMatch(left: AuthorProfile[], right: AuthorProfile[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+
+  return left.every((author, index) =>
+    AUTHOR_PROFILE_FIELDS.every((field) => author[field].trim() === (right[index]?.[field] ?? "").trim()),
+  );
+}
+
+function readAuthorDraftBackup(sessionId: string): AuthorProfile[] | null {
+  try {
+    const raw = window.localStorage.getItem(`${AUTHOR_DRAFT_STORAGE_KEY_PREFIX}${sessionId}`);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as AuthorProfile[];
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const normalized = normalizeAuthorProfiles(
+      parsed
+        .filter((author): author is AuthorProfile => Boolean(author && typeof author === "object"))
+        .map((author) => ({
+          id: typeof author.id === "string" && author.id.trim() ? author.id : createClientId(),
+          name: typeof author.name === "string" ? author.name : "",
+          affiliation: typeof author.affiliation === "string" ? author.affiliation : "",
+          address: typeof author.address === "string" ? author.address : "",
+          email: typeof author.email === "string" ? author.email : "",
+          orcid: typeof author.orcid === "string" ? author.orcid : "",
+          fund: typeof author.fund === "string" ? author.fund : "",
+        })),
+    );
+    return hasMeaningfulAuthorData(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeAuthorDraftBackup(sessionId: string, authors: AuthorProfile[]): void {
+  try {
+    window.localStorage.setItem(
+      `${AUTHOR_DRAFT_STORAGE_KEY_PREFIX}${sessionId}`,
+      JSON.stringify(normalizeAuthorProfiles(authors)),
+    );
+  } catch {
+    // The server save remains available when browser storage is disabled.
+  }
+}
+
+function clearAuthorDraftBackup(sessionId: string): void {
+  try {
+    window.localStorage.removeItem(`${AUTHOR_DRAFT_STORAGE_KEY_PREFIX}${sessionId}`);
+  } catch {
+    // Ignore unavailable browser storage after a confirmed server save.
+  }
+}
+
 function slugify(value: string): string {
   return value
     .trim()
@@ -557,8 +748,21 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function formatProviderLabel(provider: ModelConfig["provider"]): string {
-  if (provider === "ollama") {
+function isHumanLiveRelay(model: ModelConfig): boolean {
+  try {
+    const url = new URL(model.baseUrl);
+    const loopback = ["127.0.0.1", "localhost", "[::1]", "::1"].includes(url.hostname.toLowerCase());
+    return loopback && /(?:^|[-_])live$/i.test(model.id || model.model);
+  } catch {
+    return false;
+  }
+}
+
+function formatProviderLabel(model: ModelConfig): string {
+  if (isHumanLiveRelay(model)) {
+    return "Live Relay";
+  }
+  if (model.provider === "ollama") {
     return "Local Model";
   }
 
@@ -592,11 +796,6 @@ function reorderModelConfigs(models: ModelConfig[], fromId: string, toId: string
   return next;
 }
 
-function withFallbackText(value: string | null | undefined, fallback: string): string {
-  const trimmed = value?.trim();
-  return trimmed && trimmed.length ? trimmed : fallback;
-}
-
 function reconcileSelectedModel(nextModels: ModelConfig[], currentSelectedId: string) {
   const validIds = new Set(nextModels.map((model) => model.id));
   const nextSelectedId = validIds.has(currentSelectedId) ? currentSelectedId : nextModels[0]?.id ?? "";
@@ -606,7 +805,7 @@ function reconcileSelectedModel(nextModels: ModelConfig[], currentSelectedId: st
 function normalizeWorkflowMessageForDisplay(message: SessionMessage): string {
   let content = message.content;
   if (message.role === "user") {
-    const workflowEchoMatch = content.trim().match(/^\?+\s*(Research Target Contract|Publication Viability Gate|Claim-Evidence Contract|Data-Need Check|Data Contract|Data Auto Acquisition|Data Intake Validation|Derivation Plan|Derivation Execution|Derivation Review|Calculation-Need Check|Programming Plan|Program Data Preparation|Code Generation|Program Execution|Computation Review|Evidence Ledger|Claim Reconciliation|Manuscript Draft|Manuscript Review|Repair Router|Journal-Fit Improvement Route|Journal-Fit Review|Export Paper|Final Report)\s*$/i);
+    const workflowEchoMatch = content.trim().match(/^\?+\s*(Research Contract|Research Target Contract|Publication Viability Gate|Claim-Evidence Contract|Data-Need Check|Data Contract|Data Auto Acquisition|Data Intake Validation|Derivation Plan|Derivation Execution|Derivation Review|Calculation-Need Check|Programming Plan|Program Data Preparation|Code Generation|Program Execution|Computation Review|Evidence Synthesis|Evidence Ledger|Claim Reconciliation|Manuscript Draft|Manuscript Review|Journal-Fit Review|Final Report)\s*$/i);
     if (workflowEchoMatch?.[1]) {
       return `Workflow command: ${workflowEchoMatch[1]}`;
     }
@@ -614,6 +813,17 @@ function normalizeWorkflowMessageForDisplay(message: SessionMessage): string {
 
   if (message.role !== "assistant") {
     return content;
+  }
+
+  if (content.trim().startsWith(CHAIR_AI_KICKOFF_PROMPT)) {
+    const normalizedKickoff = content
+      .replace(/\\(?:begin|end)\{quote\}/g, "")
+      .replace(/\\par\b/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return normalizedKickoff.includes(PDF_UPLOAD_WARNING)
+      ? normalizedKickoff
+      : `${normalizedKickoff}\n\n${PDF_UPLOAD_WARNING}`;
   }
 
   content = content.replace(/\bReply\s+erun\b/g, "Reply `rerun`");
@@ -633,101 +843,90 @@ function normalizeWorkflowMessageForDisplay(message: SessionMessage): string {
     .join("\n");
 }
 
-function LatexMessageBlock({ content }: { content: string }) {
-  const displayContent = normalizeLatexWorkflowTextForDisplay(content);
-  return (
-    <ReactMarkdown
-      className="latex-body"
-      remarkPlugins={[remarkGfm]}
-      components={{
-        p(props) {
-          const { children, ...rest } = props;
-          return <p {...rest}>{renderLatexDisplayChildrenWithMath(children, "p")}</p>;
-        },
-        li(props) {
-          const { children, ...rest } = props;
-          return <li {...rest}>{renderLatexDisplayChildrenWithMath(children, "li")}</li>;
-        },
-        h1(props) {
-          const { children, ...rest } = props;
-          return <h1 {...rest}>{renderLatexDisplayChildrenWithMath(children, "h1")}</h1>;
-        },
-        h2(props) {
-          const { children, ...rest } = props;
-          return <h2 {...rest}>{renderLatexDisplayChildrenWithMath(children, "h2")}</h2>;
-        },
-        h3(props) {
-          const { children, ...rest } = props;
-          return <h3 {...rest}>{renderLatexDisplayChildrenWithMath(children, "h3")}</h3>;
-        },
-        h4(props) {
-          const { children, ...rest } = props;
-          return <h4 {...rest}>{renderLatexDisplayChildrenWithMath(children, "h4")}</h4>;
-        },
-        strong(props) {
-          const { children, ...rest } = props;
-          return <strong {...rest}>{renderLatexDisplayChildrenWithMath(children, "strong")}</strong>;
-        },
-        em(props) {
-          const { children, ...rest } = props;
-          return <em {...rest}>{renderLatexDisplayChildrenWithMath(children, "em")}</em>;
-        },
-        a(props) {
-          const { children, ...rest } = props;
-          return <a {...rest}>{renderLatexDisplayChildrenWithMath(children, "a")}</a>;
-        },
-        code(props) {
-          const { className, children, ...rest } = props;
-          const isBlock = Boolean(className);
-          if (isBlock) {
-            return (
-              <code className={className} {...rest}>
-                {children}
-              </code>
-            );
-          }
-          return (
-            <code className="inline-code" {...rest}>
-              {children}
-            </code>
-          );
-        },
-      }}
-    >
-      {displayContent}
-    </ReactMarkdown>
-  );
+type LatexMessageDisplayBlock = {
+  kind: "heading1" | "heading2" | "heading3" | "item" | "notice" | "paragraph";
+  text: string;
+};
+
+function parseLatexMessageBlocks(content: string): LatexMessageDisplayBlock[] {
+  let text = (content || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const documentMatch = text.match(/\\begin\{document\}([\s\S]*?)\\end\{document\}/i);
+  if (documentMatch?.[1]) {
+    text = documentMatch[1];
+  }
+  text = text
+    .replace(/\\maketitle\b/g, "")
+    .replace(/\\title\{([^{}]*)\}/g, "\n@@AP_H1@@$1\n")
+    .replace(/\\author\{([^{}]*)\}/g, "\n$1\n")
+    .replace(/\\date\{[^{}]*\}/g, "")
+    .replace(/\\section\*?\{([^{}]*)\}/g, "\n@@AP_H1@@$1\n")
+    .replace(/\\subsection\*?\{([^{}]*)\}/g, "\n@@AP_H2@@$1\n")
+    .replace(/\\subsubsection\*?\{([^{}]*)\}/g, "\n@@AP_H3@@$1\n")
+    .replace(/\\paragraph\*?\{([^{}]*)\}/g, "\n@@AP_H3@@$1\n")
+    .replace(/^[ \t]*\\item\s+/gm, "@@AP_ITEM@@")
+    .replace(/\\begin\{(?:itemize|enumerate)\}|\\end\{(?:itemize|enumerate)\}/g, "\n")
+    .replace(/\\noindent\b/g, "")
+    .replace(/\\par\b/g, "\n\n")
+    .replace(/\\href\{([^{}]+)\}\{([^{}]+)\}/g, "$2 ($1)")
+    .replace(/\\url\{([^{}]+)\}/g, "$1")
+    .replace(/\\path\{([^{}]+)\}/g, "$1");
+  for (let pass = 0; pass < 3; pass += 1) {
+    text = text.replace(/\\(?:textbf|emph|textit|texttt)\s*\{([^{}]*)\}/g, "$1");
+  }
+
+  const blocks: LatexMessageDisplayBlock[] = [];
+  let paragraph: string[] = [];
+  const flushParagraph = () => {
+    const value = paragraph.join("\n").trim();
+    if (value) {
+      blocks.push({ kind: "paragraph", text: value });
+    }
+    paragraph = [];
+  };
+  for (const rawLine of text.split("\n")) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushParagraph();
+      continue;
+    }
+    const latexMarker = line.match(/^@@AP_(H1|H2|H3|ITEM)@@(.*)$/);
+    const legacyHeading = line.match(/^(#{1,4})\s+(.*)$/);
+    const legacyItem = line.match(/^[-*]\s+(.*)$/);
+    const notice = line.match(/^>\s*(.*)$/);
+    if (latexMarker || legacyHeading || legacyItem || notice) {
+      flushParagraph();
+      if (latexMarker) {
+        const kind = latexMarker[1] === "H1" ? "heading1" : latexMarker[1] === "H2" ? "heading2" : latexMarker[1] === "H3" ? "heading3" : "item";
+        blocks.push({ kind, text: latexMarker[2].trim() });
+      } else if (legacyHeading) {
+        const kind = legacyHeading[1].length === 1 ? "heading1" : legacyHeading[1].length === 2 ? "heading2" : "heading3";
+        blocks.push({ kind, text: legacyHeading[2].trim() });
+      } else if (legacyItem) {
+        blocks.push({ kind: "item", text: legacyItem[1].trim() });
+      } else if (notice) {
+        blocks.push({ kind: "notice", text: notice[1].trim() });
+      }
+      continue;
+    }
+    paragraph.push(rawLine);
+  }
+  flushParagraph();
+  return blocks;
 }
 
-function ExpandableText({
-  content,
-  fallback,
-  textClassName,
-  clampClassName,
-}: {
-  content?: string | null;
-  fallback: string;
-  textClassName?: string;
-  clampClassName: string;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const resolved = withFallbackText(content, fallback);
-  const shouldShowToggle = resolved.length > 120 || resolved.includes("\n");
-
+function LatexMessageBlock({ content }: { content: string }) {
+  const blocks = parseLatexMessageBlocks(content);
   return (
-    <div className={`expandable-copy ${expanded ? "is-expanded" : ""}`}>
-      <span className={[textClassName, clampClassName].filter(Boolean).join(" ")} title={resolved}>
-        {resolved}
-      </span>
-      {shouldShowToggle ? (
-        <button
-          type="button"
-          className="expand-toggle"
-          onClick={() => setExpanded((current) => !current)}
-        >
-          {expanded ? "Less" : "Expand"}
-        </button>
-      ) : null}
+    <div className="latex-body">
+      {blocks.map((block, index) => {
+        const children = renderTextWithMath(unescapeLatexTextOutsideMath(block.text), `latex-${index}`);
+        if (block.kind === "heading1") return <h1 key={index}>{children}</h1>;
+        if (block.kind === "heading2") return <h2 key={index}>{children}</h2>;
+        if (block.kind === "heading3") return <h3 key={index}>{children}</h3>;
+        if (block.kind === "item") return <div className="latex-list-item" key={index}>{children}</div>;
+        if (block.kind === "notice") return <blockquote key={index}>{children}</blockquote>;
+        return <p key={index}>{children}</p>;
+      })}
     </div>
   );
 }
@@ -767,10 +966,10 @@ function MessageCard({
   message: SessionMessage;
   models: ModelConfig[];
 }) {
-  const label = formatMessageLabel(message, models);
-  const timestamp = new Date(message.createdAt).toLocaleTimeString();
   const isKickoffPrompt =
     message.role === "assistant" && message.content.trim().startsWith(CHAIR_AI_KICKOFF_PROMPT);
+  const label = formatMessageLabel(message, models);
+  const timestamp = message.createdAt ? new Date(message.createdAt).toLocaleTimeString() : "Time not recorded";
   const uploadDocumentMeta = message.role === "tool" && (message.toolName === "upload_pdf" || message.toolName === "upload_document")
     ? parseUploadDocumentMessage(message.content)
     : null;
@@ -779,7 +978,15 @@ function MessageCard({
     <article className={`message-card role-${message.role}${isKickoffPrompt ? " kickoff-message" : ""}`}>
       <div className="message-topline">
         <div>
-          <strong>{label}</strong>
+          <strong>
+            {isKickoffPrompt ? (
+              <span className="autophysicist-wordmark" aria-label="AutoPhysicist-T">
+                <span className="autophysicist-wordmark-auto">Auto</span>
+                <span className="autophysicist-wordmark-physicist">Physicist</span>
+                <span className="autophysicist-wordmark-suffix">-T</span>
+              </span>
+            ) : label}
+          </strong>
           <span>{timestamp}</span>
         </div>
         {uploadDocumentMeta ? (
@@ -793,6 +1000,8 @@ function MessageCard({
           <strong>{uploadDocumentMeta.fileName}</strong>
           <span className="muted">Source file ready</span>
         </div>
+      ) : message.toolName === "v4_raw_response" ? (
+        <details><summary>Original API response (complete JSON)</summary><pre className="tool-payload">{message.content}</pre></details>
       ) : message.role === "tool" ? (
         <pre className="tool-payload">{message.content}</pre>
       ) : (
@@ -803,18 +1012,19 @@ function MessageCard({
 }
 
 function shouldDisplayMessage(message: SessionMessage): boolean {
-  return !(message.role === "tool" && message.toolName === "upload_document");
+  return !isV4DiagnosticMessage(message) && !(message.role === "tool" && message.toolName === "upload_document");
 }
 
 function hasVisibleUploadReadyMessage(session: ResearchSession): boolean {
   return session.messages.some(
     (message) =>
       message.role === "assistant" &&
-      /(?:###\s+(?:Reference Intake Completed|Research Target Contract Completed|Source Uploaded)\b|\\subsubsection\*\{(?:Reference Intake Completed|Research Target Contract Completed|Source Uploaded)\})/i.test(message.content),
+      /(?:###\s+(?:Reference Intake Completed|Research Contract Completed|Research Target Contract Completed|Source Uploaded)\b|\\subsubsection\*\{(?:Reference Intake Completed|Research Contract Completed|Research Target Contract Completed|Source Uploaded)\})/i.test(message.content),
   );
 }
 
 function shouldShowSourceUploadPrompt(session: ResearchSession): boolean {
+  if (isV4OriginalSession(session) || isV4DraftSession(session) || isLightweightSession(session)) return false;
   return session.documents.length > 0 && !hasVisibleUploadReadyMessage(session);
 }
 
@@ -829,7 +1039,7 @@ function SourceUploadPromptCard({ session }: { session: ResearchSession }) {
     latestDocument ? `Source file: ${latestDocument.name}` : "Source file received.",
     "",
     session.autoResearchEnabled
-      ? "Auto Research is On. If the automatic early flow is still running, wait for the next completion message."
+      ? "Auto Research is On. If the canonical workflow is still running, wait for the next completion message."
       : "Auto Research is Off, so I paused after receiving the source.",
     "",
     "> Next step: reply `continue` or `1` to start Source Resolution and Source Digest. You can also upload more files before continuing.",
@@ -853,6 +1063,8 @@ function SourceUploadPromptCard({ session }: { session: ResearchSession }) {
 }
 
 function formatDocumentStats(document: SessionDocument): string {
+  if (isV4DraftDocument(document)) return `${document.v4DraftFile.rawBytes} bytes · editable draft source`;
+  if (isV4OriginalDocument(document)) return `${document.v4Document.rawBytes} bytes${document.v4Document.pageCount === null ? "" : ` · ${document.v4Document.pageCount} pages`}`;
   if (document.fileType === "csv" || document.fileType === "tsv") {
     const rows = typeof document.rowCount === "number" ? `${document.rowCount.toLocaleString()} rows` : "tabular data";
     const columns = document.columnNames?.length ? `${document.columnNames.length} cols` : "columns unknown";
@@ -865,156 +1077,6 @@ function formatDocumentStats(document: SessionDocument): string {
     return `source | ${document.charCount.toLocaleString()} chars`;
   }
   return `${document.pageCount} pages | ${document.charCount.toLocaleString()} chars`;
-}
-
-function formatWorkflowStage(stage: ResearchWorkflowStage): string {
-  switch (stage) {
-    case "topic_input":
-      return "Topic Input";
-    case "topic_confirmation":
-      return "Topic Confirmation";
-    case "paper_style_confirmation":
-      return "Literature Survey";
-    case "literature_confirmation":
-      return "Literature Survey";
-    case "idea_scoring_choice":
-      return "Idea Selection";
-    case "user_scoring":
-      return "Idea Selection";
-    case "idea_selection":
-      return "Idea Selection";
-    case "idea_custom_confirmation":
-      return "Idea Confirmation";
-    case "idea_selected":
-      return "Idea Selected";
-    case "plan_feedback_choice":
-      return "Plan Selection";
-    case "plan_user_feedback":
-      return "Plan Selection";
-    case "plan_selection":
-      return "Plan Selection";
-    case "plan_custom_confirmation":
-      return "Plan Confirmation";
-    case "plan_selected":
-      return "Plan Selected";
-    case "derivation_review":
-      return "Derivation Review";
-    case "calculation_need_check":
-      return "Calculation-Need Check";
-    case "program_plan_feedback_choice":
-    case "program_plan_user_feedback":
-      return "Programming Plan";
-    case "program_data_preparation":
-      return "Program Data Preparation";
-    case "derivation_feedback_choice":
-      return "Derivation Review";
-    case "derivation_user_feedback":
-      return "Derivation Review";
-    case "data_feedback_choice":
-      return "Data Review";
-    case "data_revision":
-      return "Data Revision";
-    case "data_user_feedback":
-      return "Data Review";
-    case "program_feedback_choice":
-      return "Program Review";
-    case "program_user_feedback":
-      return "Program Review";
-    case "program_scoring_choice":
-      return "Program Review";
-    case "program_user_scoring":
-      return "Program Review";
-    case "computation_review":
-      return "Computation Review";
-    case "evidence_ledger":
-      return "Evidence Ledger";
-    case "claim_reconciliation":
-      return "Claim Reconciliation";
-    case "manuscript_draft":
-      return "Manuscript Draft";
-    case "manuscript_review":
-      return "Manuscript Review";
-    case "repair_router":
-      return "Repair Router";
-    case "journal_fit_review":
-      return "Journal-Fit Review";
-    case "paper_feedback_choice":
-      return "Paper Review";
-    case "paper_user_feedback":
-      return "Paper Review";
-    case "paper_scoring_choice":
-      return "Paper Review";
-    case "paper_user_scoring":
-      return "Paper Review";
-    case "export_complete":
-      return "Export Complete";
-    case "final_report":
-      return "Final Report";
-    default:
-      return stage;
-  }
-}
-
-function isPaperCheckPhase(session: ResearchSession): boolean {
-  if (session.workflow.paperCheck?.status === "running") {
-    return true;
-  }
-
-  const latestAssistantContent = getLatestAssistantMessage(session)?.content ?? "";
-  if (session.workflow.stage === "export_complete") {
-    return false;
-  }
-
-  return (
-    /^(?:#+\s*)?Paper Check\b/i.test(latestAssistantContent) ||
-    /^(?:#+\s*)?Paper Revision\b/i.test(latestAssistantContent) ||
-    /^(?:#+\s*)?Paper Check Needs Revision\b/i.test(latestAssistantContent)
-  );
-}
-
-function getWorkflowStageLabel(session: ResearchSession): string {
-  const sourceDocumentFlow = session.documents.some((document) => !["csv", "tsv", "data"].includes(document.fileType ?? ""));
-
-  if (isPaperCheckPhase(session)) {
-    return "Paper Check";
-  }
-
-  if (session.workflow.paperRun?.status === "running") {
-    return session.workflow.paperRun.mode === "revision" ? "Paper Revision" : "Paper Drafting";
-  }
-
-  if (session.workflow.programRun?.status === "running") {
-    return "Program Validation";
-  }
-
-  if (session.workflow.generationRun?.status === "running") {
-    switch (session.workflow.generationRun.kind) {
-      case "topic":
-        return sourceDocumentFlow ? "Source Resolution/Source Digest" : "Research Intake";
-      case "idea":
-        return "Idea Generation";
-      case "plan":
-        return "Plan Generation";
-      case "derivation":
-        return "Derivation Generation";
-      case "data":
-        return "Data Preparation";
-      case "research_target_contract":
-        return "Research Target Contract";
-      case "calculation_need_check":
-        return "Calculation-Need Check";
-      case "program":
-        return "Program Generation";
-      default:
-        break;
-    }
-  }
-
-  if (sourceDocumentFlow && session.workflow.stage === "topic_confirmation") {
-    return "Source Resolution/Source Digest";
-  }
-
-  return formatWorkflowStage(session.workflow.stage);
 }
 
 function formatGenerationRunLabel(kind: ResearchWorkflowGenerationRunState["kind"]): string {
@@ -1032,17 +1094,18 @@ function formatGenerationRunLabel(kind: ResearchWorkflowGenerationRunState["kind
     case "data_intake_validation":
       return "Data Intake Validation";
     case "claim_evidence_contract":
-      return "Claim-Evidence Contract";
     case "research_target_contract":
-      return "Research Target Contract";
+      return "Research Contract";
     case "idea_generation":
       return "Idea Generation";
     case "idea_check":
       return "Novelty Context Check";
     case "idea_confirm":
-      return "Idea Confirmation";
+      return "Idea Selection";
     case "program_plan":
       return "Programming Plan";
+    case "program":
+      return "Code Generation";
     default:
       return kind
         .split("_")
@@ -1051,480 +1114,79 @@ function formatGenerationRunLabel(kind: ResearchWorkflowGenerationRunState["kind
   }
 }
 
-function getPaperCheckArtifactSummary(session: ResearchSession): { status: string; content: string } {
-  if (session.workflow.exportArtifact) {
-    return {
-      status: "passed",
-      content:
-        session.workflow.exportArtifact.status === "pdf_generated"
-          ? "Paper check passed. Export completed with PDF generation."
-          : "Paper check passed. LaTeX export completed.",
-    };
+function formatGenerationRunProgress(run: ResearchWorkflowGenerationRunState): string {
+  const progress = run.progress;
+  if (!progress) return "";
+  const parts: string[] = [];
+  if (progress.total > 0) {
+    const authored = Math.min(progress.authored ?? progress.completed, progress.total);
+    const accepted = Math.min(progress.accepted ?? progress.completed, progress.total);
+    parts.push(`${authored}/${progress.total} authored`);
+    parts.push(`${accepted}/${progress.total} accepted`);
+  } else if (progress.phase) {
+    parts.push(progress.phase.replace(/_/g, " "));
   }
-
-  const paperCheck = session.workflow.paperCheck;
-  if (paperCheck) {
-    const lines = [paperCheck.summary];
-
-    if (paperCheck.targetCitationCount > 0) {
-      lines.push(`Citation coverage: ${paperCheck.citationCount}/${paperCheck.targetCitationCount}`);
-    }
-
-    if (paperCheck.technicalIssues.length) {
-      lines.push(`Technical issues: ${paperCheck.technicalIssues.slice(0, 3).join(" | ")}`);
-    }
-
-    if (paperCheck.scholarlyIssues.length) {
-      lines.push(`Scholarly issues: ${paperCheck.scholarlyIssues.slice(0, 3).join(" | ")}`);
-    }
-
-    if (paperCheck.technicalActions.length) {
-      lines.push(`Technical fixes: ${paperCheck.technicalActions.slice(0, 2).join(" | ")}`);
-    }
-
-    if (paperCheck.scholarlyActions.length) {
-      lines.push(`Scholarly fixes: ${paperCheck.scholarlyActions.slice(0, 2).join(" | ")}`);
-    }
-
-    if (paperCheck.overlapSummary) {
-      lines.push(`Overlap: ${paperCheck.overlapSummary}`);
-    }
-
-    return {
-      status: paperCheck.status,
-      content: lines.filter(Boolean).join("\n"),
-    };
+  if ((progress.reused ?? 0) > 0) {
+    parts.push(`${progress.reused} reused`);
   }
-
-  const latestAssistantContent = getLatestAssistantMessage(session)?.content ?? "";
-  const normalized = latestAssistantContent.trim();
-  if (/^(?:#+\s*)?Paper Check Needs Revision\b/i.test(normalized)) {
-    const issueLine = normalized
-      .split("\n")
-      .map((line) => line.trim())
-      .find((line) => /^summary:/i.test(line) || /^format issues:/i.test(line) || /^citation issues:/i.test(line));
-    return {
-      status: "failed",
-      content: issueLine ? issueLine.replace(/^summary:\s*/i, "").trim() : "Paper check found revision issues before export.",
-    };
+  if (progress.activeItem) {
+    parts.push(progress.activeItem.split(/[\\/]/).filter(Boolean).pop() || progress.activeItem);
   }
-
-  if (/^(?:#+\s*)?Paper Revision\b/i.test(normalized)) {
-    return {
-      status: "running",
-      content: "Paper revision is in progress after the latest check.",
-    };
-  }
-
-  if (/^(?:#+\s*)?Paper Check\b/i.test(normalized)) {
-    return {
-      status: "running",
-      content: "Paper check is reviewing formatting, citations, and overlap risk.",
-    };
-  }
-
-  return {
-    status: "pending",
-    content: "Waiting for the paper-check stage.",
-  };
+  return parts.join(" | ");
 }
 
-function formatProgramCheckStatus(status: string): string {
-  switch (status) {
-    case "research_pass":
-      return "research pass";
-    case "blocked_missing_data":
-      return "blocked: missing data";
-    case "passed":
-      return "passed (legacy)";
+function getGenerationRunNavigatorSubactivityLabel(
+  run: ResearchWorkflowGenerationRunState | null | undefined,
+): string | null {
+  if (run?.status !== "running") return null;
+  switch (run.activity) {
+    case "waiting_for_model":
+      return "waiting for model";
+    case "resuming":
+      return "resuming checkpoints";
+    case "finalizing":
+      return "finalizing";
+    case "paused":
+      return "paused";
     default:
-      return status;
+      return null;
   }
 }
 
-function getProgramCheckArtifactSummary(session: ResearchSession): { status: string; content: string } {
-  const activeProgramRun = session.workflow.programRun;
-  if (activeProgramRun?.status === "running") {
-    const lines = [activeProgramRun.summary || "Program validation is running in the background."];
-    if (activeProgramRun.generatedFiles.length) {
-      lines.push(`Generated files: ${activeProgramRun.generatedFiles.length}`);
-    }
-    if (activeProgramRun.expectedOutputs.length) {
-      lines.push(`Expected outputs: ${activeProgramRun.expectedOutputs.length}`);
-    }
-    return {
-      status: "running",
-      content: lines.join("\n"),
-    };
-  }
-
-  const programCheck = session.workflow.programCheck;
-  if (programCheck) {
-    const lines = [programCheck.summary];
-    if (programCheck.status === "blocked_missing_data") {
-      lines.push("Paper drafting is blocked until missing canonical data are provided or reconstructed.");
-    }
-    if (programCheck.datasetContractCount) {
-      lines.push(`Dataset contracts: ${programCheck.datasetContractCount}`);
-    }
-    if (programCheck.generatedFileCount || programCheck.expectedOutputCount) {
-      lines.push(`Outputs: ${programCheck.generatedFileCount}/${programCheck.expectedOutputCount}`);
-    }
-    if (programCheck.technicalIssues.length) {
-      lines.push(`Technical issues: ${programCheck.technicalIssues.slice(0, 3).join(" | ")}`);
-    }
-    if (programCheck.technicalActions.length) {
-      lines.push(`Next fixes: ${programCheck.technicalActions.slice(0, 2).join(" | ")}`);
-    }
-    return {
-      status: formatProgramCheckStatus(programCheck.status),
-      content: lines.filter(Boolean).join("\n"),
-    };
-  }
-
-  const topProgram =
-    session.workflow.programs.find((program) => program.id === session.workflow.topProgramId) ??
-    [...session.workflow.programs].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
-  if (topProgram) {
-    return {
-      status: "ready",
-      content: topProgram.title,
-    };
-  }
-
-  return {
-    status: "pending",
-    content: "Waiting for numerical program ranking.",
-  };
+function formatGenerationRunActivity(run: ResearchWorkflowGenerationRunState): string {
+  return getGenerationRunNavigatorSubactivityLabel(run) ?? "active";
 }
 
-function getExportGateArtifactSummary(session: ResearchSession): { status: string; content: string } {
-  const exportGate = session.workflow.exportGate;
-  if (exportGate) {
-    const lines = [exportGate.summary];
-    if (exportGate.generatedFigureCount || exportGate.bibliographyEntryCount) {
-      lines.push(
-        `Figures: ${exportGate.generatedFigureCount} | Bibliography entries: ${exportGate.bibliographyEntryCount}`,
-      );
-    }
-    if (exportGate.usedCompileSafeFallback) {
-      lines.push("Compile-safe fallback was used during export.");
-    }
-    if (exportGate.technicalIssues.length) {
-      lines.push(`Technical issues: ${exportGate.technicalIssues.slice(0, 2).join(" | ")}`);
-    }
-    if (exportGate.scholarlyIssues.length) {
-      lines.push(`Scholarly issues: ${exportGate.scholarlyIssues.slice(0, 2).join(" | ")}`);
-    }
-    return {
-      status: exportGate.status,
-      content: lines.filter(Boolean).join("\n"),
-    };
-  }
-
-  if (session.workflow.exportArtifact) {
-    return {
-      status: session.workflow.exportArtifact.status === "pdf_generated" ? "passed" : "failed",
-      content:
-        session.workflow.exportArtifact.status === "pdf_generated"
-          ? "LaTeX and PDF generated."
-          : "LaTeX generated. PDF still unavailable.",
-    };
-  }
-
-  return {
-    status: "pending",
-    content: "Waiting for the final paper export.",
-  };
+function getDefaultRequestTimeoutSeconds(configuredTimeoutSeconds: number): number {
+  return Number.isFinite(configuredTimeoutSeconds) && configuredTimeoutSeconds > 0
+    ? configuredTimeoutSeconds
+    : DEFAULT_REQUEST_TIMEOUT_SECONDS;
 }
 
-function getLiteratureLedgerSummary(session: ResearchSession): WorkflowQualityLedgerEntry {
-  const references = session.workflow.literatureReferences.length;
-  const citationPlan = session.workflow.literatureCitationPlan;
-  if (!references) {
-    return {
-      id: "literature",
-      label: "Literature",
-      status: "pending",
-      summary: "Waiting for the literature survey stage.",
-    };
+function shouldAcceptSessionSnapshot(
+  current: ResearchSession | null,
+  incoming: ResearchSession,
+): boolean {
+  if (!current || current.id !== incoming.id) {
+    return true;
+  }
+  // Draft revisions and scientific journal revisions are different domains. A real
+  // activation may start at journal revision zero; an old draft can never replace it.
+  if ("v4Draft" in current && "v4Projection" in incoming) return true;
+  if ("v4Projection" in current && "v4Draft" in incoming) return false;
+
+  const currentRevision = Math.max(0, Number(current.workflowRevision ?? 0) || 0);
+  const incomingRevision = Math.max(0, Number(incoming.workflowRevision ?? 0) || 0);
+  if (incomingRevision !== currentRevision) {
+    return incomingRevision > currentRevision;
   }
 
-  return {
-    id: "literature",
-    label: "Literature",
-    status: "ready",
-    summary: `${references} references saved.${citationPlan.length ? ` ${summarizeCitationPlan(citationPlan)}` : ""}`.trim(),
-  };
-}
-
-function getDataLedgerSummary(session: ResearchSession): WorkflowQualityLedgerEntry {
-  const topData =
-    session.workflow.dataArtifacts.find((artifact) => artifact.id === session.workflow.topDataId) ??
-    session.workflow.dataArtifacts[0];
-  if (!topData) {
-    return {
-      id: "data",
-      label: "Data",
-      status: "pending",
-      summary: "Waiting for the data stage.",
-    };
+  const currentUpdatedAt = Date.parse(current.updatedAt || "");
+  const incomingUpdatedAt = Date.parse(incoming.updatedAt || "");
+  if (!Number.isFinite(currentUpdatedAt) || !Number.isFinite(incomingUpdatedAt)) {
+    return true;
   }
-
-  const contractCount = getDatasetContractDisplayList(topData).length;
-  const warnings = topData.generatedDataWarnings?.length ?? 0;
-  const status = warnings ? "warning" : "ready";
-  const summaryParts = [summarizeDataArtifact(topData)];
-  if (contractCount) {
-    summaryParts.push(`Contracts: ${contractCount}`);
-  }
-  if (warnings) {
-    summaryParts.push(`Warnings: ${warnings}`);
-  }
-  return {
-    id: "data",
-    label: "Data",
-    status,
-    summary: summaryParts.filter(Boolean).join("\n"),
-  };
-}
-
-function getPaperLedgerSummary(session: ResearchSession): WorkflowQualityLedgerEntry {
-  const topPaper =
-    session.workflow.papers.find((paper) => paper.id === session.workflow.topPaperId) ??
-    [...session.workflow.papers].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99))[0];
-  if (!topPaper) {
-    return {
-      id: "paper",
-      label: "Paper",
-      status: "pending",
-      summary: "Waiting for paper drafting and review.",
-    };
-  }
-
-  const sectionCount = topPaper.sectionHeadings?.length ?? 0;
-  const revisionTasks = getPaperRevisionTaskDisplayList(topPaper);
-  const status =
-    session.workflow.paperRun?.status === "running"
-      ? "running"
-      : revisionTasks.length
-        ? "warning"
-        : "ready";
-  return {
-    id: "paper",
-    label: "Paper",
-    status,
-    summary: [
-      topPaper.title,
-      sectionCount ? `Sections: ${sectionCount}` : "",
-      revisionTasks.length ? `Revision tasks: ${revisionTasks.slice(0, 3).join(" | ")}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
-  };
-}
-
-function buildWorkflowQualityLedger(session: ResearchSession): WorkflowQualityLedgerEntry[] {
-  return [
-    getLiteratureLedgerSummary(session),
-    getDataLedgerSummary(session),
-    {
-      id: "program",
-      label: "Program",
-      status: getProgramCheckArtifactSummary(session).status,
-      summary: getProgramCheckArtifactSummary(session).content,
-    },
-    getPaperLedgerSummary(session),
-    {
-      id: "check",
-      label: "Check",
-      status: getPaperCheckArtifactSummary(session).status,
-      summary: getPaperCheckArtifactSummary(session).content,
-    },
-    {
-      id: "export",
-      label: "Export",
-      status: getExportGateArtifactSummary(session).status,
-      summary: getExportGateArtifactSummary(session).content,
-    },
-  ];
-}
-
-function isUnavailableScoreComment(comment: string): boolean {
-  const normalized = comment.trim().toLowerCase();
-  return normalized.startsWith("scoring unavailable because") || /fallback .*score used because/.test(normalized);
-}
-
-function formatIdeaScore(idea: ResearchIdea): string {
-  if (idea.proposerType === "user" && !idea.aiScores.length && !idea.userScore) {
-    return "User-defined";
-  }
-
-  const availableScores = idea.aiScores.filter((score) => !isUnavailableScoreComment(score.comment));
-  if (!availableScores.length) {
-    return "Scoring unavailable";
-  }
-
-  return `Avg ${idea.aggregateScore.total.toFixed(2)} | Innovation ${idea.aggregateScore.novelty.toFixed(2)}/100 | Feasibility ${idea.aggregateScore.feasibility.toFixed(2)}/100 | Research Value ${idea.aggregateScore.researchValue.toFixed(2)}/100`;
-}
-
-function IdeaReferenceBlock({ idea }: { idea: ResearchIdea }) {
-  if (!idea.references.length) {
-    return <p className="muted"><strong>References:</strong> [no references]</p>;
-  }
-
-  return (
-    <div className="muted">
-      <strong>References:</strong>
-      <ul className="reference-list">
-        {idea.references.map((reference) => (
-          <li key={`${idea.id}-${reference.url}`}>
-            <a href={reference.url} target="_blank" rel="noreferrer">
-              {reference.title}
-            </a>
-            {reference.source ? ` (${reference.source})` : ""}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function formatPlanScore(plan: ResearchPlan): string {
-  if (plan.proposerType === "user" && !plan.aiScores.length) {
-    return "User-defined";
-  }
-
-  const availableScores = plan.aiScores.filter((score) => !isUnavailableScoreComment(score.comment));
-  if (!availableScores.length) {
-    return "Scoring unavailable";
-  }
-
-  return `Avg ${plan.aggregateScore.total.toFixed(2)} | Feasibility ${plan.aggregateScore.feasibility.toFixed(2)}/100 | Rigor ${plan.aggregateScore.rigor.toFixed(2)}/100 | Research Value ${plan.aggregateScore.researchValue.toFixed(2)}/100`;
-}
-
-function formatDerivationScore(derivation: ResearchDerivationNote): string {
-  const availableScores = derivation.aiScores.filter((score) => !isUnavailableScoreComment(score.comment));
-  if (!availableScores.length) {
-    return "Scoring unavailable";
-  }
-
-  return `Avg ${derivation.aggregateScore.total.toFixed(2)} | Rigor ${derivation.aggregateScore.rigor.toFixed(2)}/100 | Consistency ${derivation.aggregateScore.consistency.toFixed(2)}/100 | Research Value ${derivation.aggregateScore.researchValue.toFixed(2)}/100`;
-}
-
-function formatProgramScore(program: ResearchProgramDraft): string {
-  const availableScores = program.aiScores.filter((score) => !isUnavailableScoreComment(score.comment));
-  if (!availableScores.length) {
-    return "Scoring unavailable";
-  }
-
-  return `Avg ${program.aggregateScore.total.toFixed(2)} | Correctness ${program.aggregateScore.correctness.toFixed(2)}/100 | Reproducibility ${program.aggregateScore.reproducibility.toFixed(2)}/100 | Research Value ${program.aggregateScore.researchValue.toFixed(2)}/100`;
-}
-
-function formatPaperScore(paper: ResearchPaperDraft): string {
-  const availableScores = paper.aiScores.filter((score) => !isUnavailableScoreComment(score.comment));
-  if (!availableScores.length) {
-    return "Scoring unavailable";
-  }
-
-  return `Avg ${paper.aggregateScore.total.toFixed(2)} | Clarity ${paper.aggregateScore.clarity.toFixed(2)}/100 | Completeness ${paper.aggregateScore.completeness.toFixed(2)}/100 | Publishability ${paper.aggregateScore.publishability.toFixed(2)}/100`;
-}
-
-function getPathLeaf(value?: string): string {
-  const normalized = value?.trim();
-  if (!normalized) {
-    return "";
-  }
-
-  const parts = normalized.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? normalized;
-}
-
-function summarizeDataArtifact(artifact?: ResearchDataArtifact | null): string {
-  if (!artifact) {
-    return "";
-  }
-
-  if (!artifact.dataRequired) {
-    return `${artifact.title}: ${artifact.skipReason || "No dedicated data collection required."}`;
-  }
-
-  if (artifact.generatedDataEntries?.length) {
-    const kinds = [...new Set(artifact.generatedDataEntries.map((entry) => entry.kind).filter(Boolean))];
-    return `${artifact.generatedDataEntries.length} structured data asset${artifact.generatedDataEntries.length === 1 ? "" : "s"} prepared. ${kinds.length ? `Kinds: ${kinds.join(", ")}.` : artifact.generatedDataSummary || artifact.title}`;
-  }
-
-  if (artifact.generatedDataFiles.length) {
-    return `${artifact.generatedDataFiles.length} data file${artifact.generatedDataFiles.length === 1 ? "" : "s"} prepared. ${artifact.generatedDataSummary || artifact.title}`;
-  }
-
-  if (artifact.generatedDataSummary?.trim()) {
-    return artifact.generatedDataSummary.trim();
-  }
-
-  const contractCount = artifact.datasetContracts?.length ?? 0;
-  return `${artifact.title}: ${artifact.sources.length} sources, ${artifact.figureExtractionTargets.length} figure targets, ${contractCount} dataset contract${contractCount === 1 ? "" : "s"}.`;
-}
-
-function getDatasetContractDisplayList(artifact?: ResearchDataArtifact | null): string[] {
-  const storedContracts = artifact?.datasetContracts ?? [];
-  const contracts =
-    storedContracts.length
-      ? storedContracts
-      : artifact?.generatedDataEntries?.length
-        ? artifact.generatedDataEntries.map((entry, index) => ({
-          label: getPathLeaf(entry.path) || `Prepared dataset ${index + 1}`,
-          purpose: "Load this prepared dataset during program execution.",
-          sourceType: entry.kind || "prepared_file",
-          requiredVariables: entry.variables ?? [],
-          preferredFiles: entry.path ? [getPathLeaf(entry.path)] : [],
-          provenance: [entry.sourceDocumentName, entry.sourcePageLabel, entry.sourceFigureLabel].filter(Boolean).join(" | "),
-        }))
-        : artifact?.generatedDataFiles?.length
-          ? artifact.generatedDataFiles.map((filePath, index) => ({
-            label: getPathLeaf(filePath) || `Prepared dataset ${index + 1}`,
-            purpose: "Load this prepared local file directly.",
-            sourceType: "prepared_file",
-            requiredVariables: [],
-            preferredFiles: [getPathLeaf(filePath)],
-            provenance: "",
-          }))
-          : [];
-
-  return contracts
-    .map((contract) => {
-      const detailParts = [
-        contract.purpose?.trim() ?? "",
-        contract.sourceType ? `type: ${contract.sourceType}` : "",
-        contract.requiredVariables?.length ? `variables: ${contract.requiredVariables.join("/")}` : "",
-        contract.preferredFiles?.length ? `files: ${contract.preferredFiles.join("/")}` : "",
-        contract.provenance ? `source: ${contract.provenance}` : "",
-      ].filter(Boolean);
-      return `${contract.label}${detailParts.length ? ` | ${detailParts.join(" | ")}` : ""}`;
-    })
-    .filter(Boolean);
-}
-
-function summarizeCitationPlan(citationPlan: ResearchCitationPlanEntry[]): string {
-  if (!citationPlan.length) {
-    return "";
-  }
-
-  return citationPlan
-    .map((entry) => {
-      const targetSummary = [
-        entry.targetSections?.length ? entry.targetSections.join("/") : "",
-        entry.minimumCitationCount ? `min ${entry.minimumCitationCount}` : "",
-      ]
-        .filter(Boolean)
-        .join(", ");
-      return `${entry.label} (${entry.references.length}${targetSummary ? `; ${targetSummary}` : ""})`;
-    })
-    .join(" | ");
-}
-
-function getDefaultRequestTimeoutSeconds(autoResearchEnabled?: boolean): number {
-  return autoResearchEnabled ? AUTO_RESEARCH_REQUEST_TIMEOUT_SECONDS : DEFAULT_REQUEST_TIMEOUT_SECONDS;
+  return incomingUpdatedAt >= currentUpdatedAt;
 }
 
 function formatElapsedTime(totalSeconds: number): string {
@@ -1532,25 +1194,6 @@ function formatElapsedTime(totalSeconds: number): string {
   const minutes = Math.floor(boundedSeconds / 60);
   const seconds = boundedSeconds % 60;
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
-
-function getLatestAssistantMessage(session?: ResearchSession | null): SessionMessage | null {
-  if (!session) {
-    return null;
-  }
-
-  for (let index = session.messages.length - 1; index >= 0; index -= 1) {
-    const message = session.messages[index];
-    if (message.role === "assistant") {
-      return message;
-    }
-  }
-
-  return null;
-}
-
-function getPrimaryEarlyFlowDocument(session?: ResearchSession | null): SessionDocument | null {
-  return session?.documents.find((document) => document.earlyFlow) ?? null;
 }
 
 function hasUploadedResearchSource(session?: ResearchSession | null): boolean {
@@ -1572,20 +1215,13 @@ function getSkeletonStageIndex(stageId: string): number {
   return (SKELETON_STAGE_IDS as readonly string[]).indexOf(stageId);
 }
 
-function getEarlyFlowSkeletonStatus(
-  earlyFlow: NonNullable<SessionDocument["earlyFlow"]>,
-  stageId: string,
-): string | undefined {
-  if (stageId === "source_resolution_digest") {
-    return earlyFlow.stageStatuses.source_digest === "passed"
-      ? "passed"
-      : earlyFlow.stageStatuses.source_resolution;
-  }
-  return earlyFlow.stageStatuses[stageId];
-}
-
 function hasCompletedNoveltyContextCheck(session: ResearchSession): boolean {
-  const checkedLedgerStatuses = new Set(["prior_art_passed", "prior_art_rejected"]);
+  const checkedLedgerStatuses = new Set([
+    "prior_art_passed",
+    "prior_art_unverified",
+    "prior_art_provisional",
+    "prior_art_rejected",
+  ]);
   return (
     Boolean(session.workflow.noveltyContextCheckPath || session.workflow.researchTargetContractPath) ||
     session.workflow.ideaLedger.some((entry) => checkedLedgerStatuses.has(entry.status)) ||
@@ -1616,7 +1252,6 @@ function hasCompletedNoveltyContextCheck(session: ResearchSession): boolean {
       "claim_reconciliation",
       "manuscript_draft",
       "manuscript_review",
-      "repair_router",
       "journal_fit_review",
       "paper_feedback_choice",
       "paper_user_feedback",
@@ -1629,8 +1264,51 @@ function hasCompletedNoveltyContextCheck(session: ResearchSession): boolean {
 }
 
 function computationReviewAllowsWorkflowProgress(session?: ResearchSession | null): boolean {
-  const review = session?.workflow.computationReview as { allowedToProceed?: boolean; status?: string } | undefined;
-  return review?.allowedToProceed === true || review?.status === "passed";
+  return session?.workflow.computationReview?.status === "passed";
+}
+
+function programExecutionCompleted(session?: ResearchSession | null): boolean {
+  return Boolean(
+    session && (
+      session.workflow.programRun?.status === "completed" ||
+      session.workflow.programCheck?.status === "execution_complete" ||
+      session.workflow.programCheck?.status === "research_pass" ||
+      session.workflow.programCheck?.status === "passed"
+    ),
+  );
+}
+
+function getPendingWorkflowRepairStageId(session?: ResearchSession | null): SkeletonFlowStageId | null {
+  if (!session) {
+    return null;
+  }
+
+  const workflow = session.workflow;
+  // A recorded receipt means the repair target has already produced its replacement artifact.
+  // The packet remains attached for provenance and downstream review, but it must not pin the navigator.
+  if (workflow.activeRepairPacket?.status === "active") {
+    const normalizedRoute = normalizeSkeletonCompletedStageLabel(workflow.activeRepairPacket.targetRoute);
+    const routedStage = SKELETON_COMPLETED_STAGE_LABELS[normalizedRoute];
+    if (routedStage) {
+      return routedStage;
+    }
+  }
+  if (workflow.derivationPlanRepairPending) {
+    return "derivation_plan";
+  }
+  if (workflow.manuscriptDraftRepairPending) {
+    return "manuscript_draft";
+  }
+
+  // Code-generation integration reviews may route to any upstream owner. The API artifact is
+  // retained until that owner saves a replacement, so it is a stronger current-position signal
+  // than historical completion messages or superseded downstream artifacts.
+  if (workflow.programGenerationUpstreamRepairArtifact && workflow.programGenerationUpstreamRepairRoute) {
+    const normalizedRoute = normalizeSkeletonCompletedStageLabel(workflow.programGenerationUpstreamRepairRoute);
+    return SKELETON_COMPLETED_STAGE_LABELS[normalizedRoute] ?? null;
+  }
+
+  return null;
 }
 
 function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETON_FLOW_STAGES[number]["id"] | null {
@@ -1672,7 +1350,7 @@ function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETO
     return "research_target_contract";
   }
   if ((workflow.claimEvidenceContractPath || workflow.claimEvidenceContract) && !workflow.dataNeedCheckPath && !workflow.dataNeedCheck) {
-    return "claim_evidence_contract";
+    return "research_target_contract";
   }
   if ((workflow.dataNeedCheckPath || workflow.dataNeedCheck) && !workflow.dataContractPath) {
     return "data_need_check";
@@ -1686,6 +1364,17 @@ function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETO
   if ((workflow.dataIntakeValidationPath || workflow.dataIntakeValidation) && !workflow.plans.length && !workflow.selectedPlanId) {
     return "data_intake_validation";
   }
+  if (workflowStage === "plan_selection" && (workflow.plans.length || workflow.selectedPlanId)) {
+    return "derivation_plan";
+  }
+  if (
+    workflow.selectedPlanId &&
+    !workflow.derivations.length &&
+    !workflow.topDerivationId &&
+    workflowStage === "plan_selected"
+  ) {
+    return "derivation_plan";
+  }
   if (workflowStage === "program_plan_feedback_choice" || workflowStage === "program_plan_user_feedback") {
     return "programming_plan";
   }
@@ -1698,7 +1387,9 @@ function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETO
     workflowStage === "program_scoring_choice" ||
     workflowStage === "program_user_scoring"
   ) {
-    return "code_generation";
+    return workflow.programs.length || workflow.topProgramId
+      ? "program_execution"
+      : "program_data_preparation";
   }
   if (workflowStage === "computation_review" && !computationReviewAllowsWorkflowProgress(session)) {
     return "program_execution";
@@ -1716,7 +1407,9 @@ function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETO
       workflowStage === "program_scoring_choice" ||
       workflowStage === "program_user_scoring"
     ) {
-      return "code_generation";
+      return workflow.programs.length || workflow.topProgramId
+        ? "program_execution"
+        : "program_data_preparation";
     }
     return "program_execution";
   }
@@ -1727,6 +1420,15 @@ function getWorkflowProgressCapStageId(session: ResearchSession): typeof SKELETO
 function getManualSkeletonCompletedIndex(session?: ResearchSession | null): number {
   if (!session) {
     return -1;
+  }
+
+  if (session.workflowProjection) {
+    return session.workflowProjection.stages.reduce((highest, stage) => {
+      if (stage.status !== "done" && stage.status !== "skipped") {
+        return highest;
+      }
+      return Math.max(highest, getSkeletonStageIndex(stage.id));
+    }, -1);
   }
 
   let completedIndex = -1;
@@ -1771,11 +1473,11 @@ function getManualSkeletonCompletedIndex(session?: ResearchSession | null): numb
   if (session.workflow.selectedIdeaId || session.workflow.researchTargetContractPath) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("idea_confirmation"));
   }
-  if (session.workflow.researchTargetContractPath) {
+  if (
+    session.workflow.researchTargetContractPath &&
+    (session.workflow.claimEvidenceContractPath || session.workflow.claimEvidenceContract)
+  ) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("research_target_contract"));
-  }
-  if (session.workflow.claimEvidenceContractPath || session.workflow.claimEvidenceContract) {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("claim_evidence_contract"));
   }
   if (session.workflow.dataNeedCheckPath || session.workflow.dataNeedCheck) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("data_need_check"));
@@ -1818,14 +1520,13 @@ function getManualSkeletonCompletedIndex(session?: ResearchSession | null): numb
   if (session.workflow.programDataPreparationPath || session.workflow.programDataPreparationJsonPath || session.workflow.programDataBindingManifestPath) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("program_data_preparation"));
   }
-  if (session.workflow.programs.length || session.workflow.topProgramId) {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("code_generation"));
-  }
-  if (session.workflow.programRun?.status === "completed" || session.workflow.programCheck?.status === "research_pass" || session.workflow.programCheck?.status === "passed") {
+  if (
+    session.workflow.programRun?.status === "completed" ||
+      session.workflow.programCheck?.status === "execution_complete" ||
+      session.workflow.programCheck?.status === "research_pass" ||
+      session.workflow.programCheck?.status === "passed"
+  ) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("program_execution"));
-  }
-  if (getWorkflowProgramFigurePath(session)) {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("figures"));
   }
   if (
     computationReviewAllowsWorkflowProgress(session) &&
@@ -1833,11 +1534,8 @@ function getManualSkeletonCompletedIndex(session?: ResearchSession | null): numb
   ) {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("computation_review"));
   }
-  if (session.workflow.evidenceLedgerPath || session.workflow.evidenceLedger || session.workflow.stage === "evidence_ledger") {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("evidence_ledger"));
-  }
   if (session.workflow.claimReconciliationPath || session.workflow.claimReconciliation || session.workflow.stage === "claim_reconciliation") {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("claim_reconciliation"));
+    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("evidence_synthesis"));
   }
   if (session.workflow.manuscriptDraftPath || session.workflow.manuscriptDraftTexPath || session.workflow.stage === "manuscript_draft") {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("manuscript_draft"));
@@ -1845,17 +1543,8 @@ function getManualSkeletonCompletedIndex(session?: ResearchSession | null): numb
   if (session.workflow.manuscriptReviewPath || session.workflow.manuscriptReview || session.workflow.stage === "manuscript_review") {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("manuscript_review"));
   }
-  if (session.workflow.repairRouterPath || session.workflow.repairRouter || session.workflow.stage === "repair_router") {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("repair_router"));
-  }
   if (session.workflow.journalFitReviewPath || session.workflow.journalFitReview || session.workflow.stage === "journal_fit_review") {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("journal_fit_review"));
-  }
-  if (
-    session.workflow.stage === "export_complete" ||
-    Boolean(session.workflow.exportArtifact?.texPath || session.workflow.exportArtifact?.pdfPath)
-  ) {
-    completedIndex = Math.max(completedIndex, getSkeletonStageIndex("export_paper"));
   }
   if (session.workflow.finalReportPath || session.workflow.finalReport || session.workflow.stage === "final_report") {
     completedIndex = Math.max(completedIndex, getSkeletonStageIndex("final_report"));
@@ -1864,6 +1553,23 @@ function getManualSkeletonCompletedIndex(session?: ResearchSession | null): numb
   const capStageId = getWorkflowProgressCapStageId(session);
   if (capStageId) {
     completedIndex = Math.min(completedIndex, getSkeletonStageIndex(capStageId));
+  }
+
+  // Authoritative floor: the durable workflow.stage always pins progress to at least its
+  // corresponding skeleton stage, so a stale/orphan program-stage cap (or missing message
+  // labels) can never leave a terminal/advanced stage (e.g. final_report) stuck at an earlier
+  // program phase such as Program Execution while its figure outputs are still pending.
+  const floorStageId = WORKFLOW_STAGE_SKELETON_FLOOR[session.workflow.stage];
+  if (floorStageId) {
+    completedIndex = Math.max(completedIndex, getSkeletonStageIndex(floorStageId));
+  }
+
+  // An API-directed upstream repair makes every retained artifact at and after the repair target
+  // historical evidence, not current progress. Keep the target itself active until its replacement
+  // is saved, even when older messages say a downstream stage was completed.
+  const repairStageId = getPendingWorkflowRepairStageId(session);
+  if (repairStageId) {
+    completedIndex = Math.min(completedIndex, getSkeletonStageIndex(repairStageId) - 1);
   }
 
   return completedIndex;
@@ -1890,9 +1596,8 @@ function getRunningSkeletonStageId(session?: ResearchSession | null): typeof SKE
       case "research_target_contract":
         return "research_target_contract";
       case "claim_evidence_contract":
-        return "claim_evidence_contract";
+        return "research_target_contract";
       case "data_need_check":
-      case "data":
         return "data_need_check";
       case "data_contract":
         return "data_contract";
@@ -1902,19 +1607,8 @@ function getRunningSkeletonStageId(session?: ResearchSession | null): typeof SKE
         return "data_intake_validation";
       case "plan":
         return "derivation_plan";
-      case "derivation": {
-        const summary = session.workflow.generationRun.summary ?? "";
-        if (/equation\s+lock|source[-\s]+equation\s+lock|locking\s+source\s+equations|notation\s+lock/i.test(summary)) {
-          return "equation_lock";
-        }
-        if (/algebra\s+draft|drafting\s+the\s+intermediate\s+algebra|self[-\s]+audit/i.test(summary)) {
-          return "algebra_draft";
-        }
-        if (/algebra\s+review|reviewing\s+the\s+equation\s+lock|reviewing\s+.*algebra/i.test(summary)) {
-          return "algebra_review";
-        }
+      case "derivation":
         return "derivation_execution";
-      }
       case "derivation_review":
         return "derivation_review";
       case "calculation_need_check":
@@ -1922,7 +1616,21 @@ function getRunningSkeletonStageId(session?: ResearchSession | null): typeof SKE
       case "program_plan":
         return "programming_plan";
       case "program":
-        return "code_generation";
+        return "program_execution";
+      case "computation_review":
+        return "computation_review";
+      case "evidence_ledger":
+      case "claim_reconciliation":
+        return "evidence_synthesis";
+      case "manuscript_draft":
+        return "manuscript_draft";
+      case "manuscript_review":
+        return "manuscript_review";
+      case "journal_fit_review":
+      case "export":
+        return "journal_fit_review";
+      case "final_report":
+        return "final_report";
       default:
         return null;
     }
@@ -1939,106 +1647,311 @@ function getRunningSkeletonStageId(session?: ResearchSession | null): typeof SKE
   return null;
 }
 
+function hasDerivationReviewNoEffectiveChangeDecision(session?: ResearchSession | null): boolean {
+  const workflow = session?.workflow;
+  const decision = workflow?.pendingValidationGateDecision;
+  const marker = decision?.noEffectiveChange;
+  const packet = workflow?.activeRepairPacket;
+  const run = workflow?.generationRun;
+  // Presentation only: the engine additionally verifies the immutable snapshot
+  // and exact authority bytes before restoring or continuing this narrow route.
+  return Boolean(
+    decision?.gateId === "derivation_review" && decision.continueStage === "calculation_need_check" &&
+    marker && packet?.sourceGateId === "derivation_review" && packet.status === "active" &&
+    packet.targetStage === "idea_selected" &&
+    packet.derivationReviewContinuationSnapshot?.schemaVersion === "derivation-review-repair-continuation-v1" &&
+    packet.repairId === marker.repairId && packet.packetSha256 === marker.packetSha256 &&
+    run?.id === marker.runId && run.kind === "research_target_contract" &&
+    run.status === "stopped" && Boolean(run.finishedAt) && run.finishedAt === marker.recordedAt,
+  );
+}
+
 function getSkeletonFlowBadge(session?: ResearchSession | null): string {
+  if (session?.workflow.candidateNoveltyClosure?.status === "closed") {
+    return "Internally closed / no publishable target";
+  }
+  if (session?.workflowProjection) {
+    return session.workflowProjection.badge;
+  }
+  const pendingDecision = session?.workflow.pendingValidationGateDecision;
+  if (pendingDecision) {
+    if (pendingDecision.gateId === "data_intake_validation" && pendingDecision.noEffectiveChange) {
+      return "Data Intake Validation repair paused / no effective change";
+    }
+    if (pendingDecision.gateId === "derivation_review" && hasDerivationReviewNoEffectiveChangeDecision(session)) {
+      return "Derivation Review repair paused / no effective change";
+    }
+    return `${pendingDecision.gateLabel} repair decision`;
+  }
+  if (session?.workflow.noveltyContextRouteRetryRequired) {
+    return "Novelty Context Check route required";
+  }
+  if (session?.workflow.publicationViabilityRouteRetryRequired) {
+    return "Publication Viability route required";
+  }
   const runningStageId = getRunningSkeletonStageId(session);
   if (runningStageId) {
     return SKELETON_FLOW_STAGES.find((stage) => stage.id === runningStageId)?.label ?? "Running";
   }
+  const repairStageId = getPendingWorkflowRepairStageId(session);
+  if (repairStageId) {
+    return SKELETON_FLOW_STAGES.find((stage) => stage.id === repairStageId)?.label ?? "Upstream repair";
+  }
+  if (session && dataNeedCheckRoutingHold(session.workflow)) return "Data-Need Check";
 
-  const earlyFlow = getPrimaryEarlyFlowDocument(session)?.earlyFlow;
   const manualCompletedIndex = getManualSkeletonCompletedIndex(session);
-  if (!earlyFlow) {
-    if (!hasUploadedResearchSource(session)) {
-      return "Waiting for source";
-    }
-    const nextStage = SKELETON_FLOW_STAGES[manualCompletedIndex + 1];
-    return nextStage ? nextStage.label : "Flow complete";
+  if (!hasUploadedResearchSource(session)) {
+    return "Waiting for source";
   }
-  if (earlyFlow.status === "failed") {
-    return "Flow failed";
-  }
-  if (
-    earlyFlow.currentStage === "stopped_after_research_target_contract" &&
-    earlyFlow.stageStatuses.research_target_contract === "passed" &&
-    manualCompletedIndex <= getSkeletonStageIndex("research_target_contract")
-  ) {
-    return "Contract ready";
-  }
-  const firstOpenStage = SKELETON_FLOW_STAGES.find((stage) => getEarlyFlowSkeletonStatus(earlyFlow, stage.id) !== "passed");
-  if (!firstOpenStage) {
-    return "Contract ready";
-  }
-  const latestPassedIndex = SKELETON_FLOW_STAGES.reduce((latest, stage, index) => {
-    return getEarlyFlowSkeletonStatus(earlyFlow, stage.id) === "passed" ? Math.max(latest, index) : latest;
-  }, -1);
-  const downstreamNextStage = SKELETON_FLOW_STAGES[latestPassedIndex + 1];
-  if (downstreamNextStage && getSkeletonStageIndex(firstOpenStage.id) < latestPassedIndex) {
-    return downstreamNextStage.label;
-  }
-  const firstOpenIndex = getSkeletonStageIndex(firstOpenStage.id);
-  if (manualCompletedIndex >= firstOpenIndex) {
-    const nextStage = SKELETON_FLOW_STAGES[manualCompletedIndex + 1];
-    return nextStage ? nextStage.label : "Flow complete";
-  }
-  return firstOpenStage.label;
+  const nextStage = SKELETON_FLOW_STAGES[manualCompletedIndex + 1];
+  return nextStage ? nextStage.label : "Flow complete";
 }
 
 function getSkeletonFlowStageDisplayStatus(
   session: ResearchSession | null | undefined,
   stageId: string,
   stageIndex: number,
-): "done" | "current" | "failed" | "upcoming" {
+): "done" | "current" | "failed" | "skipped" | "upcoming" {
+  const closureStage = candidateNoveltyClosureStage(session?.workflow, stageId, hasUploadedResearchSource(session));
+  if (closureStage) return closureStage.status;
+  const projectedStage = session?.workflowProjection?.stages.find((stage) => stage.id === stageId);
+  if (projectedStage) {
+    return projectedStage.status;
+  }
+  const isSkipped = (): boolean => {
+    if (!session) {
+      return false;
+    }
+    const workflow = session.workflow;
+    if (
+      workflow.calculationNeedCheck?.status === "no_calculation_required" &&
+      NO_CALCULATION_PROGRAM_STAGE_IDS.has(stageId)
+    ) {
+      return true;
+    }
+    if (stageId === "data_auto_acquisition") {
+      const downstreamReached = Boolean(
+        workflow.dataIntakeValidationPath ||
+          workflow.dataIntakeValidation ||
+          workflow.plans.length ||
+          workflow.selectedPlanId,
+      );
+      return downstreamReached && !workflow.dataAutoAcquisitionPath && !workflow.dataAutoAcquisition;
+    }
+    return false;
+  };
+  const figureOutputBlocked = Boolean(
+    session &&
+      stageId === "program_execution" &&
+      programExecutionCompleted(session) &&
+      workflowExpectsProgramFigures(session) &&
+      !getWorkflowProgramFigurePath(session),
+  );
+  const pendingGateId = session?.workflow.pendingValidationGateDecision?.gateId;
+  if (pendingGateId) {
+    const pendingStageId = VALIDATION_GATE_SKELETON_STAGE[pendingGateId];
+    const pendingStageIndex = getSkeletonStageIndex(pendingStageId);
+    if (stageId === pendingStageId) {
+      return "failed";
+    }
+    if (stageIndex < pendingStageIndex) {
+      return isSkipped() ? "skipped" : "done";
+    }
+    return "upcoming";
+  }
+  const missingRouteStageId = session?.workflow.noveltyContextRouteRetryRequired
+    ? "novelty_context_check"
+    : session?.workflow.publicationViabilityRouteRetryRequired
+      ? "research_target_contract"
+      : null;
+  if (missingRouteStageId) {
+    const missingRouteStageIndex = getSkeletonStageIndex(missingRouteStageId);
+    if (stageId === missingRouteStageId) {
+      return "failed";
+    }
+    if (stageIndex < missingRouteStageIndex) {
+      return isSkipped() ? "skipped" : "done";
+    }
+    return "upcoming";
+  }
+  if (figureOutputBlocked) {
+    return "failed";
+  }
   const runningStageId = getRunningSkeletonStageId(session);
   if (runningStageId) {
     const runningStageIndex = getSkeletonStageIndex(runningStageId);
     if (stageId === runningStageId) {
       return "current";
     }
+    if (stageIndex < runningStageIndex && isSkipped()) {
+      return "skipped";
+    }
     return stageIndex < runningStageIndex ? "done" : "upcoming";
   }
 
-  const earlyFlow = getPrimaryEarlyFlowDocument(session)?.earlyFlow;
-  const manualCompletedIndex = getManualSkeletonCompletedIndex(session);
-  if (!earlyFlow) {
-    if (!hasUploadedResearchSource(session)) {
-      return stageIndex === 0 ? "current" : "upcoming";
+  const repairStageId = getPendingWorkflowRepairStageId(session);
+  if (repairStageId) {
+    const repairStageIndex = getSkeletonStageIndex(repairStageId);
+    if (stageId === repairStageId) {
+      return "current";
     }
-    const completedIndex = Math.max(manualCompletedIndex, 0);
-    if (stageIndex <= completedIndex) {
-      return "done";
+    if (stageIndex < repairStageIndex) {
+      return isSkipped() ? "skipped" : "done";
     }
-    return stageIndex === completedIndex + 1 ? "current" : "upcoming";
+    return "upcoming";
+  }
+  if (session && dataNeedCheckRoutingHold(session.workflow)) {
+    const dataNeedIndex = getSkeletonStageIndex("data_need_check");
+    if (stageId === "data_need_check") return "current";
+    return stageIndex < dataNeedIndex ? (isSkipped() ? "skipped" : "done") : "upcoming";
   }
 
-  const rawStatus = getEarlyFlowSkeletonStatus(earlyFlow, stageId);
-  const latestPassedIndex = SKELETON_FLOW_STAGES.reduce((latest, stage, index) => {
-    return getEarlyFlowSkeletonStatus(earlyFlow, stage.id) === "passed" ? Math.max(latest, index) : latest;
-  }, -1);
-  const completedIndex = Math.max(manualCompletedIndex, latestPassedIndex);
+  const manualCompletedIndex = getManualSkeletonCompletedIndex(session);
+  if (!hasUploadedResearchSource(session)) {
+    return stageIndex === 0 ? "current" : "upcoming";
+  }
+  const completedIndex = Math.max(manualCompletedIndex, 0);
   if (stageIndex <= completedIndex) {
+    if (isSkipped()) {
+      return "skipped";
+    }
     return "done";
   }
-  if (rawStatus === "failed") {
-    return "failed";
+  return stageIndex === completedIndex + 1 ? "current" : "upcoming";
+}
+
+function getSkeletonFlowStageStatusLabel(
+  session: ResearchSession | null | undefined,
+  stageId: string,
+  status: "done" | "current" | "failed" | "skipped" | "upcoming",
+): string {
+  const closureStage = candidateNoveltyClosureStage(session?.workflow, stageId, hasUploadedResearchSource(session));
+  if (closureStage) return closureStage.statusLabel;
+  const projectedStage = session?.workflowProjection?.stages.find((stage) => stage.id === stageId);
+  if (projectedStage) {
+    return projectedStage.statusLabel;
   }
-  const nextManualStageIndex = completedIndex + 1;
-  if (stageIndex === nextManualStageIndex) {
-    return "current";
+  const ideaSelection = session?.workflow.ideaSelectionContract;
+  const constituentCount = ideaSelection?.constituentIdeaIds.length ?? 0;
+  if (status === "failed") {
+    const pendingDecision = session?.workflow.pendingValidationGateDecision;
+    if (stageId === "data_intake_validation" && pendingDecision?.gateId === "data_intake_validation" && pendingDecision.noEffectiveChange) {
+      return `paused / no effective change / budget ${pendingDecision.automaticRepairRounds}/${pendingDecision.maxAutomaticRepairRounds} used`;
+    }
+    if (stageId === "derivation_review" && pendingDecision?.gateId === "derivation_review" && hasDerivationReviewNoEffectiveChangeDecision(session)) {
+      return `paused / no effective change / budget ${pendingDecision.automaticRepairRounds}/${pendingDecision.maxAutomaticRepairRounds} used`;
+    }
+    if (stageId === "data_need_check" && session?.workflow.pendingValidationGateDecision?.gateId === "data_need_check") {
+      return "needs repair / automatic 1/1 exhausted";
+    }
+    return stageId === "program_execution" && session && programExecutionCompleted(session)
+      ? "needs figure outputs"
+      : "needs repair";
   }
-  const firstOpenIndex = SKELETON_FLOW_STAGES.findIndex((stage) => getEarlyFlowSkeletonStatus(earlyFlow, stage.id) !== "passed");
-  if (earlyFlow.status === "failed") {
-    return stageIndex === firstOpenIndex ? "failed" : stageIndex < firstOpenIndex ? "done" : "upcoming";
+  if (status === "skipped") {
+    return "skipped";
   }
-  if (firstOpenIndex === -1) {
-    return "done";
+  if (status === "upcoming") {
+    if (
+      stageId === "idea_confirmation" &&
+      ideaSelection?.selectionMode === "composite" &&
+      session?.workflow.researchTargetNoveltyCheckRequired
+    ) {
+      return `combined ${constituentCount} ideas / awaiting target review`;
+    }
+    return "waiting";
   }
-  return stageIndex === firstOpenIndex ? "current" : stageIndex < firstOpenIndex ? "done" : "upcoming";
+  if (status === "current") {
+    if (stageId === "data_need_check" && session) {
+      const hold = dataNeedCheckRoutingHold(session.workflow);
+      if (hold) {
+        if (hold.kind === "invalid") return "held / route conflict";
+        return (session.workflow.validationGateRepairRounds?.data_need_check ?? 0) >= 1
+          ? "repair exhausted / automatic 1/1"
+          : "repair ready / automatic 0/1";
+      }
+    }
+    const subactivityLabel = getGenerationRunNavigatorSubactivityLabel(
+      session?.workflow.generationRun,
+    );
+    if (subactivityLabel) {
+      return subactivityLabel;
+    }
+    if (
+      stageId === "idea_confirmation" &&
+      ideaSelection?.journalLevelPotential === "regenerate_required"
+    ) {
+      return "regeneration required";
+    }
+    if (
+      stageId === "novelty_context_check" &&
+      ideaSelection?.selectionMode === "composite" &&
+      session?.workflow.researchTargetNoveltyCheckRequired
+    ) {
+      return `reviewing combined ${constituentCount}-idea target`;
+    }
+    return SKELETON_STAGE_ACTIVE_LABELS[stageId] ?? "active";
+  }
+
+  if (stageId === "data_need_check" && session?.workflow.continuedValidationGateIds?.includes("data_need_check")) {
+    return "assessed / unresolved caveat";
+  }
+  if (stageId === "derivation_review" && session?.workflow.continuedValidationGateIds?.includes("derivation_review")) {
+    return "reviewed / continued with caveat";
+  }
+
+  switch (stageId) {
+    case "program_execution":
+      return session?.workflow.programRun?.issues?.length
+        ? "completed / issues recorded"
+        : "completed";
+    case "idea_confirmation":
+      if (ideaSelection) {
+        if (ideaSelection.journalLevelPotential === "regenerate_required") {
+          return "regeneration required";
+        }
+        return ideaSelection.selectionMode === "composite"
+          ? `combined ${constituentCount} ideas`
+          : "selected 1 idea";
+      }
+      return SKELETON_STAGE_DONE_LABELS[stageId] ?? "completed";
+    default:
+      return SKELETON_STAGE_DONE_LABELS[stageId] ?? "completed";
+  }
 }
 
 function getSkeletonComposerPlaceholder(session?: ResearchSession | null): string {
   if (!session) {
     return "Upload a source paper or paste an arXiv ID...";
   }
+  if (isLightweightSession(session)) return lightweightComposerPlaceholder(session);
+
+  // A v4 projection must never inherit v3 rerun or upstream-repair instructions.
+  if ("v4Projection" in session && isV4OriginalSession(session)) {
+    const checkpoint = session.v4Projection;
+    if (checkpoint.terminalKind || checkpoint.status === "terminal") {
+      return "This research task is closed. Start a new task for further investigation; its accepted evidence remains preserved.";
+    }
+    if (workspaceRuntime(session)?.busy) {
+      return "AutoPhysicist is running the current stage. Wait for its result, or use Stop to interrupt the current request.";
+    }
+    if (checkpoint.status === "paused") {
+      return "This task is paused at its saved checkpoint. Type 1 or Continue, then Send, to continue with the recorded budgets.";
+    }
+    if (checkpoint.activeAttemptId) {
+      return "The current stage has a pending API request. Wait for its response, or stop the current request before continuing.";
+    }
+    const stageLabel = SKELETON_FLOW_STAGES.find(stage => stage.id === checkpoint.stageId)?.label ?? "the current stage";
+    return `Type 1 or Continue, then Send, to proceed to ${stageLabel} from the current checkpoint. Accepted stages remain frozen.`;
+  }
+  if ("v4Draft" in session && isV4DraftSession(session)) {
+    return session.documents.length
+      ? "Source files are ready. Type 1 or Continue, then Send, to start the research workflow, or add source files before starting."
+      : "Upload a TeX/PDF source file or paste an arXiv ID...";
+  }
+
+  const candidateControlHint = candidateNoveltyControlHint(session.workflow);
+  if (session.workflow.candidateNoveltyClosure?.status === "closed") return candidateControlHint!;
 
   const hasSource = hasUploadedResearchSource(session);
   const isRunning =
@@ -2053,147 +1966,68 @@ function getSkeletonComposerPlaceholder(session?: ResearchSession | null): strin
     return "Upload a TeX/PDF source file or paste an arXiv ID...";
   }
 
+  const dataNeedRoutingHint = dataNeedCheckRoutingControlHint(session.workflow);
+  if (dataNeedRoutingHint) return dataNeedRoutingHint;
+
+  const pendingDecision = session.workflow.pendingValidationGateDecision;
+  if (pendingDecision) {
+    if (candidateControlHint) return candidateControlHint;
+    if (pendingDecision.gateId === "data_intake_validation" && pendingDecision.noEffectiveChange) {
+      return `Data Intake Validation repair made no effective change (${pendingDecision.automaticRepairRounds}/${pendingDecision.maxAutomaticRepairRounds} budget used; this attempt consumed no round). Reply continue or 1 to abandon this unfinished repair and move to Derivation with the original non-passing finding and caveat; reply rerun or 2 to retry the same repair packet. The budget stays unchanged. Auto Research waits for your explicit choice.`;
+    }
+    if (pendingDecision.gateId === "derivation_review" && hasDerivationReviewNoEffectiveChangeDecision(session)) {
+      return `Derivation Review repair made no effective change (${pendingDecision.automaticRepairRounds}/${pendingDecision.maxAutomaticRepairRounds} budget used; this attempt consumed no round). Reply continue or 1 to abandon this unfinished repair and move to Calculation-Need Check with the original failed Review and caveat. The complete Plan, derivation, Source and Data evidence remain preserved in the bound snapshot; continuing restores that unchanged chain, not a scientific pass or permission to use failed load-bearing equations. Reply rerun or 2 to retry the same repair packet. The budget stays unchanged. Auto Research waits for your explicit choice.`;
+    }
+    if (pendingDecision.gateId === "calculation_need_check") {
+      return "Reply 1 to close this blocked calculation route with an internal Final Report, or 2 to run its API-recommended upstream repair again. No journal readiness is implied.";
+    }
+    return `Reply 1 to continue with the unresolved ${pendingDecision.gateLabel} caveat, or 2 to execute its API-recommended repair route.`;
+  }
+  if (session.workflow.noveltyContextRouteRetryRequired) {
+    return "Reply rerun or 2 to rerun Novelty Context Check and request its missing structured repair route.";
+  }
+  if (session.workflow.publicationViabilityRouteRetryRequired) {
+    return "Reply rerun or 2 to regenerate the Research Contract target definition with a complete publication-viability verdict and route.";
+  }
+  const repairStageId = getPendingWorkflowRepairStageId(session);
+  if (repairStageId) {
+    const repairStageLabel = SKELETON_FLOW_STAGES.find((stage) => stage.id === repairStageId)?.label ?? "the upstream repair stage";
+    return `Reply continue or 1 to run the API-directed ${repairStageLabel} repair; reply rerun or 2 to rerun the routing stage.`;
+  }
+
+  if (session.workflowProjection?.reason === "gate_decision") {
+    const gateStage = session.workflowProjection.stages.find(
+      (stage) => stage.id === session.workflowProjection?.activeStageId,
+    );
+    if (gateStage?.status === "failed") {
+      const gateStageLabel = SKELETON_FLOW_STAGES.find((stage) => stage.id === gateStage.id)?.label ?? "current review";
+      return `Reply continue or 1 to execute the API-authored repair route from ${gateStageLabel}; reply rerun or 2 to rerun ${gateStageLabel} without changing upstream artifacts.`;
+    }
+  }
+
+  if (
+    session.workflow.ideaSelectionContract?.journalLevelPotential ===
+    "regenerate_required"
+  ) {
+    return "Reply continue or 1 to generate a new strict 5-item candidate board; reply rerun or 2 to rerun Idea Selection against the current candidate board.";
+  }
+
+  if (session.workflowProjection?.activeStageId) {
+    const nextStageLabel = SKELETON_FLOW_STAGES.find(
+      (stage) => stage.id === session.workflowProjection?.activeStageId,
+    )?.label;
+    if (nextStageLabel) {
+      return `Reply continue or 1 to run ${nextStageLabel}; reply rerun or 2 to rerun the current stage.`;
+    }
+  }
+
   const completedIndex = Math.max(getManualSkeletonCompletedIndex(session), 0);
   const nextStage = SKELETON_FLOW_STAGES[completedIndex + 1];
   if (nextStage) {
     return `Reply continue or 1 to run ${nextStage.label}; reply rerun or 2 to rerun the current stage.`;
   }
 
-  return "The research workflow is complete. You can ask for a summary, export, or request revisions...";
-}
-
-function buildEarlyFlowPdfPath(document: SessionDocument | null, kind: "literature" | "idea" | "contract"): string {
-  const runDirectory = document?.earlyFlow?.runDirectory;
-  if (!runDirectory) {
-    return "";
-  }
-
-  const trimmedRunDirectory = runDirectory.replace(/[\\/]+$/, "");
-  if (kind === "literature") {
-    return `${trimmedRunDirectory}\\stages\\literature_survey\\literature_survey.pdf`;
-  }
-  if (kind === "idea") {
-    return `${trimmedRunDirectory}\\stages\\novelty_context_check\\idea_confirmation.pdf`;
-  }
-  return `${trimmedRunDirectory}\\stages\\research_target_contract\\research_target_contract.pdf`;
-}
-
-function getWorkflowMilestoneIndex(session: ResearchSession): number {
-  if (session.workflow.stage === "export_complete") {
-    return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.id === "export");
-  }
-
-  if (isPaperCheckPhase(session)) {
-    return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.id === "check");
-  }
-
-  if (session.workflow.paperRun?.status === "running") {
-    return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.id === "paper");
-  }
-
-  if (session.workflow.programRun?.status === "running") {
-    return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.id === "program");
-  }
-
-  if (session.workflow.generationRun?.status === "running") {
-    const milestoneId =
-      session.workflow.generationRun.kind === "topic"
-        ? "topic"
-        : session.workflow.generationRun.kind === "idea"
-          ? "ideas"
-        : session.workflow.generationRun.kind === "research_target_contract"
-          ? "ideas"
-        : session.workflow.generationRun.kind === "plan"
-            ? "plans"
-          : session.workflow.generationRun.kind === "program"
-            ? "program"
-          : session.workflow.generationRun.kind === "data"
-              ? "data"
-              : "derivation";
-    return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.id === milestoneId);
-  }
-
-  return WORKFLOW_MILESTONES.findIndex((milestone) => milestone.stages.includes(session.workflow.stage));
-}
-
-function getSuggestedCompareDomain(stage: ResearchWorkflowStage): CompareDomain {
-  if (stage === "paper_feedback_choice" || stage === "paper_user_feedback" || stage === "paper_scoring_choice" || stage === "paper_user_scoring" || stage === "export_complete") {
-    return "papers";
-  }
-  if (stage === "program_plan_feedback_choice" || stage === "program_plan_user_feedback" || stage === "program_data_preparation" || stage === "program_feedback_choice" || stage === "program_user_feedback" || stage === "program_scoring_choice" || stage === "program_user_scoring" || stage === "computation_review" || stage === "evidence_ledger" || stage === "claim_reconciliation" || stage === "manuscript_draft" || stage === "manuscript_review" || stage === "repair_router" || stage === "journal_fit_review") {
-    return "programs";
-  }
-  if (stage === "data_feedback_choice" || stage === "data_revision" || stage === "data_user_feedback") {
-    return "derivations";
-  }
-  if (stage === "derivation_review" || stage === "calculation_need_check" || stage === "derivation_feedback_choice" || stage === "derivation_user_feedback") {
-    return "derivations";
-  }
-  if (stage === "plan_feedback_choice" || stage === "plan_user_feedback" || stage === "plan_selection" || stage === "plan_selected") {
-    return "plans";
-  }
-  return "ideas";
-}
-
-function uniqueNonEmpty(values: Array<string | undefined>, limit = 3): string[] {
-  return Array.from(
-    new Set(
-      values
-        .map((value) => value?.trim())
-        .filter((value): value is string => Boolean(value)),
-    ),
-  ).slice(0, limit);
-}
-
-function getCompareHeading(domain: CompareDomain): string {
-  switch (domain) {
-    case "ideas":
-      return "Idea Compare";
-    case "plans":
-      return "Plan Compare";
-    case "derivations":
-      return "Derivation Compare";
-    case "programs":
-      return "Program Compare";
-    case "papers":
-      return "Paper Compare";
-    default:
-      return "Decision Compare";
-  }
-}
-
-function summarizeCompareEntries(domain: CompareDomain, entries: CompareEntry[]): string {
-  if (!entries.length) {
-    return "No candidates are available to compare yet.";
-  }
-
-  if (entries.length === 1) {
-    return `Only one ${domain.slice(0, -1)} candidate is available right now, so there is no strong alternative to compare against yet.`;
-  }
-
-  switch (domain) {
-    case "ideas": {
-      const firstSteps = uniqueNonEmpty(entries.flatMap((entry) => entry.details.slice(0, 1)));
-      return `The main differences are in the proposed first move and how each model frames the research payoff. ${firstSteps.length ? `Representative starting points: ${firstSteps.join(" | ")}.` : ""}`.trim();
-    }
-    case "plans": {
-      const checkpoints = uniqueNonEmpty(entries.flatMap((entry) => entry.details.slice(1, 2)));
-      return `The plans mostly differ in execution order and validation checkpoints. ${checkpoints.length ? `Representative checkpoints: ${checkpoints.join(" | ")}.` : ""}`.trim();
-    }
-    case "derivations": {
-      const checks = uniqueNonEmpty(entries.flatMap((entry) => entry.details.slice(0, 1)));
-      return `The derivations differ most in which consistency checks and figure targets are emphasized. ${checks.length ? `Representative checks: ${checks.join(" | ")}.` : ""}`.trim();
-    }
-    case "programs": {
-      const outputs = uniqueNonEmpty(entries.flatMap((entry) => entry.details.slice(1, 2)));
-      return `The numerical drafts differ in implementation focus and expected outputs. ${outputs.length ? `Representative outputs: ${outputs.join(" | ")}.` : ""}`.trim();
-    }
-    case "papers": {
-      return "The paper drafts mainly differ in framing, emphasis, and how they package the same research story for readers.";
-    }
-    default:
-      return "These candidates emphasize different strengths, so compare the top option against the strongest alternative before continuing.";
-  }
+  return "The research workflow is complete. You can ask for a summary or request revisions...";
 }
 
 function looksLikeChairAiControlCommand(content: string): boolean {
@@ -2224,11 +2058,8 @@ function looksLikeChairAiControlCommand(content: string): boolean {
     "rerun stage",
     "rerun current stage",
     "retry current stage",
-    "regenerate top 3",
     "regenerate top 5",
-    "redo top 3",
     "redo top 5",
-    "refresh top 3",
     "refresh top 5",
     "暂停自动研究",
     "关闭自动研究",
@@ -2245,18 +2076,65 @@ function looksLikeChairAiControlCommand(content: string): boolean {
     "重新运行",
     "重新运行这一阶段",
     "重试这一阶段",
-    "重新生成top 3",
     "重新生成top 5",
-    "重排top 3",
     "重排top 5",
-    "重新生成前三",
     "重新生成前五",
   ]);
 
   return phrases.has(stripped) || phrases.has(stripped.replace(/^please\s+/, ""));
 }
 
+const WORKSPACE_PAGES = [
+  { id: "research", label: "Research" },
+  { id: "projects", label: "Projects" },
+  { id: "files", label: "Files & Manuscript" },
+  { id: "models", label: "Models" },
+  { id: "settings", label: "Settings" },
+] as const;
+type WorkspacePage = typeof WORKSPACE_PAGES[number]["id"];
+
+type AppearancePreference = "night" | "day" | "system";
+const APPEARANCE_STORAGE_KEY = "autophysicist:v4:appearance";
+
+function readAppearancePreference(): AppearancePreference {
+  try {
+    const saved = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (saved === "night" || saved === "day" || saved === "system") return saved;
+  } catch { /* Storage can be unavailable; keep a working in-memory preference. */ }
+  return "system";
+}
+
+function systemPrefersNight(): boolean {
+  try { return window.matchMedia("(prefers-color-scheme: dark)").matches; }
+  catch { return false; }
+}
+
 export default function App() {
+  const [workspacePage, setWorkspacePage] = useState<WorkspacePage>("research");
+  const [appearancePreference, setAppearancePreference] = useState<AppearancePreference>(readAppearancePreference);
+  const [systemNight, setSystemNight] = useState(systemPrefersNight);
+  useEffect(() => {
+    let media: MediaQueryList;
+    try { media = window.matchMedia("(prefers-color-scheme: dark)"); } catch { return; }
+    const update = () => setSystemNight(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    return () => media.removeEventListener?.("change", update);
+  }, []);
+  const resolvedAppearance = appearancePreference === "system" ? (systemNight ? "night" : "day") : appearancePreference;
+  function handleAppearanceChange(event: ChangeEvent<HTMLSelectElement>) {
+    const next = event.target.value as AppearancePreference;
+    setAppearancePreference(next);
+    try { localStorage.setItem(APPEARANCE_STORAGE_KEY, next); }
+    catch { /* Appearance still changes for this page when storage is blocked. */ }
+  }
+  const [v4Tools, setV4Tools] = useState<"evidence" | null>(null);
+  const [v4UploadFile, setV4UploadFile] = useState<File | undefined>(undefined);
+  const v4DraftBinding = useRef<{ sessionId: string; attemptId: string | null } | null>(null);
+  const activeProjectRef = useRef<string | null>(null);
+  const navigationEpoch = useRef(0);
+  const creatingProject = useRef(false);
+  const projectListRefreshPending = useRef(false);
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSession, setActiveSession] = useState<ResearchSession | null>(null);
@@ -2276,22 +2154,35 @@ export default function App() {
   const [draggedModelId, setDraggedModelId] = useState("");
   const [dragOverModelId, setDragOverModelId] = useState("");
   const [authorDrafts, setAuthorDrafts] = useState<AuthorProfile[]>([createEmptyAuthorProfile()]);
-  const [workflowScoreDrafts, setWorkflowScoreDrafts] = useState<
-    Record<string, { novelty: string; feasibility: string; researchValue: string }>
-  >({});
-  const [compareDomain, setCompareDomain] = useState<CompareDomain>("ideas");
   const [authorsDirty, setAuthorsDirty] = useState(false);
+  const [authorsSaving, setAuthorsSaving] = useState(false);
+  const [authorSaveStatus, setAuthorSaveStatus] = useState("");
   const [chairAiPreferenceReady, setChairAiPreferenceReady] = useState(false);
+  const [connectionProgress, setConnectionProgress] = useState<StartupConnectionProgress | null>({
+    resource: "workspace", phase: "connecting", attempt: 1, maxAttempts: 5,
+  });
+  const [connectionError, setConnectionError] = useState("");
+  const [connectionRetryKey, setConnectionRetryKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sourceUploadStatus, setSourceUploadStatus] = useState("");
   const [sourceUploadStartedAt, setSourceUploadStartedAt] = useState<number | null>(null);
   const [sourceUploadElapsedSeconds, setSourceUploadElapsedSeconds] = useState(0);
   const [error, setError] = useState("");
   const [activeRequestId, setActiveRequestId] = useState("");
+  const [configuredRequestTimeoutSeconds, setConfiguredRequestTimeoutSeconds] = useState(
+    DEFAULT_REQUEST_TIMEOUT_SECONDS,
+  );
+  const [configuredWorkflowStepTimeoutSeconds, setConfiguredWorkflowStepTimeoutSeconds] = useState(
+    DEFAULT_WORKFLOW_STEP_TIMEOUT_SECONDS,
+  );
   const [requestTimeoutSeconds, setRequestTimeoutSeconds] = useState(DEFAULT_REQUEST_TIMEOUT_SECONDS);
   const [requestStartedAt, setRequestStartedAt] = useState<number | null>(null);
   const [requestElapsedSeconds, setRequestElapsedSeconds] = useState(0);
   const [backgroundRunElapsedSeconds, setBackgroundRunElapsedSeconds] = useState(0);
+  const [v4Clock, setV4Clock] = useState(Date.now);
+  const [v4ExtensionBusy, setV4ExtensionBusy] = useState(false);
+  const v4InterruptLock = useRef(false);
+  const v4ExtensionLock = useRef(false);
   const requestAbortRef = useRef<AbortController | null>(null);
   const composerFormRef = useRef<HTMLFormElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
@@ -2302,6 +2193,57 @@ export default function App() {
   const activeGenerationRun: ResearchWorkflowGenerationRunState | null =
     activeSession?.workflow.generationRun?.status === "running" ? activeSession.workflow.generationRun : null;
   const authorDraftSessionIdRef = useRef("");
+  const authorDraftsRef = useRef<AuthorProfile[]>(authorDrafts);
+  const authorsDirtyRef = useRef(false);
+  const authorFormRef = useRef<HTMLFormElement | null>(null);
+  const activeSessionId = activeSession?.id ?? "";
+  const v4Session = getV4OriginalSnapshot(activeSessionId);
+  const v4Runtime = workspaceRuntime(activeSession);
+  const v4RuntimeBusy = Boolean(v4Runtime?.busy);
+  const v4RequestTiming = projectV4RequestTiming(isV4OriginalSession(activeSession) ? activeSession : null, v4Runtime, v4Clock)
+    ?? projectV4ExecutionTiming(isV4OriginalSession(activeSession) ? activeSession : null, v4Runtime, v4Clock)
+    ?? projectLightweightTiming(isLightweightSession(activeSession) ? activeSession : null, v4Clock);
+  const lightweightSession = isLightweightSession(activeSession) ? activeSession : null;
+  const lightweightRunInProgress = Boolean(lightweightSession && v4RuntimeBusy);
+  const legacyReadOnly = Boolean(activeSession && originalWorkspaceLegacyReadOnly(activeSession.id));
+  const activeSessionAuthors = activeSession?.authors;
+  const activeSessionAutoResearchEnabled = Boolean(activeSession?.autoResearchEnabled);
+  const activeGenerationRunId = activeGenerationRun?.id ?? "";
+  const activePaperRunId = activePaperRun?.id ?? "";
+  const activeProgramRunId = activeProgramRun?.id ?? "";
+  const activeSessionMessageCount = activeSession?.messages.length ?? 0;
+  const latestActiveMessageId = activeSessionMessageCount
+    ? activeSession?.messages[activeSessionMessageCount - 1]?.id ?? ""
+    : "";
+  const activeSessionWorkflowStage = activeSession?.workflow.stage ?? "";
+
+  useEffect(() => {
+    if (!chairAiPreferenceReady) return;
+    const url = new URL(window.location.href);
+    if (activeSessionId) url.searchParams.set("session", activeSessionId); else url.searchParams.delete("session");
+    window.history.replaceState(null, "", url);
+  }, [activeSessionId, chairAiPreferenceReady]);
+
+  function applyActiveSession(nextSession: ResearchSession | null, select = false) {
+    if (select) { activeProjectRef.current = nextSession?.id ?? null; navigationEpoch.current += 1; }
+    else if (nextSession?.id !== activeProjectRef.current) return;
+    if (nextSession && "v4Workspace" in nextSession) {
+      const selected = workspaceRuntime(nextSession)?.selectedModelId;
+      if (selected) setSelectedModelId(selected);
+    }
+    setActiveSession((currentSession) => {
+      if (!nextSession) {
+        return null;
+      }
+      return shouldAcceptSessionSnapshot(currentSession, nextSession)
+        ? nextSession
+        : currentSession;
+    });
+  }
+
+  useEffect(() => {
+    authorDraftsRef.current = authorDrafts;
+  }, [authorDrafts]);
 
   const modelCatalogOptions = useMemo(() => {
     const merged = new Map<string, ModelCatalogEntry>();
@@ -2321,7 +2263,11 @@ export default function App() {
   }, [modelCatalog, modelDraft.model]);
 
   function handlePrimaryModelChange(modelId: string) {
-    setSelectedModelId(modelId);
+    if (!activeSession || !originalWorkspaceProjectsEnabled()) { setSelectedModelId(modelId); return; }
+    setBusy(true); setError("");
+    void v4WorkspaceAction(activeSession.id, "model", { modelId }).then(next => {
+      applyActiveSession(next); setSelectedModelId(modelId);
+    }).catch(caught => setError(caught instanceof Error ? caught.message : String(caught))).finally(() => setBusy(false));
   }
 
   function resetModelCatalog(modelId = "", status = "") {
@@ -2332,33 +2278,49 @@ export default function App() {
   }
 
   useEffect(() => {
+    const controller = new AbortController();
     void (async () => {
       try {
-        const bootstrap = await fetchBootstrap();
-        setModels(bootstrap.models);
-        setSessions(bootstrap.sessions);
-        setWorkspacePath(bootstrap.settings.workspacePath);
-        setRuntime(bootstrap.runtime);
+        const { bootstrap, session } = await loadStartupConnection({
+          signal: controller.signal,
+          onProgress: (progress) => {
+            if (!controller.signal.aborted) setConnectionProgress(progress);
+          },
+        });
+        if (controller.signal.aborted) return;
+        // Commit hydration only after all initial reads succeed. A failed or
+        // cancelled startup must not erase the saved ChairAI preference.
         const storedModelId =
           window.localStorage.getItem(SELECTED_MODEL_STORAGE_KEY) ??
-          window.localStorage.getItem(LEGACY_SELECTED_MODEL_STORAGE_KEY) ??
           "";
         const defaultModelId = bootstrap.models.some((model) => model.id === storedModelId)
           ? storedModelId
           : bootstrap.models[0]?.id ?? "";
+        setModels(bootstrap.models);
+        setSessions(bootstrap.sessions);
+        projectListRefreshPending.current = Boolean(bootstrap.projectListDeferred);
+        setWorkspacePath(bootstrap.settings.workspacePath);
+        setRuntime(bootstrap.runtime);
+        const bootstrapRequestTimeoutSeconds = Math.ceil(bootstrap.timeoutPolicy.requestMs / 1000);
+        const bootstrapWorkflowStepTimeoutSeconds = Math.ceil(
+          bootstrap.timeoutPolicy.workflowStepMs / 1000,
+        );
+        setConfiguredRequestTimeoutSeconds(bootstrapRequestTimeoutSeconds);
+        setConfiguredWorkflowStepTimeoutSeconds(bootstrapWorkflowStepTimeoutSeconds);
+        setRequestTimeoutSeconds(bootstrapRequestTimeoutSeconds);
         setSelectedModelId(defaultModelId);
-        if (bootstrap.sessions[0]) {
-          const session = await fetchSession(bootstrap.sessions[0].id);
-          setActiveSession(session);
-          setSessions(await refreshSessions());
-        }
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Failed to load AutoPhysicist.");
-      } finally {
+        applyActiveSession(session, true);
         setChairAiPreferenceReady(true);
+        setConnectionError("");
+        setConnectionProgress(null);
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        setConnectionError(describeStartupConnectionError(caught));
+        setConnectionProgress(null);
       }
     })();
-  }, []);
+    return () => controller.abort();
+  }, [connectionRetryKey]);
 
   useEffect(() => {
     if (!chairAiPreferenceReady) {
@@ -2367,15 +2329,14 @@ export default function App() {
 
     if (!selectedModelId) {
       window.localStorage.removeItem(SELECTED_MODEL_STORAGE_KEY);
-      window.localStorage.removeItem(LEGACY_SELECTED_MODEL_STORAGE_KEY);
       return;
     }
 
     window.localStorage.setItem(SELECTED_MODEL_STORAGE_KEY, selectedModelId);
-    window.localStorage.removeItem(LEGACY_SELECTED_MODEL_STORAGE_KEY);
   }, [chairAiPreferenceReady, selectedModelId]);
 
   useEffect(() => {
+    let hydrationTimer: number | undefined;
     try {
       const raw = window.localStorage.getItem(ACTIVE_REQUEST_STORAGE_KEY);
       if (!raw) {
@@ -2394,75 +2355,105 @@ export default function App() {
         window.localStorage.removeItem(ACTIVE_REQUEST_STORAGE_KEY);
         return;
       }
-      setActiveRequestId(requestId);
-      setRequestStartedAt(startedAt);
-      setRequestTimeoutSeconds(Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_REQUEST_TIMEOUT_SECONDS);
+      hydrationTimer = window.setTimeout(() => {
+        setActiveRequestId(requestId);
+        setRequestStartedAt(startedAt);
+        setRequestTimeoutSeconds(Number.isFinite(timeoutSeconds) && timeoutSeconds > 0 ? timeoutSeconds : DEFAULT_REQUEST_TIMEOUT_SECONDS);
+      }, 0);
     } catch {
       window.localStorage.removeItem(ACTIVE_REQUEST_STORAGE_KEY);
     }
+    return () => {
+      if (hydrationTimer !== undefined) {
+        window.clearTimeout(hydrationTimer);
+      }
+    };
   }, []);
 
   useEffect(() => {
-    if (!activeSession) {
+    const scheduleAuthorState = (
+      nextAuthors: AuthorProfile[],
+      dirty: boolean,
+      saveStatus?: string,
+    ) => {
+      authorDraftsRef.current = nextAuthors;
+      authorsDirtyRef.current = dirty;
+      const timer = window.setTimeout(() => {
+        setAuthorDrafts(nextAuthors);
+        setAuthorsDirty(dirty);
+        if (saveStatus !== undefined) {
+          setAuthorSaveStatus(saveStatus);
+        }
+      }, 0);
+      return () => window.clearTimeout(timer);
+    };
+
+    if (!activeSessionId || !activeSessionAuthors) {
       authorDraftSessionIdRef.current = "";
-      setAuthorDrafts([createEmptyAuthorProfile()]);
-      setAuthorsDirty(false);
-      return;
+      return scheduleAuthorState([createEmptyAuthorProfile()], false);
     }
 
-    const sessionChanged = authorDraftSessionIdRef.current !== activeSession.id;
+    const sessionChanged = authorDraftSessionIdRef.current !== activeSessionId;
     if (sessionChanged) {
-      authorDraftSessionIdRef.current = activeSession.id;
-      setAuthorDrafts(activeSession.authors.length ? activeSession.authors : [createEmptyAuthorProfile()]);
-      setAuthorsDirty(false);
+      authorDraftSessionIdRef.current = activeSessionId;
+      const savedAuthors = activeSessionAuthors.length ? activeSessionAuthors : [createEmptyAuthorProfile()];
+      const pendingDraft = readAuthorDraftBackup(activeSessionId);
+      const nextAuthors = pendingDraft ?? savedAuthors;
+      return scheduleAuthorState(
+        nextAuthors,
+        Boolean(pendingDraft),
+        pendingDraft ? "Unsaved author draft restored." : "",
+      );
+    }
+
+    if (authorsDirtyRef.current || authorsDirty) {
       return;
     }
 
-    if (authorsDirty) {
-      return;
-    }
-
-    setAuthorDrafts(activeSession.authors.length ? activeSession.authors : [createEmptyAuthorProfile()]);
-    setAuthorsDirty(false);
-  }, [activeSession?.id, activeSession?.authors, authorsDirty]);
+    const savedAuthors = activeSessionAuthors.length ? activeSessionAuthors : [createEmptyAuthorProfile()];
+    return scheduleAuthorState(savedAuthors, false);
+  }, [activeSessionId, activeSessionAuthors, authorsDirty]);
 
   useEffect(() => {
-    if (!activeSession) {
-      setCompareDomain("ideas");
-      return;
-    }
-
-    setCompareDomain(getSuggestedCompareDomain(activeSession.workflow.stage));
-  }, [activeSession?.id, activeSession?.workflow.stage]);
+    if (!v4RuntimeBusy) return;
+    const update = () => setV4Clock(Date.now());
+    const initial = window.setTimeout(update, 0);
+    const interval = window.setInterval(update, 1000);
+    return () => { window.clearTimeout(initial); window.clearInterval(interval); };
+  }, [activeSessionId, v4RuntimeBusy]);
 
   useEffect(() => {
     if (requestStartedAt == null) {
-      setRequestElapsedSeconds(0);
-      return;
+      const resetTimer = window.setTimeout(() => setRequestElapsedSeconds(0), 0);
+      return () => window.clearTimeout(resetTimer);
     }
 
-    setRequestElapsedSeconds(Math.max(0, Math.floor((Date.now() - requestStartedAt) / 1000)));
-    const interval = window.setInterval(() => {
+    const updateElapsed = () => {
       setRequestElapsedSeconds(Math.max(0, Math.floor((Date.now() - requestStartedAt) / 1000)));
-    }, 1000);
+    };
+    const initialTimer = window.setTimeout(updateElapsed, 0);
+    const interval = window.setInterval(updateElapsed, 1000);
 
     return () => {
+      window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
   }, [requestStartedAt]);
 
   useEffect(() => {
     if (sourceUploadStartedAt == null) {
-      setSourceUploadElapsedSeconds(0);
-      return;
+      const resetTimer = window.setTimeout(() => setSourceUploadElapsedSeconds(0), 0);
+      return () => window.clearTimeout(resetTimer);
     }
 
-    setSourceUploadElapsedSeconds(Math.max(0, Math.floor((Date.now() - sourceUploadStartedAt) / 1000)));
-    const interval = window.setInterval(() => {
+    const updateElapsed = () => {
       setSourceUploadElapsedSeconds(Math.max(0, Math.floor((Date.now() - sourceUploadStartedAt) / 1000)));
-    }, 1000);
+    };
+    const initialTimer = window.setTimeout(updateElapsed, 0);
+    const interval = window.setInterval(updateElapsed, 1000);
 
     return () => {
+      window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
   }, [sourceUploadStartedAt]);
@@ -2472,52 +2463,39 @@ export default function App() {
 
   useEffect(() => {
     if (!activeBackgroundRunStartedAt) {
-      setBackgroundRunElapsedSeconds(0);
-      return;
+      const resetTimer = window.setTimeout(() => setBackgroundRunElapsedSeconds(0), 0);
+      return () => window.clearTimeout(resetTimer);
     }
 
     const startedAt = new Date(activeBackgroundRunStartedAt).getTime();
     if (!Number.isFinite(startedAt)) {
-      setBackgroundRunElapsedSeconds(0);
-      return;
+      const resetTimer = window.setTimeout(() => setBackgroundRunElapsedSeconds(0), 0);
+      return () => window.clearTimeout(resetTimer);
     }
 
-    setBackgroundRunElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
-    const interval = window.setInterval(() => {
+    const updateElapsed = () => {
       setBackgroundRunElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
-    }, 1000);
+    };
+    const initialTimer = window.setTimeout(updateElapsed, 0);
+    const interval = window.setInterval(updateElapsed, 1000);
 
     return () => {
+      window.clearTimeout(initialTimer);
       window.clearInterval(interval);
     };
-  }, [activeBackgroundRunStartedAt, activeGenerationRun?.id, activePaperRun?.id, activeProgramRun?.id]);
+  }, [activeBackgroundRunStartedAt, activeGenerationRunId, activePaperRunId, activeProgramRunId]);
 
   useEffect(() => {
     if (busy) {
       return;
     }
 
-    setRequestTimeoutSeconds(getDefaultRequestTimeoutSeconds(activeSession?.autoResearchEnabled));
-  }, [activeSession?.autoResearchEnabled, busy]);
-
-  useEffect(() => {
-    if (!activeSession || activeSession.workflow.stage !== "user_scoring") {
-      setWorkflowScoreDrafts({});
-    } else {
-      setWorkflowScoreDrafts(
-        Object.fromEntries(
-          activeSession.workflow.ideas.map((idea) => [
-            idea.id,
-            {
-              novelty: idea.userScore?.scores.novelty?.toString() ?? "",
-              feasibility: idea.userScore?.scores.feasibility?.toString() ?? "",
-              researchValue: idea.userScore?.scores.researchValue?.toString() ?? "",
-            },
-          ]),
-        ),
-      );
-    }
-  }, [activeSession]);
+    const resetTimer = window.setTimeout(
+      () => setRequestTimeoutSeconds(getDefaultRequestTimeoutSeconds(configuredRequestTimeoutSeconds)),
+      0,
+    );
+    return () => window.clearTimeout(resetTimer);
+  }, [busy, configuredRequestTimeoutSeconds]);
 
   useEffect(() => {
     const messageList = messageListRef.current;
@@ -2533,10 +2511,10 @@ export default function App() {
       window.clearTimeout(timeout);
     };
   }, [
-    activeSession?.id,
-    activeSession?.messages.length,
-    activeSession?.messages[activeSession.messages.length - 1]?.id,
-    activeSession?.workflow.stage,
+    activeSessionId,
+    activeSessionMessageCount,
+    latestActiveMessageId,
+    activeSessionWorkflowStage,
   ]);
 
   const selectedModel = useMemo(
@@ -2549,19 +2527,6 @@ export default function App() {
   const pendingCommandCount =
     activeSession?.pendingCommands.filter((proposal) => proposal.status === "pending").length ?? 0;
   const pendingActionCount = pendingProposalCount + pendingCommandCount;
-  const workflowIdeas = useMemo(
-    () => [...(activeSession?.workflow.ideas ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
-    [activeSession],
-  );
-  const topWorkflowIdeas = useMemo(
-    () =>
-      workflowIdeas.filter((idea) => activeSession?.workflow.topIdeaIds.includes(idea.id)).slice(0, WORKFLOW_IDEA_CANDIDATE_TARGET),
-    [activeSession, workflowIdeas],
-  );
-  const selectedWorkflowIdea = useMemo(
-    () => workflowIdeas.find((idea) => idea.id === activeSession?.workflow.selectedIdeaId) ?? null,
-    [activeSession, workflowIdeas],
-  );
   const workflowPlans = useMemo(
     () => [...(activeSession?.workflow.plans ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
     [activeSession],
@@ -2575,6 +2540,10 @@ export default function App() {
     () => workflowPlans.find((plan) => plan.id === activeSession?.workflow.selectedPlanId) ?? null,
     [activeSession, workflowPlans],
   );
+  const workflowIdeaSelection = activeSession?.workflow.ideaSelectionContract;
+  const selectedWorkflowIdea = activeSession?.workflow.ideas.find(
+    (idea) => idea.id === activeSession.workflow.selectedIdeaId,
+  );
   const workflowDerivations = useMemo(
     () => [...(activeSession?.workflow.derivations ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
     [activeSession],
@@ -2582,14 +2551,6 @@ export default function App() {
   const topWorkflowDerivation = useMemo(
     () => workflowDerivations.find((entry) => entry.id === activeSession?.workflow.topDerivationId) ?? workflowDerivations[0] ?? null,
     [activeSession, workflowDerivations],
-  );
-  const workflowDataArtifacts = useMemo(
-    () => [...((activeSession?.workflow.dataArtifacts as ResearchDataArtifact[] | undefined) ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
-    [activeSession],
-  );
-  const topWorkflowData = useMemo(
-    () => workflowDataArtifacts.find((entry) => entry.id === activeSession?.workflow.topDataId) ?? workflowDataArtifacts[0] ?? null,
-    [activeSession, workflowDataArtifacts],
   );
   const workflowPrograms = useMemo(
     () => [...(activeSession?.workflow.programs ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
@@ -2599,167 +2560,42 @@ export default function App() {
     () => workflowPrograms.find((entry) => entry.id === activeSession?.workflow.topProgramId) ?? workflowPrograms[0] ?? null,
     [activeSession, workflowPrograms],
   );
-  const workflowPapers = useMemo(
-    () => [...(activeSession?.workflow.papers ?? [])].sort((left, right) => (left.rank ?? 99) - (right.rank ?? 99)),
-    [activeSession],
-  );
-  const topWorkflowPaper = useMemo(
-    () => workflowPapers.find((entry) => entry.id === activeSession?.workflow.topPaperId) ?? workflowPapers[0] ?? null,
-    [activeSession, workflowPapers],
-  );
-  const workflowQualityLedger = useMemo<WorkflowQualityLedgerEntry[]>(
-    () => (activeSession ? buildWorkflowQualityLedger(activeSession) : []),
-    [activeSession],
-  );
-  const compareEntries = useMemo<CompareEntry[]>(() => {
-    const withEmphasis = <T extends CompareEntry>(entries: T[]) =>
-      entries.map((entry, index) => ({
-        ...entry,
-        emphasis: index === 0 ? "Top option" : index === 1 ? "Strong alternative" : "Alternative",
-      }));
-
-    switch (compareDomain) {
-      case "ideas":
-        return withEmphasis(
-          topWorkflowIdeas.slice(0, WORKFLOW_IDEA_CANDIDATE_TARGET).map((idea) => ({
-            id: idea.id,
-            title: idea.title,
-            proposerLabel: idea.proposerLabel,
-            scoreLabel: formatIdeaScore(idea),
-            summary: idea.summary || "[no summary]",
-            details: [
-              idea.firstStep || "[no first step]",
-              idea.motivation || "[no motivation]",
-              idea.references[0]?.title || "[no references]",
-            ],
-            emphasis: "Alternative",
-          })),
-        );
-      case "plans":
-        return withEmphasis(
-          topWorkflowPlans.slice(0, 3).map((plan) => ({
-            id: plan.id,
-            title: plan.title,
-            proposerLabel: plan.proposerLabel,
-            scoreLabel: formatPlanScore(plan),
-            summary: plan.summary || "[no summary]",
-            details: [
-              plan.steps[0] || "[no first step]",
-              plan.checkpoints[0] || "[no checkpoint]",
-              plan.risks || "[no risks]",
-            ],
-            emphasis: "Alternative",
-          })),
-        );
-      case "derivations":
-        return withEmphasis(
-          workflowDerivations.slice(0, 3).map((derivation) => ({
-            id: derivation.id,
-            title: derivation.title,
-            proposerLabel: derivation.proposerLabel,
-            scoreLabel: formatDerivationScore(derivation),
-            summary: derivation.summary || "[no summary]",
-            details: [
-              derivation.checks[0] || "[no check]",
-              derivation.figurePlan[0] || "[no figure target]",
-            ],
-            emphasis: "Alternative",
-          })),
-        );
-      case "programs":
-        return withEmphasis(
-          workflowPrograms.slice(0, 3).map((program) => ({
-            id: program.id,
-            title: program.title,
-            proposerLabel: program.proposerLabel,
-            scoreLabel: formatProgramScore(program),
-            summary: program.summary || "[no summary]",
-            details: [
-              `Language: ${program.language || "python"}`,
-              program.outputs[0] || "[no output]",
-            ],
-            emphasis: "Alternative",
-          })),
-        );
-      case "papers":
-        return withEmphasis(
-          workflowPapers.slice(0, 3).map((paper) => ({
-            id: paper.id,
-            title: paper.title,
-            proposerLabel: paper.proposerLabel,
-            scoreLabel: formatPaperScore(paper),
-            summary: paper.abstract || "[no abstract]",
-            details: [paper.revisionNote || "[no revision note]"],
-            emphasis: "Alternative",
-          })),
-        );
-      default:
-        return [];
-    }
-  }, [compareDomain, topWorkflowIdeas, topWorkflowPlans, workflowDerivations, workflowPrograms, workflowPapers]);
-  const compareSummary = useMemo(
-    () => summarizeCompareEntries(compareDomain, compareEntries),
-    [compareDomain, compareEntries],
-  );
-  const currentWorkflowMilestoneIndex = useMemo(
-    () => (activeSession ? getWorkflowMilestoneIndex(activeSession) : -1),
-    [activeSession],
-  );
-  const primaryEarlyFlowDocument = useMemo(
-    () => getPrimaryEarlyFlowDocument(activeSession),
-    [activeSession],
-  );
-  const earlyFlowLiteratureSurveyPdfPath = useMemo(
-    () => buildEarlyFlowPdfPath(primaryEarlyFlowDocument, "literature"),
-    [primaryEarlyFlowDocument],
-  );
-  const ideaConfirmationPdfPath = useMemo(
-    () => primaryEarlyFlowDocument?.earlyFlow?.artifacts.ideaConfirmationPdf ?? "",
-    [primaryEarlyFlowDocument],
-  );
   const workflowIdeaReportPdfPath = activeSession?.workflow.ideaReportPath ?? "";
-  const ideaPdfPath = workflowIdeaReportPdfPath || ideaConfirmationPdfPath;
-  const earlyFlowResearchTargetContractPdfPath = useMemo(
-    () => buildEarlyFlowPdfPath(primaryEarlyFlowDocument, "contract"),
-    [primaryEarlyFlowDocument],
-  );
+  const ideaPdfPath = workflowIdeaReportPdfPath;
   const workflowResearchTargetContractPdfPath = activeSession?.workflow.researchTargetContractPath ?? "";
-  const researchTargetContractPdfPath = workflowResearchTargetContractPdfPath || earlyFlowResearchTargetContractPdfPath;
+  const researchTargetContractPdfPath = workflowResearchTargetContractPdfPath;
   const workflowClaimEvidenceContractPdfPath = activeSession?.workflow.claimEvidenceContractPath ?? "";
-  const workflowClaimEvidenceContractJsonPath = activeSession?.workflow.claimEvidenceContractJsonPath ?? "";
   const workflowDataNeedCheckPdfPath = activeSession?.workflow.dataNeedCheckPath ?? "";
-  const workflowDataNeedCheckJsonPath = activeSession?.workflow.dataNeedCheckJsonPath ?? "";
   const workflowDataContractPdfPath = activeSession?.workflow.dataContractPath ?? "";
   const workflowDataContractCsvPath = activeSession?.workflow.dataContractCsvPath ?? "";
   const workflowDataAutoAcquisitionPdfPath = activeSession?.workflow.dataAutoAcquisitionPath ?? "";
+  const workflowDataAutoAcquisitionRawManifestPath = activeSession?.workflow.dataAutoAcquisitionFetchManifestPath ?? "";
   const workflowDataUploadManifestJsonPath = activeSession?.workflow.dataUploadManifestPath ?? "";
   const workflowDataIntakeValidationPdfPath = activeSession?.workflow.dataIntakeValidationPath ?? "";
-  const workflowDataIntakeValidationJsonPath = activeSession?.workflow.dataIntakeValidationJsonPath ?? "";
   const workflowCalculationNeedCheckPdfPath = activeSession?.workflow.calculationNeedCheckPath ?? "";
   const workflowProgramPlanningHandoffPdfPath = activeSession?.workflow.programPlanningHandoffPath ?? "";
   const workflowProgramPlanPdfPath = activeSession?.workflow.programPlanPath ?? "";
   const workflowProgramDataPreparationPdfPath = activeSession?.workflow.programDataPreparationPath ?? "";
   const workflowProgramDataBindingManifestPath = activeSession?.workflow.programDataBindingManifestPath ?? "";
   const workflowComputationReviewPdfPath = activeSession?.workflow.computationReviewPath ?? "";
-  const workflowComputationReviewJsonPath = activeSession?.workflow.computationReviewJsonPath ?? "";
   const workflowEvidenceLedgerPdfPath = activeSession?.workflow.evidenceLedgerPath ?? "";
-  const workflowEvidenceLedgerJsonPath = activeSession?.workflow.evidenceLedgerJsonPath ?? "";
   const workflowClaimReconciliationPdfPath = activeSession?.workflow.claimReconciliationPath ?? "";
-  const workflowClaimReconciliationJsonPath = activeSession?.workflow.claimReconciliationJsonPath ?? "";
   const workflowManuscriptDraftPdfPath = activeSession?.workflow.manuscriptDraftPath ?? "";
   const workflowManuscriptDraftTexPath = activeSession?.workflow.manuscriptDraftTexPath ?? "";
-  const workflowManuscriptDraftJsonPath = activeSession?.workflow.manuscriptDraftJsonPath ?? "";
   const workflowManuscriptReviewPdfPath = activeSession?.workflow.manuscriptReviewPath ?? "";
-  const workflowManuscriptReviewJsonPath = activeSession?.workflow.manuscriptReviewJsonPath ?? "";
-  const workflowRepairRouterPdfPath = activeSession?.workflow.repairRouterPath ?? "";
-  const workflowRepairRouterJsonPath = activeSession?.workflow.repairRouterJsonPath ?? "";
   const workflowJournalFitReviewPdfPath = activeSession?.workflow.journalFitReviewPath ?? "";
-  const workflowJournalFitReviewJsonPath = activeSession?.workflow.journalFitReviewJsonPath ?? "";
   const workflowFinalReportPdfPath = activeSession?.workflow.finalReportPath ?? "";
-  const workflowFinalReportJsonPath = activeSession?.workflow.finalReportJsonPath ?? "";
   const workflowLiteratureSurveyPdfPath = activeSession?.workflow.literatureSurveyPdfPath ?? "";
-  const literatureSurveyPdfPath = workflowLiteratureSurveyPdfPath || earlyFlowLiteratureSurveyPdfPath;
-  const sourceFilePath = activeSession?.documents.find((document) => document.sourceTexPath)?.sourceTexPath ?? "";
+  const literatureSurveyPdfPath = workflowLiteratureSurveyPdfPath;
+  const sourceDocument =
+    activeSession?.documents.find((document) => Boolean(document.sourceTexPath)) ??
+    activeSession?.documents.find((document) => document.fileType === "source" && Boolean(document.filePath)) ??
+    activeSession?.documents.find((document) => Boolean(document.filePath || document.pdfPath));
+  const sourceFilePath =
+    sourceDocument?.sourceTexPath ??
+    sourceDocument?.filePath ??
+    sourceDocument?.pdfPath ??
+    "";
   const exportArtifact = activeSession?.workflow.exportArtifact ?? null;
   const topWorkflowProgramFilePath =
     topWorkflowProgram?.files?.find((file) => file.type === "python")?.path ??
@@ -2773,19 +2609,24 @@ export default function App() {
       : topWorkflowProgramFilePath);
   const workflowFiguresPath = getWorkflowProgramFigurePath(activeSession);
   const workflowFigurePaths = getWorkflowProgramFigurePaths(activeSession);
+  const workflowManuscriptFigureStems = getWorkflowManuscriptFigureStems(activeSession);
   const showExecutionControls =
+    v4RuntimeBusy ||
     busy ||
     Boolean(activeRequestId) ||
     requestStartedAt != null ||
     Boolean(activeGenerationRun) ||
     Boolean(activeProgramRun) ||
     Boolean(activePaperRun);
-  const executionElapsedSeconds = requestStartedAt != null ? requestElapsedSeconds : backgroundRunElapsedSeconds;
-  const showInlineElapsedTimer = sourceUploadStartedAt != null || showExecutionControls;
-  const inlineElapsedSeconds = sourceUploadStartedAt != null ? sourceUploadElapsedSeconds : executionElapsedSeconds;
+  const executionElapsedSeconds = v4RequestTiming?.elapsedSeconds ?? (requestStartedAt != null ? requestElapsedSeconds : backgroundRunElapsedSeconds);
+  const stageElapsed = projectLightweightStageTiming(isLightweightSession(activeSession) ? activeSession : null, v4Clock);
+  const showInlineElapsedTimer = sourceUploadStartedAt != null || Boolean(stageElapsed) || (originalWorkspaceProjectsEnabled() ? Boolean(v4RequestTiming) : showExecutionControls);
+  const inlineElapsedSeconds = sourceUploadStartedAt != null ? sourceUploadElapsedSeconds : stageElapsed?.elapsedSeconds ?? executionElapsedSeconds;
   const inlineElapsedLabel = sourceUploadStartedAt != null ? "Upload" : "Elapsed";
   const executionSummary =
-    requestStartedAt != null
+    v4RuntimeBusy
+      ? "The current operation is running. Stop interrupts it and keeps the project available to continue."
+      : requestStartedAt != null
       ? "A request is running. Stop cancels the active API request when it is still available on the server, and clears stale request state after a refresh."
       : activeProgramRun
         ? activeProgramRun.summary ||
@@ -2799,30 +2640,46 @@ export default function App() {
               ? "Paper revision is running in the background."
               : "Paper drafting is running in the background.")
           : "";
-  const liveProgramEvidence = activeProgramRun?.generatedFiles.length
-    ? activeProgramRun.generatedFiles
-    : topWorkflowProgram?.outputs ?? [];
+
+  async function persistAuthorsBeforeProjectChange(): Promise<boolean> {
+    if (!activeSession || !authorsDirtyRef.current) {
+      return true;
+    }
+    return Boolean(await persistAuthorDrafts(activeSession));
+  }
 
   async function handleCreateSession() {
+    if (creatingProject.current) return;
+    creatingProject.current = true;
     setBusy(true);
     setError("");
     try {
-      const session = await createSession(undefined, selectedModelId || undefined);
-      const nextSessions = await refreshSessions();
-      setSessions(nextSessions);
-      setActiveSession(session);
+      if (!(await persistAuthorsBeforeProjectChange())) {
+        return;
+      }
+      const created = await createSession(undefined, selectedModelId);
+      applyActiveSession(created, true);
+      if (isLightweightSession(created)) {
+        setSessions(current => [created, ...current.filter(item => item.id !== created.id)]
+          .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt)));
+        projectListRefreshPending.current = true;
+      } else {
+        setSessions(await refreshSessions());
+      }
+      setV4UploadFile(undefined); setV4Tools(null); setDraft("");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to create session.");
     } finally {
+      creatingProject.current = false;
       setBusy(false);
     }
   }
 
   async function refreshSessionsOrCreateFallback(preferredSession?: ResearchSession): Promise<{
     sessions: SessionSummary[];
-    activeSession: ResearchSession;
+    activeSession: ResearchSession | null;
   }> {
-    let nextSessions = await refreshSessions();
+    const nextSessions = await refreshSessions();
     if (preferredSession) {
       const preferredListed = nextSessions.some((session) => session.id === preferredSession.id);
       if (preferredListed) {
@@ -2834,17 +2691,27 @@ export default function App() {
       return { sessions: nextSessions, activeSession: await fetchSession(nextSessions[0].id) };
     }
 
-    const fallbackSession = await createSession(undefined, selectedModelId || undefined);
-    nextSessions = await refreshSessions();
-    return { sessions: nextSessions, activeSession: fallbackSession };
+    return { sessions: nextSessions, activeSession: null };
   }
 
   async function handleSelectSession(id: string) {
+    if (activeSession?.id === id) {
+      return;
+    }
     setBusy(true);
     setError("");
+    const epoch = ++navigationEpoch.current;
+    const previousId = activeProjectRef.current;
+    activeProjectRef.current = id;
     try {
-      setActiveSession(await fetchSession(id));
+      if (!(await persistAuthorsBeforeProjectChange())) {
+        if (navigationEpoch.current === epoch) activeProjectRef.current = previousId;
+        return;
+      }
+      const selected = await fetchSession(id);
+      if (navigationEpoch.current === epoch && activeProjectRef.current === id) applyActiveSession(selected);
     } catch (caught) {
+      if (navigationEpoch.current === epoch) activeProjectRef.current = previousId;
       setError(caught instanceof Error ? caught.message : "Failed to load session.");
     } finally {
       setBusy(false);
@@ -2852,13 +2719,19 @@ export default function App() {
   }
 
   async function handleDeleteSession(session: SessionSummary) {
-    if (!window.confirm(`Delete project "${session.title}"? This removes its chat history, PDFs, and sandbox files.`)) {
+    const recovery = originalWorkspaceLightweightEnabled() && isLightweightTaskId(session.id)
+      ? "Its complete task folder will be moved to the Windows Recycle Bin."
+      : "Its research history and files are preserved in a recoverable archive.";
+    if (!window.confirm(`Remove project "${session.title}" from this workspace? ${recovery} Active requests must be stopped first.`)) {
       return;
     }
 
     setBusy(true);
     setError("");
     try {
+      if (activeSession?.id === session.id && !(await persistAuthorsBeforeProjectChange())) {
+        return;
+      }
       await deleteSession(session.id);
       const nextState = await refreshSessionsOrCreateFallback();
       setSessions(nextState.sessions);
@@ -2868,7 +2741,7 @@ export default function App() {
       }
 
       if (activeSession?.id === session.id) {
-        setActiveSession(nextState.activeSession);
+        applyActiveSession(nextState.activeSession, true);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to delete project.");
@@ -2878,7 +2751,7 @@ export default function App() {
   }
 
   async function handleDeleteAllSessions() {
-    if (!sessions.length) {
+    if (!sessions.length && !originalWorkspaceLightweightEnabled()) {
       setDeleteAllConfirmArmed(false);
       return;
     }
@@ -2893,12 +2766,15 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
+      if (!(await persistAuthorsBeforeProjectChange())) {
+        return;
+      }
       const deletedResult = await deleteAllSessions();
       const nextState = await refreshSessionsOrCreateFallback(deletedResult.session);
       setSessions(nextState.sessions);
       cancelRenameSession();
       setDeleteAllConfirmArmed(false);
-      setActiveSession(nextState.activeSession);
+      applyActiveSession(nextState.activeSession, true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to delete all projects.");
     } finally {
@@ -2928,7 +2804,7 @@ export default function App() {
     try {
       const renamedSession = await updateSessionTitle(sessionId, nextTitle);
       if (activeSession?.id === sessionId) {
-        setActiveSession(renamedSession);
+        applyActiveSession(renamedSession);
       }
       setSessions(await refreshSessions());
       cancelRenameSession();
@@ -2960,7 +2836,7 @@ export default function App() {
       setRuntime(await fetchRuntime(true));
       if (activeSession) {
         const refreshed = await fetchSession(activeSession.id);
-        setActiveSession(refreshed);
+        applyActiveSession(refreshed);
       }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to save workspace.");
@@ -2982,43 +2858,66 @@ export default function App() {
   }
 
   function updateAuthorDraft(authorId: string, field: keyof Omit<AuthorProfile, "id">, value: string) {
-    setAuthorDrafts((current) =>
-      current.map((author) => (author.id === authorId ? { ...author, [field]: value } : author)),
+    const nextAuthors = authorDraftsRef.current.map((author) =>
+      author.id === authorId ? { ...author, [field]: value } : author,
     );
+    authorDraftsRef.current = nextAuthors;
+    setAuthorDrafts(nextAuthors);
+    if (activeSession) {
+      writeAuthorDraftBackup(activeSession.id, nextAuthors);
+    }
+    authorsDirtyRef.current = true;
     setAuthorsDirty(true);
+    setAuthorSaveStatus("");
   }
 
   function handleAddAuthor() {
-    setAuthorDrafts((current) => [...current, createEmptyAuthorProfile()]);
+    const nextAuthors = [...authorDraftsRef.current, createEmptyAuthorProfile()];
+    authorDraftsRef.current = nextAuthors;
+    setAuthorDrafts(nextAuthors);
+    if (activeSession) {
+      writeAuthorDraftBackup(activeSession.id, nextAuthors);
+    }
+    authorsDirtyRef.current = true;
     setAuthorsDirty(true);
+    setAuthorSaveStatus("");
   }
 
   function handleRemoveAuthor(authorId: string) {
-    setAuthorDrafts((current) => {
-      const next = current.filter((author) => author.id !== authorId);
-      return next.length ? next : [createEmptyAuthorProfile()];
-    });
+    const filtered = authorDraftsRef.current.filter((author) => author.id !== authorId);
+    const nextAuthors = filtered.length ? filtered : [createEmptyAuthorProfile()];
+    authorDraftsRef.current = nextAuthors;
+    setAuthorDrafts(nextAuthors);
+    if (activeSession) {
+      writeAuthorDraftBackup(activeSession.id, nextAuthors);
+    }
+    authorsDirtyRef.current = true;
     setAuthorsDirty(true);
+    setAuthorSaveStatus("");
   }
 
   function moveAuthor(authorId: string, direction: "up" | "down") {
-    setAuthorDrafts((current) => {
-      const index = current.findIndex((author) => author.id === authorId);
-      if (index < 0) {
-        return current;
-      }
+    const index = authorDraftsRef.current.findIndex((author) => author.id === authorId);
+    if (index < 0) {
+      return;
+    }
 
-      const targetIndex = direction === "up" ? index - 1 : index + 1;
-      if (targetIndex < 0 || targetIndex >= current.length) {
-        return current;
-      }
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= authorDraftsRef.current.length) {
+      return;
+    }
 
-      const next = [...current];
-      const [author] = next.splice(index, 1);
-      next.splice(targetIndex, 0, author);
-      return next;
-    });
+    const nextAuthors = [...authorDraftsRef.current];
+    const [author] = nextAuthors.splice(index, 1);
+    nextAuthors.splice(targetIndex, 0, author);
+    authorDraftsRef.current = nextAuthors;
+    setAuthorDrafts(nextAuthors);
+    if (activeSession) {
+      writeAuthorDraftBackup(activeSession.id, nextAuthors);
+    }
+    authorsDirtyRef.current = true;
     setAuthorsDirty(true);
+    setAuthorSaveStatus("");
   }
 
   async function persistAuthorDrafts(sessionOverride?: ResearchSession | null): Promise<ResearchSession | null> {
@@ -3027,22 +2926,67 @@ export default function App() {
       return null;
     }
 
-    const normalizedAuthors = authorDrafts.map((author) => ({
+    const formData = authorFormRef.current ? new FormData(authorFormRef.current) : null;
+    const readFormValue = (index: number, field: keyof Omit<AuthorProfile, "id">, fallback: string) => {
+      const value = formData?.get(`authors.${index}.${field}`);
+      return typeof value === "string" ? value : fallback;
+    };
+    const formAuthors = authorDraftsRef.current.map((author, index) => ({
       ...author,
-      name: author.name.trim(),
-      affiliation: author.affiliation.trim(),
-      address: author.address.trim(),
-      email: author.email.trim(),
-      orcid: author.orcid.trim(),
-      fund: author.fund.trim(),
+      name: readFormValue(index, "name", author.name).trim(),
+      affiliation: readFormValue(index, "affiliation", author.affiliation).trim(),
+      address: readFormValue(index, "address", author.address).trim(),
+      email: readFormValue(index, "email", author.email).trim(),
+      orcid: readFormValue(index, "orcid", author.orcid).trim(),
+      fund: readFormValue(index, "fund", author.fund).trim(),
     }));
+    const pendingDraft = readAuthorDraftBackup(session.id);
+    const normalizedAuthors = normalizeAuthorProfiles(
+      hasMeaningfulAuthorData(formAuthors)
+        ? formAuthors
+        : hasMeaningfulAuthorData(authorDraftsRef.current)
+          ? authorDraftsRef.current
+          : pendingDraft ?? formAuthors,
+    );
 
-    const nextSession = await updateSessionAuthors(session.id, normalizedAuthors);
-    setActiveSession(nextSession);
-    setSessions(await refreshSessions());
-    setAuthorDrafts(nextSession.authors);
-    setAuthorsDirty(false);
-    return nextSession;
+    if (!hasMeaningfulAuthorData(normalizedAuthors)) {
+      authorsDirtyRef.current = true;
+      setAuthorsDirty(true);
+      setAuthorSaveStatus("Nothing was saved because the author form was empty. Your draft was not replaced.");
+      return null;
+    }
+
+    authorDraftsRef.current = normalizedAuthors;
+    setAuthorDrafts(normalizedAuthors);
+    writeAuthorDraftBackup(session.id, normalizedAuthors);
+    setAuthorsSaving(true);
+    setAuthorSaveStatus("");
+    try {
+      const nextSession = await updateSessionAuthors(session.id, normalizedAuthors);
+      if (!authorProfilesMatch(normalizedAuthors, nextSession.authors)) {
+        throw new Error("The server did not return the same author information that was submitted.");
+      }
+      authorDraftSessionIdRef.current = nextSession.id;
+      applyActiveSession(nextSession);
+      setSessions(await refreshSessions());
+      authorDraftsRef.current = nextSession.authors;
+      setAuthorDrafts(nextSession.authors);
+      clearAuthorDraftBackup(session.id);
+      authorsDirtyRef.current = false;
+      setAuthorsDirty(false);
+      setAuthorSaveStatus("Saved");
+      return nextSession;
+    } catch (caught) {
+      authorDraftsRef.current = normalizedAuthors;
+      setAuthorDrafts(normalizedAuthors);
+      authorsDirtyRef.current = true;
+      setAuthorsDirty(true);
+      setError(caught instanceof Error ? caught.message : "Failed to save author information.");
+      setAuthorSaveStatus("Save failed; your entries are still in the form.");
+      return null;
+    } finally {
+      setAuthorsSaving(false);
+    }
   }
 
   async function getSessionForMutation(sessionOverride?: ResearchSession | null): Promise<ResearchSession | null> {
@@ -3051,26 +2995,10 @@ export default function App() {
       return null;
     }
 
-    return authorsDirty ? persistAuthorDrafts(session) : session;
+    return authorsDirtyRef.current || authorsDirty ? persistAuthorDrafts(session) : session;
   }
 
-  function updateWorkflowScoreDraft(
-    ideaId: string,
-    field: "novelty" | "feasibility" | "researchValue",
-    value: string,
-  ) {
-    setWorkflowScoreDrafts((current) => ({
-      ...current,
-      [ideaId]: {
-        novelty: current[ideaId]?.novelty ?? "",
-        feasibility: current[ideaId]?.feasibility ?? "",
-        researchValue: current[ideaId]?.researchValue ?? "",
-        [field]: value,
-      },
-    }));
-  }
-
-  function buildArtifactUrl(kind: "note" | "program" | "figures" | "tex" | "bib" | "pdf" | "source_digest_pdf" | "source_manifest_json" | "source_bibliography_bib" | "source_citation_keys_json" | "source_formula_ledger_pdf" | "derivation_pdf" | "derivation_review_pdf" | "derivation_review_json" | "derivation_addendum_pdf" | "derivation_addendum_json" | "literature_pdf" | "idea_report_pdf" | "novelty_context_check_pdf" | "research_target_contract_pdf" | "claim_evidence_contract_pdf" | "claim_evidence_contract_json" | "data_need_check_pdf" | "data_need_check_json" | "data_contract_pdf" | "data_contract_json" | "data_contract_csv" | "data_auto_acquisition_pdf" | "data_auto_acquisition_json" | "data_upload_manifest_json" | "data_intake_validation_pdf" | "data_intake_validation_json" | "calculation_need_check_pdf" | "calculation_need_check_json" | "program_planning_handoff_pdf" | "program_planning_handoff_json" | "program_plan_pdf" | "program_plan_json" | "program_data_preparation_pdf" | "program_data_preparation_json" | "program_data_binding_manifest_json" | "computation_review_pdf" | "computation_review_json" | "evidence_ledger_pdf" | "evidence_ledger_json" | "claim_reconciliation_pdf" | "claim_reconciliation_json" | "manuscript_draft_pdf" | "manuscript_draft_tex" | "manuscript_draft_json" | "manuscript_review_pdf" | "manuscript_review_json" | "repair_router_pdf" | "repair_router_json" | "journal_fit_review_pdf" | "journal_fit_review_json" | "final_report_pdf" | "final_report_json", download = false): string {
+  function buildArtifactUrl(kind: "note" | "program" | "figures" | "tex" | "bib" | "pdf" | "source_file" | "repair_packet_json" | "repair_receipt_json" | "source_digest_pdf" | "source_manifest_json" | "source_bibliography_bib" | "source_citation_keys_json" | "source_formula_ledger_pdf" | "derivation_pdf" | "derivation_plan_pdf" | "derivation_execution_pdf" | "derivation_review_pdf" | "derivation_review_json" | "derivation_addendum_pdf" | "derivation_addendum_json" | "literature_pdf" | "idea_report_pdf" | "novelty_context_check_pdf" | "research_target_contract_pdf" | "claim_evidence_contract_pdf" | "claim_evidence_contract_json" | "data_need_check_pdf" | "data_need_check_json" | "data_contract_pdf" | "data_contract_json" | "data_contract_csv" | "data_auto_acquisition_pdf" | "data_auto_acquisition_json" | "data_auto_acquisition_raw_manifest_json" | "data_upload_manifest_json" | "data_intake_validation_pdf" | "data_intake_validation_json" | "calculation_need_check_pdf" | "calculation_need_check_json" | "program_planning_handoff_pdf" | "program_planning_handoff_json" | "program_plan_pdf" | "program_plan_json" | "program_data_preparation_pdf" | "program_data_preparation_json" | "program_data_binding_manifest_json" | "computation_review_pdf" | "computation_review_json" | "evidence_ledger_pdf" | "evidence_ledger_json" | "claim_reconciliation_pdf" | "claim_reconciliation_json" | "manuscript_draft_pdf" | "manuscript_draft_tex" | "manuscript_draft_json" | "manuscript_review_pdf" | "manuscript_review_json" | "journal_fit_review_pdf" | "journal_fit_review_json" | "final_report_pdf" | "final_report_json", download = false): string {
     if (!activeSession) {
       return "#";
     }
@@ -3085,152 +3013,556 @@ export default function App() {
     return `/api/sessions/${activeSession.id}/workflow/artifacts/figures?file=${encodeURIComponent(figurePath)}`;
   }
 
-  type ArtifactActionItem = {
+  type ArtifactActionFile = {
     label: string;
     pathValue?: string;
     artifactKind?: Parameters<typeof buildArtifactUrl>[0];
     openHref?: string;
+  };
+
+  type ArtifactReviewIndicator = {
+    label: string;
+    tone: ArtifactReviewTone;
+  };
+
+  type ArtifactActionItem = {
+    label: string;
+    files: ArtifactActionFile[];
+    review?: ArtifactReviewIndicator;
     fallback?: string;
   };
 
-  const artifactActionItems: ArtifactActionItem[] = [
+  function buildArtifactReview(
+    label: string,
+    status: string | undefined,
+  ): ArtifactReviewIndicator | undefined {
+    if (!status?.trim()) {
+      return undefined;
+    }
+    return {
+      label: `${label}: ${humanizeArtifactStatus(status)}`,
+      tone: getArtifactReviewTone(status),
+    };
+  }
+
+  function combineArtifactReviews(
+    entries: Array<{ label: string; status?: string }>,
+  ): ArtifactReviewIndicator | undefined {
+    const availableEntries = entries.filter(
+      (entry): entry is { label: string; status: string } => Boolean(entry.status?.trim()),
+    );
+    if (!availableEntries.length) {
+      return undefined;
+    }
+    const tones = availableEntries.map((entry) => getArtifactReviewTone(entry.status));
+    const tone: ArtifactReviewTone = tones.includes("danger")
+      ? "danger"
+      : tones.includes("warning")
+        ? "warning"
+        : tones.includes("success")
+          ? "success"
+          : "neutral";
+    return {
+      label: availableEntries
+        .map((entry) => `${entry.label}: ${humanizeArtifactStatus(entry.status)}`)
+        .join(" · "),
+      tone,
+    };
+  }
+
+  const dataAcquisitionReview = buildArtifactReview(
+    "API acquisition",
+    activeSession?.workflow.dataAutoAcquisition?.status,
+  );
+  const dataIntakeReview = buildArtifactReview(
+    "API validation",
+    activeSession?.workflow.dataIntakeValidation?.status,
+  );
+  const computationReviewIndicator = combineArtifactReviews([
+    { label: "Computation Review", status: activeSession?.workflow.computationReview?.status },
+    { label: "Journal gate", status: activeSession?.workflow.computationReview?.journalLevelStatus },
+  ]);
+  const evidenceReviewIndicator = combineArtifactReviews([
+    { label: "Inventory", status: activeSession?.workflow.evidenceLedger?.status },
+    { label: "Claim decisions", status: activeSession?.workflow.claimReconciliation?.status },
+  ]);
+  const manuscriptReviewIndicator = combineArtifactReviews([
+    { label: "Manuscript Review", status: activeSession?.workflow.manuscriptReview?.status },
+    { label: "Journal gate", status: activeSession?.workflow.manuscriptReview?.journalLevelStatus },
+  ]);
+  const journalFitReviewIndicator = buildArtifactReview(
+    "API venue assessment",
+    activeSession?.workflow.journalFitReview?.status,
+  );
+  const finalReportIndicator = combineArtifactReviews([
+    { label: "Run", status: activeSession?.workflow.finalReport?.status },
+    { label: "Scientific level", status: activeSession?.workflow.finalReport?.achievedLevel },
+  ]);
+  const sourceDigestJsonRepairRounds =
+    activeSession?.workflow.sourceAuthorityJsonRepairRounds?.source_digest ?? 0;
+  const sourceFormulaLedgerJsonRepairRounds =
+    activeSession?.workflow.sourceAuthorityJsonRepairRounds?.source_formula_ledger ?? 0;
+  const sourceJsonResponseReceiptCount =
+    activeSession?.workflow.sourceAuthorityResponseReceipts?.length ?? 0;
+
+  const primaryArtifactActionItems: ArtifactActionItem[] = [
     {
       label: "Source File",
-      pathValue: sourceFilePath,
+      files: [
+        {
+          label: sourceDocument?.name ?? "Source",
+          pathValue: sourceFilePath,
+          artifactKind: sourceFilePath ? "source_file" : undefined,
+        },
+      ],
       fallback: "No arXiv TeX source found.",
     },
     {
       label: "Source Digest",
-      pathValue: activeSession?.workflow.sourceDigestPdfPath,
-      artifactKind: activeSession?.workflow.sourceDigestPdfPath ? "source_digest_pdf" : undefined,
-      fallback: "Not generated yet.",
-    },
-    {
-      label: "Source Manifest",
-      pathValue: activeSession?.workflow.sourceManifestPath,
-      artifactKind: activeSession?.workflow.sourceManifestPath ? "source_manifest_json" : undefined,
-      fallback: "Not generated yet.",
-    },
-    {
-      label: "Source Citation Keys",
-      pathValue: activeSession?.workflow.sourceCitationKeysPath,
-      artifactKind: activeSession?.workflow.sourceCitationKeysPath ? "source_citation_keys_json" : undefined,
-      fallback: "Not generated yet.",
-    },
-    {
-      label: "Source Bibliography",
-      pathValue: activeSession?.workflow.sourceBibliographyPath,
-      artifactKind: activeSession?.workflow.sourceBibliographyPath ? "source_bibliography_bib" : undefined,
+      files: [
+        {
+          label: "PDF",
+          pathValue: activeSession?.workflow.sourceDigestPdfPath,
+          artifactKind: activeSession?.workflow.sourceDigestPdfPath ? "source_digest_pdf" : undefined,
+        },
+      ],
       fallback: "Not generated yet.",
     },
     {
       label: "Source Formula Ledger",
-      pathValue: activeSession?.workflow.sourceFormulaLedgerPath,
-      artifactKind: activeSession?.workflow.sourceFormulaLedgerPath ? "source_formula_ledger_pdf" : undefined,
+      files: [
+        {
+          label: "PDF",
+          pathValue: activeSession?.workflow.sourceFormulaLedgerPath,
+          artifactKind: activeSession?.workflow.sourceFormulaLedgerPath ? "source_formula_ledger_pdf" : undefined,
+        },
+      ],
       fallback: "Not generated yet.",
     },
     {
-      label: "Literature Survey PDF",
-      pathValue: literatureSurveyPdfPath,
-      artifactKind: workflowLiteratureSurveyPdfPath ? "literature_pdf" : undefined,
-      openHref: workflowLiteratureSurveyPdfPath ? undefined : primaryEarlyFlowDocument?.earlyFlow?.artifacts.literatureSurveyPdf,
+      label: "Literature Survey",
+      files: [
+        {
+          label: "PDF",
+          pathValue: literatureSurveyPdfPath,
+          artifactKind: workflowLiteratureSurveyPdfPath ? "literature_pdf" : undefined,
+        },
+      ],
     },
     {
-      label: "Idea PDF",
-      pathValue: ideaPdfPath,
-      artifactKind: workflowIdeaReportPdfPath ? "idea_report_pdf" : undefined,
-      openHref: workflowIdeaReportPdfPath ? undefined : primaryEarlyFlowDocument?.earlyFlow?.artifacts.ideaConfirmationPdf,
+      label: "Idea Generation",
+      files: [
+        {
+          label: "PDF",
+          pathValue: ideaPdfPath,
+          artifactKind: workflowIdeaReportPdfPath ? "idea_report_pdf" : undefined,
+        },
+      ],
     },
     {
       label: "Novelty Context Check",
-      pathValue: activeSession?.workflow.noveltyContextCheckPath,
-      artifactKind: activeSession?.workflow.noveltyContextCheckPath ? "novelty_context_check_pdf" : undefined,
+      files: [
+        {
+          label: "PDF",
+          pathValue: activeSession?.workflow.noveltyContextCheckPath,
+          artifactKind: activeSession?.workflow.noveltyContextCheckPath ? "novelty_context_check_pdf" : undefined,
+        },
+      ],
       fallback: "Not generated yet.",
     },
     {
-      label: "Research Target Contract",
-      pathValue: researchTargetContractPdfPath,
-      artifactKind: workflowResearchTargetContractPdfPath ? "research_target_contract_pdf" : undefined,
-      openHref: workflowResearchTargetContractPdfPath ? undefined : primaryEarlyFlowDocument?.earlyFlow?.artifacts.researchTargetContractPdf,
+      label: "Research Contract",
+      files: [
+        {
+          label: "PDF",
+          // Both candidates default to "" when absent, so nullish coalescing would keep the
+          // empty string and hide the target-definition PDF until the claim-evidence
+          // contract exists. Fall back on falsiness, matching the artifactKind ladder below.
+          pathValue: workflowClaimEvidenceContractPdfPath || researchTargetContractPdfPath,
+          artifactKind: workflowClaimEvidenceContractPdfPath
+            ? "claim_evidence_contract_pdf"
+            : workflowResearchTargetContractPdfPath
+              ? "research_target_contract_pdf"
+              : undefined,
+        },
+      ],
     },
-    { label: "Claim-Evidence Contract", pathValue: workflowClaimEvidenceContractPdfPath, artifactKind: "claim_evidence_contract_pdf" },
-    { label: "Data-Need Check", pathValue: workflowDataNeedCheckPdfPath, artifactKind: "data_need_check_pdf" },
-    { label: "Data Contract", pathValue: workflowDataContractPdfPath, artifactKind: "data_contract_pdf" },
-    { label: "Data Return Index CSV", pathValue: workflowDataContractCsvPath, artifactKind: "data_contract_csv" },
-    { label: "Data Auto Acquisition", pathValue: workflowDataAutoAcquisitionPdfPath, artifactKind: "data_auto_acquisition_pdf" },
-    { label: "Data Upload Manifest", pathValue: workflowDataUploadManifestJsonPath, artifactKind: "data_upload_manifest_json" },
-    { label: "Data Intake Validation", pathValue: workflowDataIntakeValidationPdfPath, artifactKind: "data_intake_validation_pdf" },
-    { label: "Derivation PDF", pathValue: topWorkflowDerivation?.pdfPath ?? selectedWorkflowPlan?.pdfPath ?? topWorkflowPlans[0]?.pdfPath, artifactKind: "derivation_pdf" },
-    { label: "Theory Derivation Addendum", pathValue: activeSession?.workflow.derivationAddendumPath, artifactKind: "derivation_addendum_pdf" },
-    { label: "Derivation Review", pathValue: activeSession?.workflow.derivationReviewPath, artifactKind: "derivation_review_pdf" },
-    { label: "Calculation-Need Check", pathValue: workflowCalculationNeedCheckPdfPath, artifactKind: "calculation_need_check_pdf" },
-    { label: "Program Planning Handoff", pathValue: workflowProgramPlanningHandoffPdfPath, artifactKind: "program_planning_handoff_pdf" },
-    { label: "Programming Plan", pathValue: workflowProgramPlanPdfPath, artifactKind: "program_plan_pdf" },
-    { label: "Program Data Preparation", pathValue: workflowProgramDataPreparationPdfPath, artifactKind: "program_data_preparation_pdf" },
-    { label: "Data Binding Manifest", pathValue: workflowProgramDataBindingManifestPath, artifactKind: "program_data_binding_manifest_json" },
-    { label: "Program", pathValue: workflowProgramPath, artifactKind: "program", fallback: "Not generated yet." },
-    { label: "Computation Review", pathValue: workflowComputationReviewPdfPath, artifactKind: "computation_review_pdf" },
-    { label: "Evidence Ledger", pathValue: workflowEvidenceLedgerPdfPath, artifactKind: "evidence_ledger_pdf" },
-    { label: "Claim Reconciliation", pathValue: workflowClaimReconciliationPdfPath, artifactKind: "claim_reconciliation_pdf" },
-    { label: "Manuscript Draft", pathValue: workflowManuscriptDraftPdfPath, artifactKind: "manuscript_draft_pdf" },
-    { label: "Manuscript Review", pathValue: workflowManuscriptReviewPdfPath, artifactKind: "manuscript_review_pdf" },
-    { label: "Repair Router", pathValue: workflowRepairRouterPdfPath, artifactKind: "repair_router_pdf" },
-    { label: "Journal-Fit Review", pathValue: workflowJournalFitReviewPdfPath, artifactKind: "journal_fit_review_pdf" },
-    { label: "LaTeX Draft", pathValue: exportArtifact?.texPath, artifactKind: "tex", fallback: "Not exported yet." },
-    { label: "PDF Draft", pathValue: exportArtifact?.pdfPath, artifactKind: "pdf", fallback: "PDF not generated yet." },
-    { label: "Final Report", pathValue: workflowFinalReportPdfPath, artifactKind: "final_report_pdf" },
+    {
+      label: "Data-Need Check",
+      files: [{ label: "PDF", pathValue: workflowDataNeedCheckPdfPath, artifactKind: "data_need_check_pdf" }],
+    },
+    {
+      label: "Data Contract",
+      files: [{ label: "PDF", pathValue: workflowDataContractPdfPath, artifactKind: "data_contract_pdf" }],
+    },
+    {
+      label: "Data Auto Acquisition",
+      files: [{ label: "PDF", pathValue: workflowDataAutoAcquisitionPdfPath, artifactKind: "data_auto_acquisition_pdf" }],
+      review: dataAcquisitionReview,
+    },
+    {
+      label: "Data Intake Validation",
+      files: [{ label: "PDF", pathValue: workflowDataIntakeValidationPdfPath, artifactKind: "data_intake_validation_pdf" }],
+      review: dataIntakeReview,
+    },
+    {
+      label: "Derivation Plan",
+      files: [
+        {
+          label: "PDF",
+          // Same fallback hazard: a plan record present but carrying an empty pdfPath would
+          // otherwise suppress the first available plan PDF.
+          pathValue: selectedWorkflowPlan?.pdfPath || topWorkflowPlans[0]?.pdfPath,
+          artifactKind: "derivation_plan_pdf",
+        },
+      ],
+    },
+    {
+      label: "Derivation Execution",
+      files: [{ label: "PDF", pathValue: topWorkflowDerivation?.pdfPath, artifactKind: "derivation_execution_pdf" }],
+    },
+    {
+      label: "Derivation Review",
+      files: [
+        { label: "Review PDF", pathValue: activeSession?.workflow.derivationReviewPath, artifactKind: "derivation_review_pdf" },
+        {
+          label: "Theory Addendum PDF",
+          pathValue: activeSession?.workflow.derivationAddendumPath,
+          artifactKind: "derivation_addendum_pdf",
+        },
+      ],
+    },
+    {
+      label: "Calculation-Need Check",
+      files: [{ label: "PDF", pathValue: workflowCalculationNeedCheckPdfPath, artifactKind: "calculation_need_check_pdf" }],
+    },
+    {
+      label: "Programming Plan",
+      files: [{ label: "PDF", pathValue: workflowProgramPlanPdfPath, artifactKind: "program_plan_pdf" }],
+    },
+    {
+      label: "Program Data Preparation",
+      files: [
+        {
+          label: "PDF",
+          pathValue: workflowProgramDataPreparationPdfPath,
+          artifactKind: "program_data_preparation_pdf",
+        },
+      ],
+    },
+    {
+      label: "Program",
+      files: [{ label: "Python package", pathValue: workflowProgramPath, artifactKind: "program" }],
+      review: computationReviewIndicator,
+      fallback: "Not generated yet.",
+    },
+    {
+      label: "Computation Review",
+      files: [{ label: "PDF", pathValue: workflowComputationReviewPdfPath, artifactKind: "computation_review_pdf" }],
+      review: computationReviewIndicator,
+    },
+    {
+      label: "Evidence Synthesis",
+      files: [
+        { label: "Inventory PDF", pathValue: workflowEvidenceLedgerPdfPath, artifactKind: "evidence_ledger_pdf" },
+        {
+          label: "Claim Decisions PDF",
+          pathValue: workflowClaimReconciliationPdfPath,
+          artifactKind: "claim_reconciliation_pdf",
+        },
+      ],
+      review: evidenceReviewIndicator,
+    },
+    {
+      label: "Manuscript Draft",
+      files: [
+        { label: "PDF", pathValue: workflowManuscriptDraftPdfPath, artifactKind: "manuscript_draft_pdf" },
+        { label: "LaTeX", pathValue: workflowManuscriptDraftTexPath, artifactKind: "manuscript_draft_tex" },
+      ],
+      review: manuscriptReviewIndicator,
+      fallback: "Not generated yet.",
+    },
+    {
+      label: "Manuscript Review",
+      files: [{ label: "PDF", pathValue: workflowManuscriptReviewPdfPath, artifactKind: "manuscript_review_pdf" }],
+      review: manuscriptReviewIndicator,
+    },
+    {
+      label: "Journal-Fit Review",
+      files: [{ label: "PDF", pathValue: workflowJournalFitReviewPdfPath, artifactKind: "journal_fit_review_pdf" }],
+      review: journalFitReviewIndicator,
+    },
+    {
+      label: "Final Report",
+      files: [{ label: "PDF", pathValue: workflowFinalReportPdfPath, artifactKind: "final_report_pdf" }],
+      review: finalReportIndicator,
+    },
   ];
-  const generatedArtifactActionCount =
-    artifactActionItems.filter((item) => Boolean(item.pathValue)).length + workflowFigurePaths.length;
+
+  const supportingArtifactActionItems: ArtifactActionItem[] = [
+    {
+      label: "Source Support Files",
+      files: [
+        {
+          label: "Source Manifest JSON",
+          pathValue: activeSession?.workflow.sourceManifestPath,
+          artifactKind: "source_manifest_json",
+        },
+        {
+          label: "Citation Keys JSON",
+          pathValue: activeSession?.workflow.sourceCitationKeysPath,
+          artifactKind: "source_citation_keys_json",
+        },
+        {
+          label: "Bibliography BibTeX",
+          pathValue: activeSession?.workflow.sourceBibliographyPath,
+          artifactKind: "source_bibliography_bib",
+        },
+      ],
+    },
+    {
+      label: "Data Support Files",
+      files: [
+        { label: "Return Index CSV", pathValue: workflowDataContractCsvPath, artifactKind: "data_contract_csv" },
+        {
+          label: "Raw Data Manifest JSON",
+          pathValue: workflowDataAutoAcquisitionRawManifestPath,
+          artifactKind: "data_auto_acquisition_raw_manifest_json",
+        },
+        {
+          label: "Upload Manifest JSON",
+          pathValue: workflowDataUploadManifestJsonPath,
+          artifactKind: "data_upload_manifest_json",
+        },
+      ],
+    },
+    {
+      label: "Program Support Files",
+      files: [
+        {
+          label: "Planning Handoff PDF",
+          pathValue: workflowProgramPlanningHandoffPdfPath,
+          artifactKind: "program_planning_handoff_pdf",
+        },
+        {
+          label: "Data Binding Manifest JSON",
+          pathValue: workflowProgramDataBindingManifestPath,
+          artifactKind: "program_data_binding_manifest_json",
+        },
+      ],
+    },
+  ];
+
+  const activeRepairArtifactItems: ArtifactActionItem[] = [
+    {
+      label: "Active Repair",
+      files: [
+        {
+          label: "Repair Packet JSON",
+          pathValue: activeSession?.workflow.activeRepairPacketPath,
+          artifactKind: "repair_packet_json",
+        },
+        {
+          label: "Repair Receipt JSON",
+          pathValue: activeSession?.workflow.activeRepairReceiptPath,
+          artifactKind: "repair_receipt_json",
+        },
+      ],
+    },
+  ];
+
+  const hasArtifactFiles = (item: ArtifactActionItem): boolean =>
+    item.files.some((file) => Boolean(file.pathValue));
+  // A closed no-target record has no current downstream scientific authority.
+  // Historical files remain on disk, but must not appear as this closure's results.
+  const currentArtifactItems = (items: ArtifactActionItem[]): ArtifactActionItem[] => items.map((item) => ({
+    ...item,
+    files: item.files.filter((file) => candidateNoveltyArtifactIsCurrent(activeSession?.workflow, file.artifactKind)),
+  })).filter(hasArtifactFiles);
+  const visiblePrimaryArtifactItems = currentArtifactItems(primaryArtifactActionItems);
+  const visibleSupportingArtifactItems = currentArtifactItems(supportingArtifactActionItems);
+  const visibleActiveRepairArtifactItems = currentArtifactItems(activeRepairArtifactItems);
+  const displayedWorkflowFigurePaths = activeSession?.workflow.candidateNoveltyClosure?.status === "closed"
+    ? []
+    : workflowFigurePaths.length
+    ? workflowFigurePaths
+    : workflowFiguresPath
+      ? [workflowFiguresPath]
+      : [];
+  const countArtifactFiles = (items: ArtifactActionItem[]): number =>
+    items.reduce(
+      (count, item) => count + item.files.filter((file) => Boolean(file.pathValue)).length,
+      0,
+    );
+  const generatedArtifactFileCount =
+    countArtifactFiles(visiblePrimaryArtifactItems) +
+    countArtifactFiles(visibleSupportingArtifactItems) +
+    countArtifactFiles(visibleActiveRepairArtifactItems) +
+    displayedWorkflowFigurePaths.length;
 
   function renderArtifactActionCard(item: ArtifactActionItem) {
-    const pathValue = item.pathValue ?? "";
-    const figureHref = pathValue && isProgramGeneratedFigurePath(pathValue) ? buildFigureArtifactUrl(pathValue) : "";
-    const openHref = pathValue ? (item.artifactKind ? buildArtifactUrl(item.artifactKind) : item.openHref ?? figureHref) : "";
+    const availableFiles = item.files.filter(
+      (file): file is ArtifactActionFile & { pathValue: string } => Boolean(file.pathValue),
+    );
 
     return (
       <article className="workflow-action-card" key={item.label}>
-        <strong>{item.label}</strong>
-        <p className="muted workflow-artifact-status">
-          {pathValue ? "Generated" : item.fallback ?? "Not generated yet."}
-        </p>
-        <div className="workflow-action-row">
-          <button type="button" className="ghost" disabled={!pathValue} onClick={() => void copyToClipboard(pathValue)}>
-            Copy Path
-          </button>
-          {openHref ? (
-            <a className="button-link ghost" href={openHref} target="_blank" rel="noreferrer">
-              Open
-            </a>
+        <div className="workflow-artifact-card-head">
+          <strong>{item.label}</strong>
+          {item.review ? (
+            <span className={`workflow-artifact-review ${item.review.tone}`}>
+              {item.review.label}
+            </span>
           ) : null}
+        </div>
+        <p className="muted workflow-artifact-status">
+          {availableFiles.length
+            ? `${availableFiles.length} generated file${availableFiles.length === 1 ? "" : "s"}`
+            : item.fallback ?? "Not generated yet."}
+        </p>
+        <div className="workflow-artifact-file-list">
+          {availableFiles.map((file) => {
+            const figureHref = isProgramGeneratedFigurePath(file.pathValue)
+              ? buildFigureArtifactUrl(file.pathValue)
+              : "";
+            const openHref = file.artifactKind
+              ? buildArtifactUrl(file.artifactKind)
+              : file.openHref ?? figureHref;
+            return (
+              <div className="workflow-artifact-file-row" key={`${item.label}-${file.label}`}>
+                <span className="workflow-artifact-file-label" title={file.label}>
+                  {file.label}
+                </span>
+                <div className="workflow-action-row">
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() =>
+                      void copyToClipboard(
+                        resolveLocalArtifactPath(activeSession?.workspacePath, file.pathValue),
+                      )
+                    }
+                  >
+                    Copy Path
+                  </button>
+                  {openHref ? (
+                    <a className="button-link ghost" href={openHref} target="_blank" rel="noreferrer">
+                      Open
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </article>
     );
   }
 
   function renderFigureActionsCard() {
-    const figureRows = workflowFigurePaths.length
-      ? workflowFigurePaths
-      : workflowFiguresPath
-        ? [workflowFiguresPath]
-        : [];
+    const figureRows = displayedWorkflowFigurePaths;
+    const dispositionByStem = new Map(
+      (activeSession?.workflow.manuscriptFigureDisposition ?? []).map((entry) => {
+        const figureName = entry.file.split(/[\\/]/).filter(Boolean).pop() ?? "";
+        return [figureName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase(), entry] as const;
+      }),
+    );
+    const classifiedRows = figureRows.map((figurePath) => {
+      const figureName = figurePath.split(/[\\/]/).filter(Boolean).pop() ?? "figure.pdf";
+      const figureStem = figureName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase();
+      const apiDisposition = dispositionByStem.get(figureStem);
+      const usedInManuscript = workflowManuscriptFigureStems.has(figureStem);
+      const category =
+        usedInManuscript
+          ? "manuscript"
+          : apiDisposition?.disposition === "supplemental"
+            ? "supplemental"
+            : apiDisposition?.disposition === "omitted"
+              ? "omitted"
+              : "unclassified";
+      const mechanicalWarning =
+        usedInManuscript && apiDisposition?.disposition === "omitted"
+          ? "Mechanical mismatch: this file is referenced by the manuscript but the API disposition marks it omitted."
+          : !usedInManuscript && apiDisposition?.disposition === "main_text"
+            ? "Mechanical mismatch: the API disposition marks this file for the main text, but the manuscript does not reference it."
+            : "";
+      return {
+        figurePath,
+        figureName,
+        usedInManuscript,
+        category,
+        rationale: mechanicalWarning || apiDisposition?.rationale || "",
+      };
+    });
+    const manuscriptFigureOrder = new Map(
+      (activeSession?.workflow.manuscriptFigurePaths ?? []).map((figurePath, index) => {
+        const figureName = figurePath.split(/[\\/]/).filter(Boolean).pop() ?? "";
+        return [figureName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase(), index];
+      }),
+    );
+    const usedRows = classifiedRows
+      .filter((row) => row.category === "manuscript")
+      .sort((left, right) => {
+        const leftStem = left.figureName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase();
+        const rightStem = right.figureName.replace(/\.(?:pdf|png|jpe?g)$/i, "").toLowerCase();
+        return (manuscriptFigureOrder.get(leftStem) ?? Number.MAX_SAFE_INTEGER) -
+          (manuscriptFigureOrder.get(rightStem) ?? Number.MAX_SAFE_INTEGER);
+      });
+    const supplementalRows = classifiedRows.filter((row) => row.category === "supplemental");
+    const omittedRows = classifiedRows.filter((row) => row.category === "omitted");
+    const unclassifiedRows = classifiedRows.filter((row) => row.category === "unclassified");
+    const orderedRows = [...usedRows, ...supplementalRows, ...omittedRows, ...unclassifiedRows];
 
     return (
       <article className="workflow-action-card workflow-figure-action-card" key="workflow-figures">
-        <strong>Figures</strong>
+        <div className="workflow-artifact-card-head">
+          <strong>Figures</strong>
+          {computationReviewIndicator ? (
+            <span className={`workflow-artifact-review ${computationReviewIndicator.tone}`}>
+              {computationReviewIndicator.label}
+            </span>
+          ) : null}
+        </div>
         <p className="muted workflow-artifact-status">
-          {figureRows.length ? `${figureRows.length} generated PDF figure${figureRows.length > 1 ? "s" : ""}` : "No program-generated figure yet."}
+          {figureRows.length
+            ? `${figureRows.length} generated · ${usedRows.length} manuscript · ${supplementalRows.length} supplemental · ${omittedRows.length} omitted · ${unclassifiedRows.length} unclassified`
+            : "No program-generated figure yet."}
         </p>
-        {figureRows.length ? (
+        {orderedRows.length ? (
           <div className="workflow-figure-action-list">
-            {figureRows.map((figurePath, index) => {
-              const figureName = figurePath.split(/[\\/]/).filter(Boolean).pop() ?? `figure-${index + 1}.pdf`;
-              const openHref = buildFigureArtifactUrl(figurePath);
+            {orderedRows.map((row, index) => {
+              const usedIndex = usedRows.findIndex((candidate) => candidate.figurePath === row.figurePath);
+              const supplementalIndex = supplementalRows.findIndex((candidate) => candidate.figurePath === row.figurePath);
+              const omittedIndex = omittedRows.findIndex((candidate) => candidate.figurePath === row.figurePath);
+              const unclassifiedIndex = unclassifiedRows.findIndex((candidate) => candidate.figurePath === row.figurePath);
+              const openHref = buildFigureArtifactUrl(row.figurePath);
+              const label =
+                row.category === "manuscript"
+                  ? `Used in manuscript ${usedIndex + 1}: ${row.figureName}`
+                  : row.category === "supplemental"
+                    ? `Supplemental figure ${supplementalIndex + 1}: ${row.figureName}`
+                    : row.category === "omitted"
+                      ? `Omitted from manuscript ${omittedIndex + 1}: ${row.figureName}`
+                      : `Unclassified generated figure ${unclassifiedIndex + 1}: ${row.figureName}`;
               return (
-                <div className="workflow-figure-action-row" key={`${figurePath}-${index}`}>
-                  <span className="workflow-figure-action-name">{`Figure ${index + 1}: ${figureName}`}</span>
+                <div className="workflow-figure-action-row" key={`${row.figurePath}-${index}`}>
+                  <div className="workflow-figure-action-copy">
+                    <span className="workflow-figure-action-name">{label}</span>
+                    {row.rationale ? (
+                      <details className="workflow-figure-action-rationale">
+                        <summary>Reason</summary>
+                        <p>{row.rationale}</p>
+                      </details>
+                    ) : null}
+                  </div>
                   <div className="workflow-figure-action-buttons">
-                    <button type="button" className="ghost" onClick={() => void copyToClipboard(figurePath)}>
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() =>
+                        void copyToClipboard(resolveLocalArtifactPath(activeSession?.workspacePath, row.figurePath))
+                      }
+                    >
                       Copy Path
                     </button>
                     <a className="button-link ghost" href={openHref} target="_blank" rel="noreferrer">
@@ -3258,215 +3590,22 @@ export default function App() {
     }
   }
 
-  async function handleConfirmWorkflowTopic() {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await advanceResearchWorkflow(sessionForMutation.id, {
-        content: "__workflow_confirm_topic__",
-        modelIds: selectedChairAiModelIds,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to confirm potential directions.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleWorkflowScoringChoice(participate: boolean) {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await setWorkflowUserScoringPreference(sessionForMutation.id, {
-        participate,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to update workflow scoring choice.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSubmitWorkflowScores() {
-    if (!activeSession) {
-      return;
-    }
-
-    const scores = workflowIdeas.map((idea) => {
-      const draftScore = workflowScoreDrafts[idea.id];
-      return {
-        ideaId: idea.id,
-        novelty: Number(draftScore?.novelty ?? 0),
-        feasibility: Number(draftScore?.feasibility ?? 0),
-        researchValue: Number(draftScore?.researchValue ?? 0),
-      };
-    });
-
-    const invalid = scores.find(
-      (score) =>
-        !Number.isFinite(score.novelty) ||
-        !Number.isFinite(score.feasibility) ||
-        !Number.isFinite(score.researchValue) ||
-        score.novelty < 0 ||
-        score.novelty > 100 ||
-        score.feasibility < 0 ||
-        score.feasibility > 100 ||
-        score.researchValue < 0 ||
-        score.researchValue > 100,
-    );
-
-    if (invalid) {
-      setError("Please enter 0-100 for Innovation, Feasibility, and Research Value for every idea.");
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await submitWorkflowUserScores(sessionForMutation.id, {
-        chairAiModelId: selectedModelId,
-        scores,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to submit user scores.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSelectWorkflowIdea(ideaId: string) {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await selectWorkflowIdea(sessionForMutation.id, {
-        ideaId,
-        modelIds: selectedChairAiModelIds,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to select workflow idea.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleWorkflowPlanFeedbackChoice(participate: boolean) {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await setWorkflowPlanFeedbackPreference(sessionForMutation.id, {
-        participate,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to update plan feedback choice.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSelectWorkflowPlan(planId: string) {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await selectWorkflowPlan(sessionForMutation.id, {
-        planId,
-        modelIds: selectedChairAiModelIds,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to select workflow plan.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleWorkflowDerivationFeedbackChoice(participate: boolean) {
-    if (!activeSession) {
-      return;
-    }
-
-    setBusy(true);
-    setError("");
-    try {
-      const sessionForMutation = await getSessionForMutation(activeSession);
-      if (!sessionForMutation) {
-        return;
-      }
-      const nextSession = await setWorkflowDerivationFeedbackPreference(sessionForMutation.id, {
-        participate,
-        modelIds: selectedChairAiModelIds,
-        chairAiModelId: selectedModelId,
-      });
-      setActiveSession(nextSession);
-      setSessions(await refreshSessions());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to update derivation feedback choice.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleSetAutoResearch(autoResearchEnabled: boolean) {
-    if (!activeSession || activeSession.autoResearchEnabled === autoResearchEnabled) {
+    if (!activeSession || (!autoResearchEnabled && !activeSession.autoResearchEnabled && !lightweightAutoOffUnsaved(activeSession))) {
+      return;
+    }
+    if (originalWorkspaceLegacyReadOnly(activeSession.id)) { setError(LEGACY_READ_ONLY_HINT); return; }
+    if (originalWorkspaceProjectsEnabled()) {
+      const refusal = autoResearchEnabled && isLightweightSession(activeSession) && lightweightStartSourceRefusal(activeSession);
+      if (refusal) { setError(refusal); return; }
+      setBusy(true); setError("");
+      try {
+        const saved = autoResearchEnabled ? await getSessionForMutation(activeSession) : activeSession;
+        if (!saved) return;
+        const next = await v4WorkspaceAction(saved.id, "auto", { enabled: autoResearchEnabled, ...(selectedModelId ? { modelId: selectedModelId } : {}) });
+        applyActiveSession(next); setSessions(await refreshSessions());
+      } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
+      finally { setBusy(false); }
       return;
     }
 
@@ -3476,11 +3615,9 @@ export default function App() {
     setError("");
     let nextTimeoutAutoResearchEnabled = autoResearchEnabled;
     try {
-      const nextSession = await updateSessionAutoResearch(
-        activeSession.id,
-        autoResearchEnabled,
-        requestRun?.controller.signal,
-      );
+      const nextSession = autoResearchEnabled
+        ? await resumeSessionAutoResearch(activeSession.id, requestRun?.controller.signal)
+        : await updateSessionAutoResearch(activeSession.id, false, requestRun?.controller.signal);
       const visibleSession = autoResearchEnabled
         ? await new Promise<ResearchSession>((resolve) => {
             window.setTimeout(() => {
@@ -3489,7 +3626,7 @@ export default function App() {
           })
         : nextSession;
       nextTimeoutAutoResearchEnabled = visibleSession.autoResearchEnabled;
-      setActiveSession(visibleSession);
+      applyActiveSession(visibleSession);
       setSessions(await refreshSessions());
     } catch (caught) {
       setError(
@@ -3508,11 +3645,12 @@ export default function App() {
   }
 
   function beginRequestRun(autoResearchEnabled = activeSession?.autoResearchEnabled) {
+    void autoResearchEnabled;
     requestAbortRef.current?.abort();
     const controller = new AbortController();
     const requestId = window.crypto.randomUUID();
-    const timeoutSeconds = getDefaultRequestTimeoutSeconds(autoResearchEnabled);
-    const startedAt = Date.now();
+    const timeoutSeconds = getDefaultRequestTimeoutSeconds(configuredRequestTimeoutSeconds);
+    const startedAt = new Date().getTime();
     requestAbortRef.current = controller;
     setActiveRequestId(requestId);
     setRequestTimeoutSeconds(timeoutSeconds);
@@ -3528,13 +3666,27 @@ export default function App() {
   function finishRequestRun(nextAutoResearchEnabled = activeSession?.autoResearchEnabled) {
     requestAbortRef.current = null;
     setActiveRequestId("");
-    setRequestTimeoutSeconds(getDefaultRequestTimeoutSeconds(nextAutoResearchEnabled));
+    void nextAutoResearchEnabled;
+    setRequestTimeoutSeconds(getDefaultRequestTimeoutSeconds(configuredRequestTimeoutSeconds));
     setRequestStartedAt(null);
     setRequestElapsedSeconds(0);
     window.localStorage.removeItem(ACTIVE_REQUEST_STORAGE_KEY);
   }
 
   async function handleStopRequest() {
+    if (activeSession && originalWorkspaceProjectsEnabled()) {
+      if (v4InterruptLock.current) return;
+      v4InterruptLock.current = true;
+      try {
+        // Preserve the original Stop-request meaning, never the v4 terminal Stop command.
+        const next = await v4WorkspaceAction(activeSession.id, isLightweightSession(activeSession) ? "cancel" : "pause");
+        applyActiveSession(next); setSessions(await refreshSessions());
+        setError(isLightweightSession(next) ? lightweightStopNotice(next) : "Request stopped.");
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Could not confirm that the request stopped.");
+      } finally { v4InterruptLock.current = false; }
+      return;
+    }
     if (activeRequestId) {
       try {
         await stopActiveRequest(activeRequestId);
@@ -3553,7 +3705,7 @@ export default function App() {
       if (activeSession) {
         try {
           const refreshed = await fetchSession(activeSession.id);
-          setActiveSession(refreshed);
+          applyActiveSession(refreshed);
           setSessions(await refreshSessions());
           setError("No active background run was found; refreshed the workflow state.");
         } catch (caught) {
@@ -3570,7 +3722,7 @@ export default function App() {
         : activeProgramRun
           ? await stopWorkflowProgramRun(activeSession.id)
           : await stopWorkflowPaperRun(activeSession.id);
-      setActiveSession(nextSession);
+      applyActiveSession(nextSession);
       setSessions(await refreshSessions());
       setError(
         activeGenerationRun
@@ -3602,6 +3754,18 @@ export default function App() {
   }
 
   async function handleExtendRequest(additionalSeconds: number) {
+    if (activeSession && originalWorkspaceProjectsEnabled()) {
+      if (!v4RequestTiming || v4RequestTiming.expired || v4ExtensionLock.current) return;
+      v4ExtensionLock.current = true; setV4ExtensionBusy(true); setError("");
+      try {
+        const next = await (v4RequestTiming.kind === "program_execution" ? extendV4WorkspaceExecution : extendV4WorkspaceRequest)(activeSession.id, v4RequestTiming.attemptId, additionalSeconds);
+        applyActiveSession(next);
+      } catch (caught) {
+        setError(`${caught instanceof Error ? caught.message : String(caught)} The displayed deadline was not increased locally.`);
+        try { applyActiveSession(await fetchV4OriginalSession(activeSession.id)); } catch { /* Keep the last verified snapshot. */ }
+      } finally { v4ExtensionLock.current = false; setV4ExtensionBusy(false); }
+      return;
+    }
     if (activeRequestId) {
       setRequestTimeoutSeconds((current) => current + additionalSeconds);
 
@@ -3609,40 +3773,73 @@ export default function App() {
         const nextBudget = await extendActiveRequest(activeRequestId, additionalSeconds);
         setRequestTimeoutSeconds(nextBudget.timeoutSeconds);
       } catch (caught) {
-        const fallbackTimeoutSeconds = getDefaultRequestTimeoutSeconds(activeSession?.autoResearchEnabled);
+        const fallbackTimeoutSeconds = getDefaultRequestTimeoutSeconds(configuredRequestTimeoutSeconds);
         setRequestTimeoutSeconds((current) => Math.max(fallbackTimeoutSeconds, current - additionalSeconds));
         setError(caught instanceof Error ? caught.message : "Failed to extend the request timer.");
       }
       return;
     }
 
-    if (!activeSession || !activeProgramRun) {
+    if (!activeSession || (!activeProgramRun && !activeGenerationRun && !activePaperRun)) {
       return;
     }
 
+    const sessionId = activeSession.id;
+    // Optimistically bump the active background run's budget so the countdown reflects it immediately.
     setActiveSession((current) => {
-      if (!current || current.id !== activeSession.id || current.workflow.programRun?.id !== activeProgramRun.id) {
+      if (!current || current.id !== sessionId) {
         return current;
       }
-
-      return {
-        ...current,
-        workflow: {
-          ...current.workflow,
-          programRun: {
-            ...current.workflow.programRun,
-            timeoutSeconds: current.workflow.programRun.timeoutSeconds + additionalSeconds,
+      const workflow = current.workflow;
+      if (activeProgramRun && workflow.programRun?.id === activeProgramRun.id) {
+        return {
+          ...current,
+          workflow: {
+            ...workflow,
+            programRun: {
+              ...workflow.programRun,
+              timeoutSeconds: (workflow.programRun.timeoutSeconds ?? DEFAULT_REQUEST_TIMEOUT_SECONDS) + additionalSeconds,
+            },
           },
-        },
-      };
+        };
+      }
+      if (activeGenerationRun && workflow.generationRun?.id === activeGenerationRun.id) {
+        return {
+          ...current,
+          workflow: {
+            ...workflow,
+            generationRun: {
+              ...workflow.generationRun,
+              timeoutSeconds: (workflow.generationRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) + additionalSeconds,
+            },
+          },
+        };
+      }
+      if (activePaperRun && workflow.paperRun?.id === activePaperRun.id) {
+        return {
+          ...current,
+          workflow: {
+            ...workflow,
+            paperRun: {
+              ...workflow.paperRun,
+              timeoutSeconds: (workflow.paperRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) + additionalSeconds,
+            },
+          },
+        };
+      }
+      return current;
     });
 
     try {
-      const nextSession = await extendWorkflowProgramRun(activeSession.id, additionalSeconds);
-      setActiveSession(nextSession);
+      const nextSession = activeGenerationRun
+        ? await extendWorkflowGenerationRun(sessionId, additionalSeconds)
+        : activeProgramRun
+          ? await extendWorkflowProgramRun(sessionId, additionalSeconds)
+          : await extendWorkflowPaperRun(sessionId, additionalSeconds);
+      applyActiveSession(nextSession);
       setSessions(await refreshSessions());
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to extend the program run.");
+      setError(caught instanceof Error ? caught.message : "Failed to extend the run.");
     }
   }
 
@@ -3652,7 +3849,7 @@ export default function App() {
     }
 
     event.preventDefault();
-    if (busy || !activeSession || !draft.trim() || !selectedModelId) {
+    if (busy || !activeSession || !draft.trim() || (!v4Session && !lightweightSession && !selectedModelId && !candidateNoveltyMechanicalControl(activeSession.workflow, draft))) {
       return;
     }
 
@@ -3664,19 +3861,70 @@ export default function App() {
       return;
     }
 
+    if (originalWorkspaceProjectsEnabled()) {
+      const command = isLightweightSession(activeSession) ? lightweightChatCommand(content) : workspaceChatCommand(content);
+      const startsStage = command === "continue" || command === "resume" || command === "recover";
+      const refusal = startsStage && isLightweightSession(activeSession) && lightweightStartSourceRefusal(activeSession);
+      if (refusal) { setError(refusal); return; }
+      const shownDeliveries = command === "redo" && isLightweightSession(activeSession) ? activeSession.lwProjection.deliveries : [];
+      const shownDelivery = shownDeliveries[shownDeliveries.length - 1];
+      const interrupt = command === "pause" || command === "stop";
+      if (v4RuntimeBusy && !interrupt) { setError("This project is already running. Pause or stop it before sending another turn."); return; }
+      setBusy(true); setError("");
+      const id = activeSession.id;
+      try {
+        const saved = interrupt ? activeSession : await getSessionForMutation(activeSession);
+        if (!saved) return;
+        const action = command === "pause" || command === "stop" ? command : command ? "resume" : "turn";
+        const next = await v4WorkspaceAction(id, action, { content, ...(selectedModelId ? { modelId: selectedModelId } : {}),
+          ...(shownDelivery ? { expectedDelivery: { stageId: shownDelivery.stageId, deliveredAt: shownDelivery.deliveredAt } } : {}) });
+        applyActiveSession(next); setSessions(await refreshSessions());
+        if (options?.clearDraft) setDraft("");
+      } catch (caught) {
+        if (caught instanceof LightweightInlineHint) { noteLightweightHint(id, caught.hint, caught.waitingCallId); applyActiveSession(caught.session); return; }
+        setError(`${caught instanceof Error ? caught.message : String(caught)} No automatic resubmission. Your text remains in the editor.`);
+        try { applyActiveSession(await fetchV4OriginalSession(id)); } catch { /* Preserve the last verified view. */ }
+      } finally { setBusy(false); }
+      return;
+    }
+
+    if (v4Session) {
+      if (!workspaceChatCommand(content)
+        && (v4DraftBinding.current?.sessionId !== v4Session.id || v4DraftBinding.current?.attemptId !== v4Session.activeAttemptId)) {
+        setError("This draft belongs to a different request. It has not been submitted. Open the current API request and explicitly enter its response.");
+        return;
+      }
+      setBusy(true); setError("");
+      const id = v4Session.id;
+      try {
+        const next = await submitV4OriginalText(id, content);
+        applyActiveSession(next);
+        setSessions(await refreshSessions());
+        if (options?.clearDraft) setDraft("");
+      } catch (failure) {
+        setError(`${failure instanceof Error ? failure.message : String(failure)} No automatic resubmission. Your response remains in the editor.`);
+        try { applyActiveSession(await fetchV4OriginalSession(id)); } catch { /* Retain the last verified snapshot. */ }
+      } finally { setBusy(false); }
+      return;
+    }
+
     const { controller, requestId, timeoutSeconds } = beginRequestRun(activeSession.autoResearchEnabled);
     setBusy(true);
     setError("");
     let nextTimeoutAutoResearchEnabled = activeSession.autoResearchEnabled;
     try {
       const trimmedContent = content.trim();
-      const sessionForRun = authorsDirty ? await persistAuthorDrafts(activeSession) : activeSession;
+      const mustPersistAuthors = authorsDirtyRef.current || authorsDirty;
+      const sessionForRun = mustPersistAuthors ? await persistAuthorDrafts(activeSession) : activeSession;
+      if (mustPersistAuthors && !sessionForRun) {
+        return;
+      }
       const runSession = sessionForRun ?? activeSession;
       if (options?.clearDraft) {
         setDraft("");
       }
       const optimisticUserMessage = {
-        id: `local-user-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        id: `local-user-${window.crypto.randomUUID()}`,
         role: "user" as const,
         content: trimmedContent,
         createdAt: new Date().toISOString(),
@@ -3735,7 +3983,6 @@ export default function App() {
         workflowStage === "claim_reconciliation" ||
         workflowStage === "manuscript_draft" ||
         workflowStage === "manuscript_review" ||
-        workflowStage === "repair_router" ||
         workflowStage === "journal_fit_review" ||
         workflowStage === "paper_feedback_choice" ||
         workflowStage === "paper_user_feedback" ||
@@ -3759,7 +4006,7 @@ export default function App() {
               controller.signal,
             );
       nextTimeoutAutoResearchEnabled = nextSession.autoResearchEnabled;
-      setActiveSession(nextSession);
+      applyActiveSession(nextSession);
       setSessions(await refreshSessions());
     } catch (caught) {
       setError(
@@ -3781,27 +4028,58 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!activeSession || busy) {
+    if (!activeSessionId || (busy && !lightweightRunInProgress)) {
       return;
     }
 
-    const sessionId = activeSession.id;
+    const sessionId = activeSessionId;
+    const controller = new AbortController();
+    const epoch = navigationEpoch.current;
+    let polling = false;
+    let refreshingProjects = false;
+    let lastProjectsRefresh = 0;
     const pollIntervalMs =
-      activeSession.autoResearchEnabled || activeGenerationRun || activeProgramRun || activePaperRun ? 5000 : 10000;
-    const interval = window.setInterval(() => {
+      lightweightRunInProgress || activeSessionAutoResearchEnabled || activeGenerationRunId || activeProgramRunId || activePaperRunId ? 2000 : 5000;
+    const refreshProjects = () => {
+      if (busy || refreshingProjects || (lightweightRunInProgress && Date.now() - lastProjectsRefresh < 5000)) return;
+      refreshingProjects = true;
+      lastProjectsRefresh = Date.now();
+      void refreshSessions(controller.signal).then(listing => {
+        if (controller.signal.aborted || navigationEpoch.current !== epoch || activeProjectRef.current !== sessionId) return;
+        projectListRefreshPending.current = false;
+        setSessions(listing);
+      }).catch(() => { /* The next eligible poll refreshes Projects. */ }).finally(() => { refreshingProjects = false; });
+    };
+    const poll = () => {
+      if (polling) return;
+      polling = true;
       void (async () => {
         try {
-          const latest = await fetchSession(sessionId);
-          setActiveSession((current) => (current?.id === latest.id ? latest : current));
-          setSessions(await refreshSessions());
+          const latest = await fetchSession(sessionId, controller.signal);
+          if (controller.signal.aborted || navigationEpoch.current !== epoch || activeProjectRef.current !== sessionId) return;
+          applyActiveSession(latest);
+          // A stage can be accepted before its first timer exists. Keep reading the
+          // running task even when the independent Projects refresh is still pending.
+          refreshProjects();
         } catch {
           // Ignore polling hiccups; the next tick or manual refresh will retry.
-        }
+        } finally { polling = false; }
       })();
-    }, pollIntervalMs);
+    };
+    if (lightweightRunInProgress) poll();
+    else if (projectListRefreshPending.current) refreshProjects();
+    const interval = window.setInterval(poll, pollIntervalMs);
 
-    return () => window.clearInterval(interval);
-  }, [activeSession?.id, activeSession?.autoResearchEnabled, activeGenerationRun?.id, activePaperRun?.id, activeProgramRun?.id, busy]);
+    return () => { controller.abort(); window.clearInterval(interval); };
+  }, [
+    activeSessionId,
+    activeSessionAutoResearchEnabled,
+    activeGenerationRunId,
+    activePaperRunId,
+    activeProgramRunId,
+    busy,
+    lightweightRunInProgress,
+  ]);
 
   async function handleUploadDocument(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -3811,38 +4089,21 @@ export default function App() {
       return;
     }
 
-    setBusy(true);
-    setError("");
-    setSourceUploadStartedAt(Date.now());
-    const shouldRunEarlyFlow = Boolean(activeSession?.autoResearchEnabled);
-    setSourceUploadStatus(
-      shouldRunEarlyFlow
-        ? "Uploading the source and running AutoPhysicist to Research Target Contract. This can take 1-3 minutes."
-        : "Uploading and parsing the source. Auto Research is off, so the workflow will wait for your next instruction.",
-    );
-    try {
-      const sessionForMutation = activeSession
-        ? await getSessionForMutation(activeSession)
-        : await createSession(`Source: ${file.name}`, selectedModelId || undefined);
-      if (!sessionForMutation) {
-        setSourceUploadStatus("");
-        return;
-      }
-      const uploadedSession = await uploadSourceDocument(sessionForMutation.id, file);
-      const latestSession = await fetchSession(uploadedSession.id);
-      setActiveSession(latestSession);
-      setSessions(await refreshSessions());
-      setSourceUploadStatus(
-        shouldRunEarlyFlow ? "Completed through Research Target Contract." : "Source uploaded. Auto Research is paused.",
-      );
-      window.setTimeout(() => setSourceUploadStatus(""), 4000);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Failed to upload source file.");
-      setSourceUploadStatus("");
-    } finally {
-      setSourceUploadStartedAt(null);
-      setBusy(false);
+    if (activeSession && originalWorkspaceLegacyReadOnly(activeSession.id)) { setError(LEGACY_READ_ONLY_HINT); return; }
+    if (activeSession && !isV4DraftSession(activeSession) && !isLightweightSession(activeSession)) {
+      setV4UploadFile(file); setV4Tools("evidence"); setError(""); return;
     }
+    // eslint-disable-next-line react-hooks/purity -- This is the explicit file-input event handler, not render-time initialization.
+    const uploadStartedAt = Date.now();
+    setBusy(true); setError(""); setSourceUploadStartedAt(uploadStartedAt); setSourceUploadStatus("Uploading source files...");
+    try {
+      const project = activeSession ? await getSessionForMutation(activeSession) : await createSession(undefined, selectedModelId);
+      if (!project) return;
+      if (!activeSession) applyActiveSession(project, true);
+      const uploaded = await uploadSourceDocument(project.id, file);
+      applyActiveSession(uploaded); setSessions(await refreshSessions());
+    } catch (caught) { setError(caught instanceof Error ? caught.message : String(caught)); }
+    finally { setBusy(false); setSourceUploadStartedAt(null); setSourceUploadStatus(""); }
   }
 
   async function handleDeleteDocument(documentId: string, documentName: string) {
@@ -3850,7 +4111,7 @@ export default function App() {
       return;
     }
 
-    if (!window.confirm(`Delete source file "${documentName}"?`)) {
+    if (!window.confirm(isLightweightSession(activeSession) ? lightweightFileUnuseConfirmation(documentName) : `Delete source file "${documentName}"?`)) {
       return;
     }
 
@@ -3862,7 +4123,7 @@ export default function App() {
         return;
       }
       const nextSession = await deleteSourceDocument(sessionForMutation.id, documentId);
-      setActiveSession(nextSession);
+      applyActiveSession(nextSession);
       setSessions(await refreshSessions());
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Failed to delete source file.");
@@ -3987,15 +4248,16 @@ export default function App() {
       `${modelDraft.provider}-${slugify(modelName) || "model"}`;
 
     const nextModel: ModelConfig = {
-      ...modelDraft,
       id: resolvedId,
       label,
+      provider: modelDraft.provider,
       model: modelName,
       baseUrl,
       apiKey: hasInlineApiKey ? modelDraft.apiKey?.trim() : undefined,
       apiKeyEnv: hasApiKeyEnv ? modelDraft.apiKeyEnv?.trim() : undefined,
       hasStoredApiKey,
       clearStoredApiKey: modelDraft.clearStoredApiKey,
+      temperatureOverride: modelDraft.temperatureOverride,
     };
 
     setBusy(true);
@@ -4008,7 +4270,7 @@ export default function App() {
       const nextModels = editingModelId
         ? models.map((model) => (model.id === editingModelId ? nextModel : model))
         : [...models, nextModel];
-      const saved = await saveModels(nextModels);
+      const saved = await saveModels(nextModels.map((model) => createModelSavePayload(model)));
       setModels(saved);
       const { nextSelectedId } = reconcileSelectedModel(
         saved,
@@ -4034,7 +4296,7 @@ export default function App() {
     setError("");
     try {
       const nextModels = models.filter((model) => model.id !== modelId);
-      const saved = await saveModels(nextModels);
+      const saved = await saveModels(nextModels.map((model) => createModelSavePayload(model)));
       setModels(saved);
       const { nextSelectedId } = reconcileSelectedModel(saved, selectedModelId);
       setSelectedModelId(nextSelectedId);
@@ -4059,7 +4321,7 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
-      const saved = await saveModels(nextModels);
+      const saved = await saveModels(nextModels.map((model) => createModelSavePayload(model)));
       setModels(saved);
       const { nextSelectedId } = reconcileSelectedModel(saved, selectedModelId);
       setSelectedModelId(nextSelectedId);
@@ -4082,26 +4344,250 @@ export default function App() {
     setDragOverModelId("");
   }
 
+  const workspacePageHidden = (page: WorkspacePage) => workspacePage !== page;
+  const workspacePageLabel = WORKSPACE_PAGES.find(page => page.id === workspacePage)!.label;
+  const headerStats = (
+    <div className="header-stats">
+      <div className="stat-card">
+        <strong>{activeSession?.messages.filter(shouldDisplayMessage).length ?? 0}</strong>
+        <span>messages</span>
+      </div>
+      <div className="stat-card">
+        <strong>{activeSession?.activity.length ?? 0}</strong>
+        <span>events</span>
+      </div>
+      <div className="stat-card">
+        <strong>{activeSession?.documents.length ?? 0}</strong>
+        <span>files</span>
+      </div>
+      <div className="stat-card warning">
+        <strong>{pendingActionCount}</strong>
+        <span>pending actions</span>
+      </div>
+    </div>
+  );
+
+  const sourceUploadControls = (
+    <div className="composer-tools">
+      <label className={`upload-control ${busy ? "disabled" : ""}`}>
+        <input
+          type="file"
+          accept=".pdf,.csv,.tex,.ltx,.txt,.tar,.tar.gz,.tgz,.src,application/pdf,text/csv,text/plain,text/x-tex,application/gzip,application/x-gzip,application/x-tar"
+          onChange={(event) => void handleUploadDocument(event)}
+          disabled={busy}
+        />
+        <span>{sourceUploadStatus ? "Running AutoPhysicist..." : busy ? "Working..." : "Upload Source"}</span>
+      </label>
+      <p className="muted">
+        {sourceUploadStatus ||
+          "For best results, upload the source paper as TeX or enter its arXiv identifier in the chat."}
+      </p>
+    </div>
+  );
+
+  const workspaceGlobalMessages = (
+    <>
+      {connectionProgress ? (
+        <div className="panel" role="status" aria-live="polite">
+          {connectionProgress.phase === "waiting"
+            ? `The local server is still starting or reconnecting. Retrying in ${Math.ceil((connectionProgress.retryDelayMs ?? 0) / 1000)}s…`
+            : connectionProgress.resource === "session"
+              ? "Connected. Loading your latest project…"
+              : "Connecting to the local server…"}
+          <span className="muted"> {`Attempt ${connectionProgress.attempt} of ${connectionProgress.maxAttempts}.`}</span>
+        </div>
+      ) : null}
+      {connectionError ? (
+        <div className="error-banner" role="alert">
+          <p>Could not load AutoPhysicist. {connectionError}</p>
+          <button type="button" onClick={() => {
+            setConnectionError("");
+            setConnectionProgress({ resource: "workspace", phase: "connecting", attempt: 1, maxAttempts: 5 });
+            setConnectionRetryKey((current) => current + 1);
+          }}>Retry connection</button>
+        </div>
+      ) : null}
+      {error ? <div className="error-banner">{error}</div> : null}
+      {v4Runtime?.error ? <div className="error-banner" role="alert">{v4Runtime.error}</div> : null}
+      {legacyReadOnly && activeSession ? <LegacyFrozenBanner sessionId={activeSession.id} sourceRevision={activeSession.workflowRevision} draft={!v4Session} /> : null}
+      {lightweightSession ? <LightweightPausePanel key={`${lightweightSession.id}:${lightweightSession.lwProjection.pause?.cause ?? ""}`} session={lightweightSession} models={models}
+        onSession={applyActiveSession} onError={setError} /> : null}
+    </>
+  );
+
+  const researchTools = (
+    <>
+      <V4ReadingProgress value={v4Runtime?.dataReading} />
+      {v4Session && v4Tools === "evidence" && <V4OriginalTools key={`${v4Tools}:${activeSessionId}:${v4UploadFile?.name ?? ""}`} mode="evidence" initialFile={v4UploadFile} session={v4Session} disabled={busy || v4RuntimeBusy} detectedPython={runtime?.python.executable} suggestedWorkspace={activeSession?.workspacePath}
+        onSession={(next: V4Session, created?: boolean) => {
+          const epoch = navigationEpoch.current;
+          rememberV4OriginalSnapshot(next);
+          void fetchV4OriginalSession(next.id).then(projected => {
+            if (navigationEpoch.current !== epoch) return;
+            applyActiveSession(projected, Boolean(created)); if (created) setV4Tools(null);
+          }).catch(failure => { if (navigationEpoch.current === epoch) setError(String(failure)); });
+          void refreshSessions().then(setSessions).catch(failure => setError(String(failure)));
+        }} onError={setError} onBusy={setBusy} onClose={() => setV4Tools(null)} />}
+    </>
+  );
+
+  const authorInformation = (
+    activeSession ? (
+      <form
+        ref={authorFormRef}
+        className="author-metadata panel"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void persistAuthorDrafts();
+        }}
+      >
+        <div className="author-metadata-head">
+          <div>
+            <strong>Author Information</strong>
+            <p className="muted">{lightweightSession ? lightweightSession.lwProjection.authors.description : "Saved as project metadata. This does not modify accepted research artifacts or imply inclusion in a generated manuscript."}</p>
+          </div>
+          <div className="author-meta-actions">
+            <button className="ghost compact-button" type="button" onClick={handleAddAuthor}>
+              Add Author
+            </button>
+            <button
+              className="ghost compact-button"
+              type="submit"
+              disabled={authorsSaving || !activeSession}
+            >
+              {authorsSaving ? "Saving..." : "Save Authors"}
+            </button>
+          </div>
+        </div>
+
+        {authorSaveStatus ? <p className="note-text author-save-status">{authorSaveStatus}</p> : null}
+
+        <div className="author-list">
+          {authorDrafts.map((author, index) => (
+            <article key={author.id} className="author-card">
+              <div className="author-card-head">
+                <strong>{index === 0 ? "First Author" : `Author ${index + 1}`}</strong>
+                <div className="author-card-actions">
+                  <button
+                    className="ghost compact-button"
+                    type="button"
+                    onClick={() => moveAuthor(author.id, "up")}
+                    disabled={index === 0}
+                  >
+                    Up
+                  </button>
+                  <button
+                    className="ghost compact-button"
+                    type="button"
+                    onClick={() => moveAuthor(author.id, "down")}
+                    disabled={index === authorDrafts.length - 1}
+                  >
+                    Down
+                  </button>
+                  <button
+                    className="ghost compact-button"
+                    type="button"
+                    onClick={() => handleRemoveAuthor(author.id)}
+                    disabled={authorDrafts.length === 1}
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+
+              <div className="author-grid">
+                <label className="author-field">
+                  <span className="field-label">Name</span>
+                  <input
+                    name={`authors.${index}.name`}
+                    value={author.name}
+                    onChange={(event) => updateAuthorDraft(author.id, "name", event.target.value)}
+                    placeholder="Full name"
+                  />
+                </label>
+                <label className="author-field">
+                  <span className="field-label">Affiliation</span>
+                  <input
+                    name={`authors.${index}.affiliation`}
+                    value={author.affiliation}
+                    onChange={(event) => updateAuthorDraft(author.id, "affiliation", event.target.value)}
+                    placeholder="Institution"
+                  />
+                </label>
+                <label className="author-field author-field-wide">
+                  <span className="field-label">Address</span>
+                  <input
+                    name={`authors.${index}.address`}
+                    value={author.address}
+                    onChange={(event) => updateAuthorDraft(author.id, "address", event.target.value)}
+                    placeholder="Institution address"
+                  />
+                </label>
+                <label className="author-field">
+                  <span className="field-label">Email</span>
+                  <input
+                    name={`authors.${index}.email`}
+                    value={author.email}
+                    onChange={(event) => updateAuthorDraft(author.id, "email", event.target.value)}
+                    placeholder="name@example.com"
+                  />
+                </label>
+                <label className="author-field">
+                  <span className="field-label">ORCID</span>
+                  <input
+                    name={`authors.${index}.orcid`}
+                    value={author.orcid}
+                    onChange={(event) => updateAuthorDraft(author.id, "orcid", event.target.value)}
+                    placeholder="0000-0000-0000-0000"
+                  />
+                </label>
+                <label className="author-field author-field-wide">
+                  <span className="field-label">Acknowledgments</span>
+                  <input
+                    name={`authors.${index}.fund`}
+                    value={author.fund}
+                    onChange={(event) => updateAuthorDraft(author.id, "fund", event.target.value)}
+                    placeholder="Acknowledgments / funding support"
+                  />
+                </label>
+              </div>
+            </article>
+          ))}
+        </div>
+      </form>
+    ) : originalWorkspaceLightweightEnabled() ? <LightweightDefaultAuthors /> : null
+  );
+
   return (
-    <div className="codex-shell">
+    <div className="codex-shell dashboard-shell" data-theme={resolvedAppearance} data-appearance-preference={appearancePreference} data-workspace-page={workspacePage}>
       <aside className="left-rail">
         <div className="brand-card panel">
           <div className="brand-lockup">
             <img className="brand-logo-mark" src={autoPhysicistLogoMark} alt="" aria-hidden="true" />
-            <p className="eyebrow brand-eyebrow autophysicist-wordmark">
+            <p className="brand-wordmark autophysicist-wordmark" aria-label="AutoPhysicist-T">
               <span className="autophysicist-wordmark-auto">Auto</span>
               <span className="autophysicist-wordmark-physicist">Physicist</span>
+              <span className="autophysicist-wordmark-suffix">-T</span>
             </p>
           </div>
           <p className="muted">
             Research, Derivation, Program and Writing Paper
           </p>
-          <button onClick={handleCreateSession} disabled={busy}>
+          <button onClick={() => { setWorkspacePage("research"); void handleCreateSession(); }} disabled={busy || !chairAiPreferenceReady}>
             New Project
           </button>
         </div>
 
-        <div className="panel">
+        <nav className="workspace-navigation" aria-label="Workspace pages">
+          {WORKSPACE_PAGES.map(page => (
+            <button key={page.id} type="button" aria-current={workspacePage === page.id ? "page" : undefined}
+              data-workspace-page-target={page.id} onClick={() => setWorkspacePage(page.id)}>
+              {page.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="panel models-panel" hidden={workspacePageHidden("models")}>
           <div className="section-head">
             <h2>Models</h2>
             <span className="subtle-badge">ChairAI</span>
@@ -4112,7 +4598,7 @@ export default function App() {
               <strong className="chairperson-name">{selectedModel?.label ?? "No ChairAI selected"}</strong>
               <p className="muted">
                 {selectedModel
-                  ? `${formatProviderLabel(selectedModel.provider)} 路 ${selectedModel.model}`
+                  ? `${formatProviderLabel(selectedModel)} · ${selectedModel.model}`
                   : "Choose a ChairAI before sending a prompt."}
               </p>
             </div>
@@ -4124,6 +4610,7 @@ export default function App() {
           <select
             id="single-model"
             value={selectedModelId}
+            disabled={busy || v4RuntimeBusy}
             onChange={(event) => handlePrimaryModelChange(event.target.value)}
           >
             {models.map((model) => (
@@ -4167,7 +4654,7 @@ export default function App() {
                   <span className="model-chip-copy">
                     <strong>{model.label}</strong>
                     <small className={primary ? "chairperson-copy" : undefined}>
-                      {primary ? "ChairAI" : formatProviderLabel(model.provider)}
+                      {primary ? "ChairAI" : formatProviderLabel(model)}
                     </small>
                   </span>
                   <span className="model-chip-tags">
@@ -4179,7 +4666,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="panel">
+        <div className="panel workspace-settings-panel" hidden={workspacePageHidden("settings")}>
           <div className="section-head">
             <h2>Workspace</h2>
           </div>
@@ -4213,7 +4700,7 @@ export default function App() {
           </div>
         </div>
 
-        <div className="panel">
+        <div className="panel model-registry-panel" hidden={workspacePageHidden("models")}>
           <div className="section-head">
             <h2>Model Registry</h2>
             <button
@@ -4254,7 +4741,7 @@ export default function App() {
               >
                 <div>
                   <strong>{model.label}</strong>
-                  <small>{formatProviderLabel(model.provider)}</small>
+                  <small>{formatProviderLabel(model)}</small>
                 </div>
                 <div className="registry-actions">
                   <button className="ghost compact-button" type="button" onClick={() => beginEditModel(model)}>
@@ -4352,7 +4839,7 @@ export default function App() {
             {providerUsesGatewayToken(modelDraft.provider) ? (
               <>
                 <label className="field-label" htmlFor="model-api-key">
-                  {getProviderApiKeyLabel(modelDraft.provider)}
+                  {getProviderApiKeyLabel()}
                 </label>
                 <input
                   id="model-api-key"
@@ -4367,7 +4854,6 @@ export default function App() {
                   }
                   placeholder={
                     getProviderApiKeyPlaceholder(
-                      modelDraft.provider,
                       Boolean(modelDraft.hasStoredApiKey),
                       Boolean(modelDraft.clearStoredApiKey),
                     )
@@ -4410,7 +4896,7 @@ export default function App() {
                   id="model-api-key-env"
                   value={modelDraft.apiKeyEnv ?? ""}
                   onChange={(event) => setModelDraft((current) => ({ ...current, apiKeyEnv: event.target.value }))}
-                  placeholder={getProviderApiKeyEnvPlaceholder(modelDraft.provider)}
+                  placeholder={getProviderApiKeyEnvPlaceholder()}
                 />
               </>
             ) : null}
@@ -4440,123 +4926,12 @@ export default function App() {
           </form>
         </div>
 
-        {activeSession ? (
-          <section className="author-metadata panel">
-            <div className="author-metadata-head">
-              <div>
-                <strong>Author Information</strong>
-                <p className="muted">Saved in project order and passed to AI for LaTeX paper drafting.</p>
-              </div>
-              <div className="author-meta-actions">
-                <button className="ghost compact-button" type="button" onClick={handleAddAuthor}>
-                  Add Author
-                </button>
-                <button
-                  className="ghost compact-button"
-                  type="button"
-                  onClick={() => void persistAuthorDrafts()}
-                  disabled={busy || !activeSession || !authorsDirty}
-                >
-                  Save Authors
-                </button>
-              </div>
-            </div>
-
-            <div className="author-list">
-              {authorDrafts.map((author, index) => (
-                <article key={author.id} className="author-card">
-                  <div className="author-card-head">
-                    <strong>{index === 0 ? "First Author" : `Author ${index + 1}`}</strong>
-                    <div className="author-card-actions">
-                      <button
-                        className="ghost compact-button"
-                        type="button"
-                        onClick={() => moveAuthor(author.id, "up")}
-                        disabled={index === 0}
-                      >
-                        Up
-                      </button>
-                      <button
-                        className="ghost compact-button"
-                        type="button"
-                        onClick={() => moveAuthor(author.id, "down")}
-                        disabled={index === authorDrafts.length - 1}
-                      >
-                        Down
-                      </button>
-                      <button
-                        className="ghost compact-button"
-                        type="button"
-                        onClick={() => handleRemoveAuthor(author.id)}
-                        disabled={authorDrafts.length === 1}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="author-grid">
-                    <label className="author-field">
-                      <span className="field-label">Name</span>
-                      <input
-                        value={author.name}
-                        onChange={(event) => updateAuthorDraft(author.id, "name", event.target.value)}
-                        placeholder="Full name"
-                      />
-                    </label>
-                    <label className="author-field">
-                      <span className="field-label">Affiliation</span>
-                      <input
-                        value={author.affiliation}
-                        onChange={(event) => updateAuthorDraft(author.id, "affiliation", event.target.value)}
-                        placeholder="Institution"
-                      />
-                    </label>
-                    <label className="author-field author-field-wide">
-                      <span className="field-label">Address</span>
-                      <input
-                        value={author.address}
-                        onChange={(event) => updateAuthorDraft(author.id, "address", event.target.value)}
-                        placeholder="Institution address"
-                      />
-                    </label>
-                    <label className="author-field">
-                      <span className="field-label">Email</span>
-                      <input
-                        value={author.email}
-                        onChange={(event) => updateAuthorDraft(author.id, "email", event.target.value)}
-                        placeholder="name@example.com"
-                      />
-                    </label>
-                    <label className="author-field">
-                      <span className="field-label">ORCID</span>
-                      <input
-                        value={author.orcid}
-                        onChange={(event) => updateAuthorDraft(author.id, "orcid", event.target.value)}
-                        placeholder="0000-0000-0000-0000"
-                      />
-                    </label>
-                    <label className="author-field author-field-wide">
-                      <span className="field-label">Acknowledgments</span>
-                      <input
-                        value={author.fund}
-                        onChange={(event) => updateAuthorDraft(author.id, "fund", event.target.value)}
-                        placeholder="Acknowledgments / funding support"
-                      />
-                    </label>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
       </aside>
 
       <main className="conversation-column">
         <header className="conversation-header panel">
           <div>
-            <p className="eyebrow">Live Run</p>
+            <p className="eyebrow">{"Workspace / " + workspacePageLabel}</p>
             {activeSession && editingSessionId === activeSession.id ? (
               <input
                 className="conversation-title-input"
@@ -4579,29 +4954,23 @@ export default function App() {
               </h2>
             )}
           </div>
-          <div className="header-stats">
-            <div className="stat-card">
-              <strong>{activeSession?.messages.length ?? 0}</strong>
-              <span>messages</span>
-            </div>
-            <div className="stat-card">
-              <strong>{activeSession?.activity.length ?? 0}</strong>
-              <span>events</span>
-            </div>
-            <div className="stat-card">
-              <strong>{activeSession?.documents.length ?? 0}</strong>
-              <span>files</span>
-            </div>
-            <div className="stat-card warning">
-              <strong>{pendingActionCount}</strong>
-              <span>pending actions</span>
-            </div>
+          <div className="workspace-header-tools">
+            {headerStats}
+            <label className="appearance-control" htmlFor="workspace-appearance">
+              <span>Appearance</span>
+              <select id="workspace-appearance" className="appearance-select" aria-label="Appearance" value={appearancePreference} onChange={handleAppearanceChange}>
+                <option value="night">Night</option>
+                <option value="day">Day</option>
+                <option value="system">System</option>
+              </select>
+            </label>
           </div>
         </header>
 
-        {error ? <div className="error-banner">{error}</div> : null}
+        <div className="workspace-global-message">{workspaceGlobalMessages}</div>
+        <div className="workspace-research-tools" hidden={workspacePageHidden("research")}>{researchTools}</div>
 
-        <section className="conversation-body panel">
+        <section className="conversation-body panel" hidden={workspacePageHidden("research")}>
           <div className="message-list" ref={messageListRef}>
             {[...(activeSession?.messages ?? [])]
               .filter(shouldDisplayMessage)
@@ -4612,19 +4981,19 @@ export default function App() {
             {activeSession && shouldShowSourceUploadPrompt(activeSession) ? (
               <SourceUploadPromptCard session={activeSession} />
             ) : null}
-            {!activeSession ? (
+            {!activeSession || isV4DraftSession(activeSession) && activeSession.messages.length === 0 ? (
               <div className="empty-state">
                 <h3>Start from a source paper</h3>
                 <p>
                   Recommended: upload a TeX source file or a paper PDF, or paste an arXiv ID.
-                  AutoPhysicist can then move toward idea generation, novelty context checking, and a Research Target Contract.
+                  AutoPhysicist can then move toward idea generation, novelty context checking, and a unified Research Contract.
                 </p>
               </div>
             ) : null}
           </div>
         </section>
 
-        <section className="panel workflow-panel">
+        <section className="panel workflow-panel" hidden={workspacePageHidden("research")}>
             <div className="section-head">
               <h2>Research Workflow</h2>
               <span className="subtle-badge">{getSkeletonFlowBadge(activeSession)}</span>
@@ -4635,6 +5004,107 @@ export default function App() {
                 <h3>Stage Navigator</h3>
                 <p className="muted">Full AutoPhysicist route; the current web run is being expanded stage by stage.</p>
               </div>
+              {workflowIdeaSelection ? (
+                <div className="workflow-selection-banner" role="status">
+                  <div className="workflow-selection-banner-copy">
+                    <div className="workflow-selection-banner-head">
+                      <strong>Final Idea Selection</strong>
+                      <span>
+                        {workflowIdeaSelection.selectionMode === "composite"
+                          ? "Composite"
+                          : workflowIdeaSelection.selectionMode === "single"
+                            ? "Single"
+                            : "No target"}
+                        {" · "}
+                        {workflowIdeaSelection.constituentIdeaIds.length} constituent
+                        {workflowIdeaSelection.constituentIdeaIds.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    {selectedWorkflowIdea ? (
+                      <span className="workflow-selection-target" title={selectedWorkflowIdea.title}>
+                        Selection provenance: {selectedWorkflowIdea.title}
+                      </span>
+                    ) : null}
+                    <span
+                      className="workflow-selection-target"
+                      title={workflowIdeaSelection.selectionRationale}
+                    >
+                      Selection rationale: {workflowIdeaSelection.selectionRationale}
+                    </span>
+                    {activeSession.workflow.activeResearchTargetTitle ? (
+                      <span
+                        className="workflow-selection-target"
+                        title={activeSession.workflow.activeResearchTargetTitle}
+                      >
+                        Active Research Target: {activeSession.workflow.activeResearchTargetTitle}
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="workflow-selection-review-state">
+                    {workflowIdeaSelection.journalLevelPotential === "regenerate_required"
+                      ? "Regeneration required"
+                      : workflowIdeaSelection.selectionMode === "composite" &&
+                          activeSession.workflow.researchTargetNoveltyCheckRequired
+                        ? "Bounded target novelty recheck required"
+                        : "Selection authority recorded"}
+                  </span>
+                </div>
+              ) : null}
+              {sourceJsonResponseReceiptCount > 0 ||
+              sourceDigestJsonRepairRounds > 0 ||
+              sourceFormulaLedgerJsonRepairRounds > 0 ? (
+                <div className="workflow-selection-banner" role="status">
+                  <div className="workflow-selection-banner-copy">
+                    <div className="workflow-selection-banner-head">
+                      <strong>Source JSON contract audit</strong>
+                      <span>
+                        Digest repairs {sourceDigestJsonRepairRounds}
+                        {" · "}
+                        Ledger repairs {sourceFormulaLedgerJsonRepairRounds}
+                        {" · "}
+                        {sourceJsonResponseReceiptCount} call receipt
+                        {sourceJsonResponseReceiptCount === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="workflow-selection-review-state">
+                    Source contract retry · validation-gate repair budget unchanged
+                  </span>
+                </div>
+              ) : null}
+              {activeSession?.workflow.activeRepairPacket?.status === "active" ? (
+                <div className="workflow-repair-banner" role="status">
+                  <div>
+                    <strong>Active Repair</strong>
+                    <span>
+                      {activeSession.workflow.activeRepairPacket.sourceGateLabel}
+                      {" to "}
+                      {activeSession.workflow.activeRepairPacket.targetRoute.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                  <div className="workflow-repair-banner-meta">
+                    <span>
+                      {activeSession.workflow.activeRepairPacket.sourceGateId === "data_need_check" ? (
+                        <>
+                          Automatic repairs {activeSession.workflow.validationGateRepairRounds?.data_need_check ?? 0}/1
+                          {activeSession.workflow.activeRepairPacket.mode === "manual" ? " · user-requested extra repair" : " · return to Data-Need Check for recheck"}
+                        </>
+                      ) : (
+                        <>
+                          Attempt {activeSession.workflow.activeRepairPacket.attempt}/
+                          {activeSession.workflow.activeRepairPacket.maxAttempts}
+                        </>
+                      )}
+                    </span>
+                    <span>
+                      {activeSession.workflow.activeRepairReceipt ||
+                      activeSession.workflow.activeRepairReceiptPath
+                        ? "API receipt recorded"
+                        : "API receipt pending"}
+                    </span>
+                  </div>
+                </div>
+              ) : null}
               <div className="workflow-phase-stack">
                 {SKELETON_FLOW_PHASES.map((phase) => {
                   const phaseStages = SKELETON_FLOW_STAGES.filter((stage) => stage.phase === phase.id);
@@ -4642,24 +5112,38 @@ export default function App() {
                     const index = getSkeletonStageIndex(stage.id);
                     return getSkeletonFlowStageDisplayStatus(activeSession, stage.id, index);
                   });
-                  const doneCount = phaseStatuses.filter((status) => status === "done").length;
+                  const completedCount = phaseStatuses.filter((status) => status === "done").length;
+                  const notExecutedCount = phaseStages.filter((stage, index) => phaseStatuses[index] === "skipped"
+                    && getSkeletonFlowStageStatusLabel(activeSession, stage.id, phaseStatuses[index]) === "Not executed").length;
+                  const skippedCount = phaseStatuses.filter((status) => status === "skipped").length - notExecutedCount;
+                  const activeCount = phaseStatuses.filter((status) => status === "current").length;
+                  const blockedCount = phaseStatuses.filter((status) => status === "failed").length;
+                  const waitingCount = phaseStatuses.filter((status) => status === "upcoming").length;
+                  const phaseStatusSummary = lightweightSession ? lightweightPhaseSummary(lightweightSession, phase.id) : [
+                    completedCount ? `${completedCount} completed` : "",
+                    skippedCount ? `${skippedCount} skipped` : "",
+                    notExecutedCount ? `${notExecutedCount} not executed` : "",
+                    activeCount ? `${activeCount} active` : "",
+                    blockedCount ? `${blockedCount} blocked` : "",
+                    waitingCount ? `${waitingCount} waiting` : "",
+                  ].filter(Boolean).join(" / ");
                   const phaseState = phaseStatuses.includes("current")
                     ? "current"
                     : phaseStatuses.includes("failed")
                       ? "failed"
-                      : doneCount === phaseStages.length
+                      : completedCount + skippedCount + notExecutedCount === phaseStages.length
                         ? "done"
                         : "upcoming";
 
                   return (
-                    <section key={phase.id} className={`workflow-phase-card ${phaseState}`}>
+                    <section key={phase.id} className={`workflow-phase-card ${lightweightSession ? lightweightPhaseClass(lightweightSession, phase.id) : phaseState}`}>
                       <div className="workflow-phase-head">
                         <div>
                           <strong>{phase.label}</strong>
                           <small>{phase.caption}</small>
                         </div>
                         <span className="workflow-phase-count">
-                          {doneCount}/{phaseStages.length}
+                          {phaseStatusSummary}
                         </span>
                       </div>
                       <div className="workflow-stage-track">
@@ -4668,11 +5152,12 @@ export default function App() {
                           const status = getSkeletonFlowStageDisplayStatus(activeSession, milestone.id, index);
 
                           return (
-                            <div key={milestone.id} className={`workflow-stage-chip ${status}`}>
+                            <div key={milestone.id} className={`workflow-stage-chip ${lightweightSession ? lightweightChipClass(lightweightSession, milestone.id) : status}`}
+                              title={lightweightSession ? lightweightChipTitle(lightweightSession, milestone.id) : undefined}>
                               <span className="workflow-stage-index">{index + 1}</span>
                               <div className="workflow-stage-copy">
                                 <strong>{milestone.label}</strong>
-                                <small>{status === "done" ? "passed" : status === "current" ? "active" : status === "failed" ? "failed" : "waiting"}</small>
+                                <small>{getSkeletonFlowStageStatusLabel(activeSession, milestone.id, status)}</small>
                               </div>
                             </div>
                           );
@@ -4686,14 +5171,20 @@ export default function App() {
 
           </section>
 
-        <form ref={composerFormRef} className="composer panel" onSubmit={(event) => void handleSubmit(event)}>
+        <form ref={composerFormRef} className="composer panel" hidden={workspacePageHidden("research")} onSubmit={(event) => void handleSubmit(event)}>
+          {lightweightSession ? <LightweightManualHandoff session={lightweightSession} /> : null}
           <textarea
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              if (originalWorkspaceLightweightEnabled()) noteLightweightDraftEdit(lightweightSession?.id ?? null, lightweightSession?.lwProjection.manualWait?.callId ?? null);
+              v4DraftBinding.current = v4Session ? { sessionId: v4Session.id, attemptId: v4Session.activeAttemptId } : null;
+            }}
             onKeyDown={handleComposerKeyDown}
             placeholder={getSkeletonComposerPlaceholder(activeSession)}
             rows={10}
           />
+          {lightweightSession ? <LightweightComposerHint sessionId={lightweightSession.id} /> : null}
           <div className="composer-footer">
             <div className="auto-research-panel">
               <div className="auto-research-head">
@@ -4703,7 +5194,7 @@ export default function App() {
                     type="button"
                     className={`compact-button ${activeSession?.autoResearchEnabled ? "ghost" : "toggle-active"}`}
                     onClick={() => void handleSetAutoResearch(false)}
-                    disabled={busy || !activeSession}
+                    disabled={busy || !activeSession || legacyReadOnly}
                   >
                     Off
                   </button>
@@ -4711,90 +5202,141 @@ export default function App() {
                     type="button"
                     className={`compact-button ${activeSession?.autoResearchEnabled ? "toggle-active" : "ghost"}`}
                     onClick={() => void handleSetAutoResearch(true)}
-                    disabled={busy || !activeSession}
+                    disabled={busy || !activeSession || Boolean(v4Session?.terminal) || legacyReadOnly}
+                    title={legacyReadOnly ? LEGACY_READ_ONLY_HINT : "Enable bounded forward Auto Research using the selected registry model."}
                   >
-                    On
+                    {activeSession?.autoResearchEnabled ? "Running" : "On"}
                   </button>
                 </div>
               </div>
-              <div className="auto-research-head external-data-head">
-                <strong>External Data Acquisition</strong>
-                <div className="auto-research-toggle" role="group" aria-label="External Data Acquisition mode">
-                  <button type="button" className="compact-button toggle-active" disabled>
-                    Off
-                  </button>
-                  <button type="button" className="compact-button ghost" disabled title="External data acquisition is not enabled in the current source-only workflow.">
-                    On
-                  </button>
-                </div>
-              </div>
-              <p className="muted">
-                {activeSession?.autoResearchEnabled
-                  ? "ChairAI keeps pushing the project forward toward a LaTeX manuscript draft."
-                  : "ChairAI pauses after each completed stage, summarizes progress, and waits for `continue` or `1`."}
+              <p className="muted" data-workflow-adoption="v4-original-controls">
+                <strong>Auto Research:</strong> Runs successive workflow stages automatically when enabled.
               </p>
             </div>
             <div className="composer-actions">
               {showExecutionControls ? (
                 <div className="request-status">
-                  {requestStartedAt != null ? (
-                    <span className="request-timer" title={executionSummary}>
-                      {`Request active · ${formatElapsedTime(requestElapsedSeconds)}`}
+                  {v4RequestTiming ? (
+                    <span className="request-timer" title={executionSummary}
+                      style={v4RequestTiming.remainingSeconds <= 120 ? { color: "#d9534f", fontWeight: 600 } : undefined}>
+                      {`${v4RequestTiming.kind === "program_execution" ? "Program run active" : "Request active"} · ${formatElapsedTime(v4RequestTiming.elapsedSeconds)} elapsed · ${formatElapsedTime(v4RequestTiming.remainingSeconds)} left`}
+                    </span>
+                  ) : requestStartedAt != null ? (
+                    <span
+                      className="request-timer"
+                      title={executionSummary}
+                      style={
+                        requestTimeoutSeconds - requestElapsedSeconds <= 120
+                          ? { color: "#d9534f", fontWeight: 600 }
+                          : undefined
+                      }
+                    >
+                      {`Request active · ${formatElapsedTime(requestElapsedSeconds)} elapsed · ${formatElapsedTime(
+                        Math.max(0, requestTimeoutSeconds - requestElapsedSeconds),
+                      )} left`}
                     </span>
                   ) : activeGenerationRun ? (
-                    <span className="request-timer" title={executionSummary}>
-                      {`${formatGenerationRunLabel(activeGenerationRun.kind)} active · ${formatElapsedTime(backgroundRunElapsedSeconds)}`}
+                    <span
+                      className="request-timer"
+                      title={executionSummary}
+                      style={
+                        (activeGenerationRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) - backgroundRunElapsedSeconds <= 120
+                          ? { color: "#d9534f", fontWeight: 600 }
+                          : undefined
+                      }
+                    >
+                      {`${formatGenerationRunLabel(activeGenerationRun.kind)}${
+                        formatGenerationRunProgress(activeGenerationRun)
+                          ? ` · ${formatGenerationRunProgress(activeGenerationRun)}`
+                          : ""
+                      } · ${formatGenerationRunActivity(activeGenerationRun)} · ${formatElapsedTime(backgroundRunElapsedSeconds)} elapsed · ${formatElapsedTime(
+                        Math.max(0, (activeGenerationRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) - backgroundRunElapsedSeconds),
+                      )} left`}
                     </span>
                   ) : activeProgramRun ? (
-                    <span className="request-timer" title={executionSummary}>
-                      {activeProgramRun.generatedFiles.length
-                        ? `${activeProgramRun.generatedFiles.length} file(s) generated · ${formatElapsedTime(backgroundRunElapsedSeconds)}`
-                        : `Background run active · ${formatElapsedTime(backgroundRunElapsedSeconds)}`}
+                    <span
+                      className="request-timer"
+                      title={executionSummary}
+                      style={
+                        activeProgramRun.timeoutSeconds - backgroundRunElapsedSeconds <= 120
+                          ? { color: "#d9534f", fontWeight: 600 }
+                          : undefined
+                      }
+                    >
+                      {`${
+                        activeProgramRun.generatedFiles.length
+                          ? `${activeProgramRun.generatedFiles.length} file(s) generated`
+                          : "Program run active"
+                      } · ${formatElapsedTime(backgroundRunElapsedSeconds)} elapsed · ${formatElapsedTime(
+                        Math.max(0, activeProgramRun.timeoutSeconds - backgroundRunElapsedSeconds),
+                      )} left`}
                     </span>
                   ) : activePaperRun ? (
-                    <span className="request-timer" title={executionSummary}>
-                      {`${activePaperRun.mode === "revision" ? "Paper revision active" : "Paper drafting active"} · ${formatElapsedTime(backgroundRunElapsedSeconds)}`}
+                    <span
+                      className="request-timer"
+                      title={executionSummary}
+                      style={
+                        (activePaperRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) - backgroundRunElapsedSeconds <= 120
+                          ? { color: "#d9534f", fontWeight: 600 }
+                          : undefined
+                      }
+                    >
+                      {`${activePaperRun.mode === "revision" ? "Paper revision active" : "Paper drafting active"} · ${formatElapsedTime(backgroundRunElapsedSeconds)} elapsed · ${formatElapsedTime(
+                        Math.max(0, (activePaperRun.timeoutSeconds ?? configuredWorkflowStepTimeoutSeconds) - backgroundRunElapsedSeconds),
+                      )} left`}
                     </span>
-                  ) : busy ? (
+                  ) : busy || v4RuntimeBusy ? (
                     <span className="request-timer" title="The app is busy. Stop clears the active request when available.">
                       Working...
                     </span>
+                  ) : null}
+                  {v4RequestTiming || requestStartedAt != null ||
+                  activeProgramRun != null ||
+                  activeGenerationRun != null ||
+                  activePaperRun != null ? (
+                    <>
+                      <button
+                        className="ghost"
+                        type="button"
+                        title="Extend this request's time budget by 30 minutes"
+                        disabled={Boolean(v4RequestTiming && (v4RequestTiming.expired || v4ExtensionBusy))}
+                        onClick={() => void handleExtendRequest(30 * 60)}
+                      >
+                        +30m
+                      </button>
+                      <button
+                        className="ghost"
+                        type="button"
+                        title="Extend this request's time budget by 1 hour"
+                        disabled={Boolean(v4RequestTiming && (v4RequestTiming.expired || v4ExtensionBusy))}
+                        onClick={() => void handleExtendRequest(60 * 60)}
+                      >
+                        +1h
+                      </button>
+                    </>
                   ) : null}
                   <button className="ghost" type="button" onClick={() => void handleStopRequest()}>
                     Stop
                   </button>
                 </div>
               ) : null}
-              <button disabled={busy || !activeSession || !draft.trim() || !selectedModelId} type="submit">
+              <button disabled={busy || (v4RuntimeBusy && !lightweightInterruptDraft(lightweightSession, draft)) || !activeSession || !draft.trim() || (!v4Session && !lightweightSession && !selectedModelId && !candidateNoveltyMechanicalControl(activeSession.workflow, draft))} type="submit">
                 {busy ? "Running..." : "Send"}
               </button>
               {showInlineElapsedTimer ? (
-                <span className="send-adjacent-timer" title={executionSummary || sourceUploadStatus || "Elapsed time"}>
+                <span className="send-adjacent-timer" title={sourceUploadStartedAt == null && stageElapsed ? stageElapsed.title : executionSummary || sourceUploadStatus || "Elapsed time"}>
                   {inlineElapsedLabel} {formatElapsedTime(inlineElapsedSeconds)}
+                  {sourceUploadStartedAt == null && stageElapsed?.incomplete ? " (known; total unknown)" : ""}
                 </span>
               ) : null}
             </div>
           </div>
-          <div className="composer-tools">
-            <label className={`upload-control ${busy ? "disabled" : ""}`}>
-              <input
-                type="file"
-                accept=".pdf,.csv,.tex,.ltx,.txt,application/pdf,text/csv,text/plain,text/x-tex"
-                onChange={(event) => void handleUploadDocument(event)}
-                disabled={busy}
-              />
-              <span>{sourceUploadStatus ? "Running AutoPhysicist..." : busy ? "Working..." : "Upload Source/PDF/CSV"}</span>
-            </label>
-            <p className="muted">
-              {sourceUploadStatus ||
-                "Upload source papers as PDF/TeX/text. CSV remains reserved for reliable user datasets with headers, units or normalization notes, and provenance."}
-            </p>
-          </div>
         </form>
+        <section className="panel source-upload-panel" hidden={workspacePageHidden("research") && workspacePageHidden("files")}>{sourceUploadControls}</section>
       </main>
 
       <aside className="inspector-column">
-        <section className="panel inspector-panel inspector-scroll-panel projects-panel">
+        <section className="panel inspector-panel inspector-scroll-panel projects-panel" hidden={workspacePageHidden("projects")}>
           <div className="section-head">
             <div className="header-stats">
               <h2>Projects</h2>
@@ -4804,10 +5346,10 @@ export default function App() {
               type="button"
               className={`ghost compact-button ${deleteAllConfirmArmed ? "danger-button" : ""}`}
               onClick={() => void handleDeleteAllSessions()}
-              disabled={busy || !sessions.length}
+              disabled={busy || (!sessions.length && !originalWorkspaceLightweightEnabled())}
               title={
                 deleteAllConfirmArmed
-                  ? "Click again to permanently delete all projects."
+                  ? lightweightDeleteAllConfirmTitle(originalWorkspaceLightweightEnabled()) ?? "Click again to permanently delete all projects."
                   : "Delete all projects after an in-page confirmation step."
               }
             >
@@ -4815,6 +5357,7 @@ export default function App() {
             </button>
           </div>
           <div className="session-list scrollable-panel-content projects-scrollable-content">
+            {originalWorkspaceLightweightEnabled() ? <LightweightListNotices /> : null}
             {sessions.map((session) => {
               const active = activeSession?.id === session.id;
               const editing = editingSessionId === session.id;
@@ -4830,10 +5373,10 @@ export default function App() {
                         onKeyDown={(event) => handleSessionTitleKeyDown(event, session.id)}
                         autoFocus
                       />
-                      <span>{new Date(session.updatedAt).toLocaleString()}</span>
+                      <span>{new Date(session.updatedAt).toLocaleString()}{lightweightFlowLabel(session, originalWorkspaceLightweightEnabled()) ? <>{" "}<small style={{ whiteSpace: "nowrap" }}>{`· ${lightweightFlowLabel(session, originalWorkspaceLightweightEnabled())}`}</small></> : null}</span>
                       <div className="session-stats">
-                        <small>{session.messageCount} msgs</small>
-                        <small>{session.documentCount} files</small>
+                        <small>{isLightweightSummary(session) ? `${session.lwSummary.requestCount} requests` : `${(session as V4OriginalSummary).v4Summary?.totalRequests ?? session.messageCount} ${(session as V4OriginalSummary).v4Summary ? "requests" : "messages"}`}</small>
+                        <small>{isLightweightSummary(session) ? `${session.lwSummary.fileCount} files` : `${(session as V4OriginalSummary).v4Summary?.artifactCount ?? session.documentCount} ${(session as V4OriginalSummary).v4Summary ? "records" : "files"}`}</small>
                         <small>{session.pendingCommandCount} pending cmds</small>
                       </div>
                     </div>
@@ -4856,7 +5399,7 @@ export default function App() {
                   <button
                     className={active ? "session-card active" : "session-card"}
                     type="button"
-                    onClick={() => void handleSelectSession(session.id)}
+                    onClick={() => { setWorkspacePage("research"); void handleSelectSession(session.id); }}
                   >
                     <strong
                       className="editable-session-title"
@@ -4868,10 +5411,10 @@ export default function App() {
                     >
                       {session.title}
                     </strong>
-                    <span>{new Date(session.updatedAt).toLocaleString()}</span>
+                    <span>{new Date(session.updatedAt).toLocaleString()}{lightweightFlowLabel(session, originalWorkspaceLightweightEnabled()) ? <>{" "}<small style={{ whiteSpace: "nowrap" }}>{`· ${lightweightFlowLabel(session, originalWorkspaceLightweightEnabled())}`}</small></> : null}</span>
                     <div className="session-stats">
-                      <small>{session.messageCount} msgs</small>
-                      <small>{session.documentCount} files</small>
+                      <small>{isLightweightSummary(session) ? `${session.lwSummary.requestCount} requests` : `${(session as V4OriginalSummary).v4Summary?.totalRequests ?? session.messageCount} ${(session as V4OriginalSummary).v4Summary ? "requests" : "messages"}`}</small>
+                      <small>{isLightweightSummary(session) ? `${session.lwSummary.fileCount} files` : `${(session as V4OriginalSummary).v4Summary?.artifactCount ?? session.documentCount} ${(session as V4OriginalSummary).v4Summary ? "records" : "files"}`}</small>
                       <small>{session.pendingCommandCount} pending cmds</small>
                     </div>
                   </button>
@@ -4891,7 +5434,7 @@ export default function App() {
           </div>
         </section>
 
-        <section className="panel inspector-panel inspector-scroll-panel pdf-documents-panel">
+        <section className="panel inspector-panel inspector-scroll-panel pdf-documents-panel" hidden={workspacePageHidden("files")}>
           <div className="section-head">
             <h2>Uploaded Files</h2>
             <span className="subtle-badge">{activeSession?.documents.length ?? 0}</span>
@@ -4900,41 +5443,20 @@ export default function App() {
           {activeSession?.documents.length ? (
             <div className="document-list scrollable-panel-content pdf-documents-scrollable-content">
               {activeSession.documents.map((document) => (
-                <div key={document.id} className="document-row">
-                  <div className="document-name" title={`${document.name} - ${formatDocumentStats(document)}`}>
-                    <strong>{document.name}</strong>
-                    <small>{formatDocumentStats(document)}</small>
+                <div key={document.id} className="document-row" style={lightweightDocument(document)?.status === "unused" ? { opacity: 0.55 } : undefined}>
+                  <div className="document-name" title={`${document.name} - ${lightweightDocumentStats(document) ?? formatDocumentStats(document)}`}>
+                    <strong>{isV4OriginalDocument(document) ? <a style={{ color: "inherit" }} href={document.v4Document.originalHref ?? document.v4Document.registrationHref} target="_blank" rel="noreferrer">{document.name}</a> : isV4DraftDocument(document) ? <a style={{ color: "inherit" }} href={document.v4DraftFile.href} target="_blank" rel="noreferrer">{document.name}</a> : lightweightDocument(document) ? <a style={{ color: "inherit" }} href={lightweightDocument(document)!.href} target="_blank" rel="noreferrer">{document.name}</a> : document.name}</strong>
+                    <small>{lightweightDocumentStats(document) ?? formatDocumentStats(document)}</small>
                     {document.sourceResolutionNote ? <small>{document.sourceResolutionNote}</small> : null}
-                    {document.earlyFlow ? (
-                      <div className="document-flow-result">
-                        <span className={`status-badge ${document.earlyFlow.status === "failed" ? "rejected" : "approved"}`}>
-                          {document.earlyFlow.status === "failed" ? "Flow failed" : "Contract ready"}
-                        </span>
-                        {document.earlyFlow.artifacts.literatureSurveyPdf ? (
-                          <a href={document.earlyFlow.artifacts.literatureSurveyPdf} target="_blank" rel="noreferrer">
-                            Literature PDF
-                          </a>
-                        ) : null}
-                        {document.earlyFlow.artifacts.ideaConfirmationPdf ? (
-                          <a href={document.earlyFlow.artifacts.ideaConfirmationPdf} target="_blank" rel="noreferrer">
-                            Ideas PDF
-                          </a>
-                        ) : null}
-                        {document.earlyFlow.artifacts.researchTargetContractPdf ? (
-                          <a href={document.earlyFlow.artifacts.researchTargetContractPdf} target="_blank" rel="noreferrer">
-                            Contract PDF
-                          </a>
-                        ) : null}
-                      </div>
-                    ) : null}
+                    {lightweightDocument(document) ? <small className="subtle-badge" data-lw-origin={lightweightDocument(document)!.origin}>{lightweightDocument(document)!.originLabel}</small> : null}
                   </div>
                   <button
                     className="ghost compact-button delete-session-button"
                     type="button"
                     onClick={() => void handleDeleteDocument(document.id, document.name)}
-                    disabled={busy}
-                    aria-label={`Delete ${document.name}`}
-                    title="Delete source file"
+                    disabled={busy || isV4OriginalDocument(document) || lightweightDocument(document)?.status === "unused"}
+                    aria-label={lightweightFileButtonLabel(document, originalWorkspaceLightweightEnabled()) ?? `Delete ${document.name}`}
+                    title={isV4OriginalDocument(document) ? "Registered v4 source and evidence records are immutable." : lightweightDocument(document) ? "No longer use this file in later requests; the original is kept" : "Delete source file"}
                   >
                     x
                   </button>
@@ -4946,23 +5468,57 @@ export default function App() {
           )}
         </section>
 
-        <section className="panel inspector-panel inspector-scroll-panel artifact-actions-panel">
+        <section className="panel inspector-panel inspector-scroll-panel artifact-actions-panel" hidden={workspacePageHidden("files")}>
           <div className="section-head">
             <h2>Artifact Actions</h2>
-            <span className="subtle-badge">{generatedArtifactActionCount}</span>
+            <span className="subtle-badge">{lightweightSession ? `${lightweightSession.lwProjection.deliveries.length} delivered` : v4Session ? `${v4Session.artifacts.filter(item => item.author !== "user_seed" && item.kind !== "external_evidence").length} artifacts` : `${generatedArtifactFileCount} files`}</span>
           </div>
-          <div className="workflow-action-grid scrollable-panel-content artifact-actions-scrollable-content">
-            {artifactActionItems.flatMap((item) =>
-              item.label === "Program"
-                ? [renderArtifactActionCard(item), renderFigureActionsCard()]
-                : [renderArtifactActionCard(item)],
+          <div className="scrollable-panel-content artifact-actions-scrollable-content artifact-actions-content">
+            {lightweightSession ? <LightweightArtifacts key={lightweightSession.id} session={lightweightSession} onSession={applyActiveSession}
+              onOpenTask={next => { setWorkspacePage("research"); applyActiveSession(next, true); void refreshSessions().then(setSessions).catch(() => undefined); }} />
+              : v4Session ? <V4OriginalArtifacts key={v4Session.id} session={v4Session} authors={activeSession?.authors} legacyReadOnly={legacyReadOnly}
+                onOpenTask={next => { setWorkspacePage("research"); applyActiveSession(next, true); void refreshSessions().then(setSessions).catch(() => undefined); }} /> : <>
+            {visiblePrimaryArtifactItems.length ? (
+              <div className="workflow-action-grid">
+                {visiblePrimaryArtifactItems.flatMap((item) =>
+                  item.label === "Program" && displayedWorkflowFigurePaths.length
+                    ? [renderArtifactActionCard(item), renderFigureActionsCard()]
+                    : [renderArtifactActionCard(item)],
+                )}
+              </div>
+            ) : (
+              <div className="empty-inline">No workflow artifacts generated yet.</div>
             )}
+
+            {visibleActiveRepairArtifactItems.length ? (
+              <section className="artifact-action-subsection">
+                <h3>Active Repair</h3>
+                <div className="workflow-action-grid">
+                  {visibleActiveRepairArtifactItems.map(renderArtifactActionCard)}
+                </div>
+              </section>
+            ) : null}
+
+            {visibleSupportingArtifactItems.length ? (
+              <details className="artifact-supporting-files">
+                <summary>
+                  <span>Supporting Files</span>
+                  <span className="subtle-badge">
+                    {countArtifactFiles(visibleSupportingArtifactItems)} files
+                  </span>
+                </summary>
+                <div className="workflow-action-grid artifact-supporting-files-grid">
+                  {visibleSupportingArtifactItems.map(renderArtifactActionCard)}
+                </div>
+              </details>
+            ) : null}
+            </>}
           </div>
         </section>
+
+        <div className="workspace-authors-panel" hidden={workspacePageHidden("settings")}>{authorInformation}</div>
 
       </aside>
     </div>
   );
 }
-
-

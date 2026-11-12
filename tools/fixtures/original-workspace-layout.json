@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "autophysicist-original-workspace-layout-v1",
+  "provenance": "Original empty English workspace and restored workspace both measured at 1440x1000 on 2026-09-08. This portable reference stores layout coordinates only; it needs no original server, machine path or historical research data.",
+  "viewport": { "width": 1440, "height": 1000 },
+  "deviceScaleFactor": 1,
+  "toleranceCssPixels": 1,
+  "comparedCoordinates": ["x", "y", "width"],
+  "geometry": {
+    ".left-rail": { "x": 0, "y": 0, "width": 300 },
+    ".conversation-column": { "x": 300, "y": 0, "width": 720 },
+    ".inspector-column": { "x": 1020, "y": 0, "width": 420 },
+    ".brand-card": { "x": 16, "y": 16, "width": 267 },
+    ".conversation-header": { "x": 316, "y": 16, "width": 688 },
+    ".projects-panel": { "x": 1037, "y": 16, "width": 387 },
+    ".pdf-documents-panel": { "x": 1037, "y": 532, "width": 387 },
+    ".artifact-actions-panel": { "x": 1037, "y": 1048, "width": 387 }
+  },
+  "notes": [
+    "Heights and glyph rasterization are deliberately not pixel-compared across installed fonts and operating systems.",
+    "This verifies the original component layout, not scientific correctness or publication readiness."
+  ]
+}

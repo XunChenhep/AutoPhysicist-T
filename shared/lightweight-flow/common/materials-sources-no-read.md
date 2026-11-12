@@ -1,0 +1,1 @@
+The line each of these files has in a listing without this grouping (with the full address or the extraction location, and who requested it) is kept as the note of its entry in the input inventory of this request, calls/<callId>/inputs.json with the call named in the section This request; this request offers no tool that reads files, so those lines cannot be read from it.

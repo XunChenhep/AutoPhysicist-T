@@ -1,0 +1,11 @@
+# Provider-enforced input admission
+
+The previous byte upper-bound rule blocked a complete Program Data Preparation follow-up after new environment evidence. The recorded failure was local preflight, not a measured token count or an actual API length rejection. Raising a byte multiplier would retain the same ambiguity.
+
+`workflow-definition.json.providerInputAdmissionPolicy` now binds complete-input admission independently of the historical context policy. New manual research sessions bind at creation. Existing idle, operator-paused manual checkpoints can adopt through `POST /api/v4/sessions/:id/provider-input-admission-policy` with the exact revision, policy ID, version and compact-aware snapshot digest. The only adoption mutation is an immutable receipt and one revision. Adoption is disallowed during Program Execution. Past attempts, artifacts, deadlines, rejection records and allowances remain unchanged; only future requests use the new policy. Forks preserve the effective policy with their new identity; linked continuations cannot silently reinterpret an adopted history.
+
+No tokenizer is introduced. UTF-8 bytes remain informational. Complete bound prompts no longer require a 584,000-byte allowance, a 1,168,000-byte exception or an unused per-stage risk probe. Request, prompt, subject and policy identities are still checked. Output reservation and scientific acceptance rules remain explicit and unchanged. Full-text resources already requiring reading notes retain that complete-reading workflow, but its planning no longer treats byte counts as token capacity.
+
+The outgoing JSON body must fit an independent 64 MiB transport ceiling, including JSON escaping and message overhead. It is checked before the durable automatic-dispatch claim and before network activity. The response envelope and execution safeguards remain separate. A local transport refusal is not evidence that the model rejected context.
+
+Only a complete actual provider length-rejection receipt sets a smaller recovery target. A complete-output reading route may then proceed under the original allowances; if it cannot preserve the required evidence, it stops. Failed sends remain charged, identical rejected packets are not retried, and unknown transport outcomes are not relabeled as length rejections. Truncated output is never accepted as a complete answer.

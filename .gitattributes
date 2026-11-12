@@ -1,0 +1,25 @@
+# The source-package manifest binds the exact checkout bytes on Windows and Linux.
+* text=auto eol=lf
+start_autophysicist.exe binary
+
+# Prompt-catalog freshness is a byte-exact check on every supported platform.
+server/src/services/orchestrator.ts text eol=lf
+server/src/adapters/openaiCompatible.ts text eol=lf
+docs/autophysicist_workflow_prompts.txt text eol=lf
+tools/export-workflow-prompts.mjs text eol=lf
+.github/workflows/*.yml text eol=lf
+# The exact v4 source catalogue must be reproducible after a Windows/Linux clone.
+server/src/v4/*.ts text eol=lf
+docs/v4-manual-research-protocol-catalog.txt text eol=lf
+tools/export-v4-manual-protocol.mjs text eol=lf
+# Lightweight forward flow: engine, tests, definition sources, tools, companion documents and the
+# generated flow module are LF so generated outputs and content hashes match on every checkout.
+server/src/lightweight/** text eol=lf
+server/tests/lightweight/** text eol=lf
+shared/lightweight-flow/** text eol=lf
+tools/lightweight/** text eol=lf
+docs/lightweight/** text eol=lf
+server/src/generated/lightweightFlow.generated.ts text eol=lf
+# M6: the lightweight page modules and the browser layer are LF like the rest of the lightweight flow.
+src/lightweight/** text eol=lf
+tools/tests/lightweight/** text eol=lf

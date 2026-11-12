@@ -1,0 +1,1461 @@
+{
+  "schemaVersion": "autophysicist-v4-source-copy-v1",
+  "source": "<source-project-root>",
+  "destination": "<destination-project-root>",
+  "mode": "source-baseline-only-no-runtime-migration",
+  "fileCount": 287,
+  "totalBytes": 12253515,
+  "excluded": [
+    ".git",
+    "app-data",
+    "research-workspace",
+    ".runtime",
+    ".venv",
+    "node_modules",
+    "server/node_modules",
+    "dist",
+    "server/dist",
+    "data/models.json",
+    "data/models.json.bak",
+    "tools/live-api",
+    "temporary output and compilation debris"
+  ],
+  "files": [
+    {
+      "path": ".env.example",
+      "bytes": 1012,
+      "sha256": "632c554b67396b67c06a7ab9ed590944f1603cf5b98ce67cab76d426f771d19f"
+    },
+    {
+      "path": ".gitattributes",
+      "bytes": 312,
+      "sha256": "f5de2073648f546f27628efd2b9c43d86e714fb2eaa623deeb4e882e2dbdce3c"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 1044,
+      "sha256": "9973ceebe3e025986baa0f74b779a419a07970a6d9adc29a07e550629a4c9fac"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 1086,
+      "sha256": "8107c88cd2fac7e4c75750c308354f1e819dbbff75d086c037b125bf7cb9627c"
+    },
+    {
+      "path": "data/models.example.json",
+      "bytes": 169,
+      "sha256": "7886e35d7a00cd43def812f7fc5fd7de754f407214829783ef85d8a9b3aeb0c6"
+    },
+    {
+      "path": "data/settings.example.json",
+      "bytes": 71,
+      "sha256": "cb703aa87bd16a569d5fecc02b90284e54ad6ba79da108c45b5a10a76ab1566e"
+    },
+    {
+      "path": "docs/autophysicist_workflow_prompts.txt",
+      "bytes": 764065,
+      "sha256": "09a7650ad4e6f62d4acd478027a51d7b597e8dcaa1e982f6fda433f1f5cf223d"
+    },
+    {
+      "path": "docs/autophysicist-architecture-overview.md",
+      "bytes": 59214,
+      "sha256": "29dc043baab83509755516fca596cf652a438db37944b9a7cc2380392d80c44f"
+    },
+    {
+      "path": "docs/autophysicist-design-charter.md",
+      "bytes": 214600,
+      "sha256": "5d4800c2cf2accba0efa96d0550b2cae16e54acbc2eb6f8c5672dbee1c9ec01f"
+    },
+    {
+      "path": "docs/calculation-need-smoke-2026-09-07.md",
+      "bytes": 27635,
+      "sha256": "22e81cbdedbdfc1973b1c1bcbc350c461ad0509a394f2079ebb4d75436a55948"
+    },
+    {
+      "path": "docs/codex-live.md",
+      "bytes": 2941,
+      "sha256": "6959105499d9d65ce4cad343a38c19f15951da38da069f1be25134b02f480c9e"
+    },
+    {
+      "path": "docs/continuation-readiness-repair-2026-09-07.md",
+      "bytes": 7412,
+      "sha256": "f10272f613a5074b90c9dd9f8d1a522d374209d0991aa29f920d6c0a1231daae"
+    },
+    {
+      "path": "docs/data-need-smoke-2026-09-07.md",
+      "bytes": 10131,
+      "sha256": "6c2cca2e4140d644e250b2f62c41a39cfdcbcf929714c6cc90542bb2c01f227e"
+    },
+    {
+      "path": "docs/full-workflow-audit-2026-09-07.md",
+      "bytes": 8158,
+      "sha256": "b0ef3025147bf14a09b2a856b7089af7a6a6069c2baeebd1c54fff255c596cfb"
+    },
+    {
+      "path": "docs/literature-flow-repair-2026-09-07.md",
+      "bytes": 10509,
+      "sha256": "b6e01ee78ae19b67cceb4bfb601bddf6c2e9a3b9c91f1d0b19cb99a83227555e"
+    },
+    {
+      "path": "docs/preflight-smoke-test-2026-08-06.md",
+      "bytes": 4600,
+      "sha256": "bf29008a3847a1114bf3d3f49ecade228d88191ab24770e99a338c63caa24277"
+    },
+    {
+      "path": "docs/research-contract-smoke-2026-09-07.md",
+      "bytes": 19355,
+      "sha256": "a534a5086425d9f5de092aa6394120cbc9a2cb10fd19908c93e4d854915f0213"
+    },
+    {
+      "path": "docs/source-literature-smoke-2026-09-07.md",
+      "bytes": 11385,
+      "sha256": "6d153b49bb4a868d2bfc93f075af1f3adde4e9db5bb4099bba1b316845cc9380"
+    },
+    {
+      "path": "eslint.config.js",
+      "bytes": 2220,
+      "sha256": "40e437572d949a21ad88ee3de37b4100f0ccb71a6578d1299776cd5e3d3f4ad4"
+    },
+    {
+      "path": "index.html",
+      "bytes": 386,
+      "sha256": "9d7e7b39524deb67cd14234eb76c1d677f8d06739b5acb088bcba08b195c1321"
+    },
+    {
+      "path": "MIGRATION_AND_DEVELOPMENT.md",
+      "bytes": 7008,
+      "sha256": "a61a27ac96ad64f61a08383385998e5120ec2273745e3413a4d650547bfb919a"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 103062,
+      "sha256": "f712fd67db351aefa94d1f5c5bdaeb0fb78bd5f9a5cd9abf541dfcbc60c3a7dd"
+    },
+    {
+      "path": "package.json",
+      "bytes": 2023,
+      "sha256": "744c93b65c0ffb72dea1a5084e1c75bb4d249846a237bcc311e6ce707caa67b7"
+    },
+    {
+      "path": "public/favicon.svg",
+      "bytes": 987,
+      "sha256": "5dda26997ed44548db9517eef04368ea6f65e6f7879270495b4b8da71bbe0f49"
+    },
+    {
+      "path": "README.md",
+      "bytes": 16536,
+      "sha256": "a3eeb339fb6bd7956ced81ae320bf05bbb1a50a20dc94404d34cf3015979b915"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 392,
+      "sha256": "0331b58532bd87e83116a2be1056351d0b63cc0c874257c5dc85230347341d5b"
+    },
+    {
+      "path": "server/package-lock.json",
+      "bytes": 71871,
+      "sha256": "a435443297559a4eb6934b03d1991c7c93781be16fad324119e490ac795068a7"
+    },
+    {
+      "path": "server/package.json",
+      "bytes": 948,
+      "sha256": "cae59a4c38ebafeb8535159f6d996aa48dea9a3f5462d9ed64239cf1ee83ac09"
+    },
+    {
+      "path": "server/pnpm-lock.yaml",
+      "bytes": 42873,
+      "sha256": "2b49e6e6aeed93452b1666d9a83f71df313f813ddc2463b885c3516c0833f101"
+    },
+    {
+      "path": "server/pnpm-workspace.yaml",
+      "bytes": 50,
+      "sha256": "d6d0c24446d91ef762d37c6ba801bb516e65d7055aa9f8027fcd457409a97ce1"
+    },
+    {
+      "path": "server/src/adapters/base.ts",
+      "bytes": 218,
+      "sha256": "e5b76b0b70ac4c93d5f15f1c9c0a7c294eed2dec4d7b9bd7a7c83843d13d84ad"
+    },
+    {
+      "path": "server/src/adapters/ollama.ts",
+      "bytes": 1315,
+      "sha256": "440fbcab51ccd89764470ac8a9a26d34998ad18fb2c4a4b3568ffd15c7197acb"
+    },
+    {
+      "path": "server/src/adapters/openaiCompatible.ts",
+      "bytes": 14210,
+      "sha256": "200798c3e5dfaca363da9a8bcf733d2e9e460053857606cafafad695028a6131"
+    },
+    {
+      "path": "server/src/generated/workflowDefinition.generated.ts",
+      "bytes": 9365,
+      "sha256": "86ad9ad6191da0f6e17de4c8a197093d810bce7b0c9c041116ddd182a0e435f2"
+    },
+    {
+      "path": "server/src/index.ts",
+      "bytes": 152656,
+      "sha256": "163d5b7dfb8840793d62ec455b6ed820152a9905e75f89a2c081cc2d9b2c91dd"
+    },
+    {
+      "path": "server/src/routes/sessionAccess.ts",
+      "bytes": 2521,
+      "sha256": "af413eb6c828a95cdd53962afac65937a6cf82c418159108f931191d80ca05d7"
+    },
+    {
+      "path": "server/src/routes/workflowGenerationRunConflict.ts",
+      "bytes": 679,
+      "sha256": "33769fb869b35c05e7b1e4fe64dbb989c65648403603c0c359ac72790bcdd6b2"
+    },
+    {
+      "path": "server/src/services/arxivSourceText.ts",
+      "bytes": 8336,
+      "sha256": "ee4fb984487deb9625c386584cab27932686bda25e7fea10e400852a3321307f"
+    },
+    {
+      "path": "server/src/services/autoResearchRuntime.ts",
+      "bytes": 2107,
+      "sha256": "494df5dda57fbfaa57a2dad2f3d44c1bd810a984d30ecbe296c80a51e058fb30"
+    },
+    {
+      "path": "server/src/services/candidateNoveltyClosure.ts",
+      "bytes": 12144,
+      "sha256": "5bcad168a9df29725ba758a6656a2659fdce1b5b849969852a26de3b7bcbcd21"
+    },
+    {
+      "path": "server/src/services/codeGenerationArtifact.ts",
+      "bytes": 71017,
+      "sha256": "be02e6a85c8d0ce2f0bd960fa53fd56a2a50a5687e2c9d5653794d8344ba76af"
+    },
+    {
+      "path": "server/src/services/computationReviewEvidence.ts",
+      "bytes": 27032,
+      "sha256": "e446dcbd7193f033e52873bf8b7309bb1e859cacc6d646feb7bf43390d92f73a"
+    },
+    {
+      "path": "server/src/services/dataAutoAcquisition.ts",
+      "bytes": 40424,
+      "sha256": "aefeda03cac058a59e0b2ddbe00ca50bc936ac0cac8d48dd378ecac4c43e7d89"
+    },
+    {
+      "path": "server/src/services/dataContract.ts",
+      "bytes": 27137,
+      "sha256": "a952466bb63825c14a9f41458b39e1a5da0a8efb03438c002e5c86ad17326b62"
+    },
+    {
+      "path": "server/src/services/dataIntakeRepairRecovery.ts",
+      "bytes": 29296,
+      "sha256": "5516230d71a3fb662da7e0e80a6681b01824a5f5483c50d2a0cb97733c120da4"
+    },
+    {
+      "path": "server/src/services/dataNeedCheck.ts",
+      "bytes": 26529,
+      "sha256": "e555cdaea21942607109561c9b9144de2f212788b2b56e2ddd3967c8ae1ffa0e"
+    },
+    {
+      "path": "server/src/services/derivationExecutionContract.ts",
+      "bytes": 18119,
+      "sha256": "f84b57ab8fbdda651120c2c33f842cbf431826acb5a8f7d96cc82fd52dc0433d"
+    },
+    {
+      "path": "server/src/services/finalReport.ts",
+      "bytes": 11345,
+      "sha256": "b17b9750085d4f76046bfa2452a8f3c94e45a86582e37804ec288e07e0b961d9"
+    },
+    {
+      "path": "server/src/services/journalFitReview.ts",
+      "bytes": 5645,
+      "sha256": "03e1688215de5e2bf828056572ec683a8274da5e9e60861d158ca112321db490"
+    },
+    {
+      "path": "server/src/services/literatureCandidateIdentityContext.ts",
+      "bytes": 5949,
+      "sha256": "ad2d472889b094b26faab33f0af19e3db2318fea9c3fda46339301b43d051e90"
+    },
+    {
+      "path": "server/src/services/literatureReportPresentation.ts",
+      "bytes": 8830,
+      "sha256": "c41cee8a94c4bae32c1d8b1b953f770bad1b4d10dc4da572c2711d2eb280c480"
+    },
+    {
+      "path": "server/src/services/manualReviewContract.ts",
+      "bytes": 6197,
+      "sha256": "310e1f64f7dba452e809a77a602a141b5c481fc23db441ae528c250846e519fa"
+    },
+    {
+      "path": "server/src/services/manuscriptFigureDisposition.ts",
+      "bytes": 3271,
+      "sha256": "52f6762e6a10162d032775753d2db388645288f7a5b6413a463f32916e16b685"
+    },
+    {
+      "path": "server/src/services/manuscriptReviewEvidence.ts",
+      "bytes": 51631,
+      "sha256": "3f704bb6d3bb4cf644e97f914436f2d5bbdc8958ce84f3d3534177d828286b97"
+    },
+    {
+      "path": "server/src/services/manuscriptReviewRouting.ts",
+      "bytes": 3339,
+      "sha256": "a86b1d61b06f8c3f97a532377da9b664bcfcbf5be67298e64abf01fa2a82966c"
+    },
+    {
+      "path": "server/src/services/modelCatalog.ts",
+      "bytes": 4047,
+      "sha256": "aae7592ce74d84fa604b18ca2e1d122ac50068fb09cc5632445b5e22fa7e4350"
+    },
+    {
+      "path": "server/src/services/modelCredentialOrigin.ts",
+      "bytes": 2091,
+      "sha256": "a22f740eafbd809d02c3327d90ac3ee1a61a9e0e437f1d727afa7cf12ac6b170"
+    },
+    {
+      "path": "server/src/services/modelTokenBudget.ts",
+      "bytes": 4798,
+      "sha256": "af70dccda9834de44a9b94d46e8bc4324ce2bb19f79518084dda4c9946747513"
+    },
+    {
+      "path": "server/src/services/orchestrator.ts",
+      "bytes": 4659047,
+      "sha256": "18f24d6606ad335d3f2ec08f737854136096609e3c99a8d816da97ae412a2926"
+    },
+    {
+      "path": "server/src/services/paperRunRuntime.ts",
+      "bytes": 4544,
+      "sha256": "a02b8d6f9b7173117acfc65178cfe105c7f8c58fecbddf00ea24a7392257e88b"
+    },
+    {
+      "path": "server/src/services/programDataPreparation.ts",
+      "bytes": 59828,
+      "sha256": "61eb015044ef13317ee22fcfe96bc053c048da81a35344480717f9c73df2b4fc"
+    },
+    {
+      "path": "server/src/services/programExecutionApproval.ts",
+      "bytes": 7087,
+      "sha256": "35e887d88a2b5986d77d7717cc348525411b487557d7c9112b2ef5f1d46d121c"
+    },
+    {
+      "path": "server/src/services/programExecutionArtifactStaging.ts",
+      "bytes": 19903,
+      "sha256": "6abd7d773f9658e866c32461212b178dc474d18444a7bb09d4669d0d2a2c4708"
+    },
+    {
+      "path": "server/src/services/programPlanArtifact.ts",
+      "bytes": 56983,
+      "sha256": "5b125377bcf12ccd1f10176840760652458ce8171516f19dd38a148f1d449971"
+    },
+    {
+      "path": "server/src/services/programPlanningHandoff.ts",
+      "bytes": 72482,
+      "sha256": "a2cbf65059ce13f6ce8b258911f347b1440be4bc7cec07aecae08c814b9d067b"
+    },
+    {
+      "path": "server/src/services/programRunRuntime.ts",
+      "bytes": 5997,
+      "sha256": "879fba6c309d4386a3be6b813ebdbb324617cf3029569d3c8c06218c41132d83"
+    },
+    {
+      "path": "server/src/services/publicDataDownloadRetry.ts",
+      "bytes": 19008,
+      "sha256": "18a6e5dc2ed527e3f01d2ae9519504d73f80c17693e6ee770975d25ca537f078"
+    },
+    {
+      "path": "server/src/services/repairReceiptPayload.ts",
+      "bytes": 12015,
+      "sha256": "42e2e9cc9fcaec4303ed629d30111f6f4267f5a067670161feb5a8fd3d5d1994"
+    },
+    {
+      "path": "server/src/services/requestRuntime.ts",
+      "bytes": 3492,
+      "sha256": "45db45e8ff58cc6cc83c2dfa97749df6fe03f11ff628e6dfd464372372ebba02"
+    },
+    {
+      "path": "server/src/services/runtimeDeadline.ts",
+      "bytes": 10415,
+      "sha256": "2c7275b000001b6fc01b293b4e3053072bd6b4f07bc30485ab14a68338a4e0e8"
+    },
+    {
+      "path": "server/src/services/scientificStatePack.ts",
+      "bytes": 19871,
+      "sha256": "f8c6dbf8337ea5bdf70fb40c52f40d090fdaaa921af89fb76895751f86c9b6d3"
+    },
+    {
+      "path": "server/src/services/serverStartup.ts",
+      "bytes": 2711,
+      "sha256": "d0133ff3256cdd5f7d24397b6b68f6714ab1650668e6b58d74e16de00ce0def3"
+    },
+    {
+      "path": "server/src/services/sessionIdentity.ts",
+      "bytes": 1561,
+      "sha256": "9201bcf214846e6372f98a7c7aea7b71cc58faa424b843e84421c2317efd8118"
+    },
+    {
+      "path": "server/src/services/sessionMigrations.ts",
+      "bytes": 1613,
+      "sha256": "415ab7f705ba3e4f18b8c91a97273ac13d4bda5856f36c7dee556d1ea8ec2a17"
+    },
+    {
+      "path": "server/src/services/sourceArtifactContracts.ts",
+      "bytes": 45810,
+      "sha256": "6e46ebea578008ee08dd30a88e985d2b4a59c4edbec30468010e6353160d0d13"
+    },
+    {
+      "path": "server/src/services/sourceAuthorityLatexRenderer.ts",
+      "bytes": 103696,
+      "sha256": "9e9f6515cdb1948e8fc5ef327b84bc8336035f6d6102269a68cd6a8294c457f5"
+    },
+    {
+      "path": "server/src/services/sourceBibliographyAuthority.ts",
+      "bytes": 6541,
+      "sha256": "db2890d0c9f656e6001a7a429d2341cf98e3d39ecc1aa4e68f4b563dd28c53ee"
+    },
+    {
+      "path": "server/src/services/sourceFormulaLedgerFidelity.ts",
+      "bytes": 29997,
+      "sha256": "f2458254ee66e5f414e5f727026bc176d0a34f7db51c9359a8490f827fd81d59"
+    },
+    {
+      "path": "server/src/services/sourcePublicationContext.ts",
+      "bytes": 22083,
+      "sha256": "cd94e993b510a0c2ba3531555de7a6d39e6a7f6dee8a754ae85a0dce26ad8021"
+    },
+    {
+      "path": "server/src/services/storage.ts",
+      "bytes": 323065,
+      "sha256": "944b69743f5766f4c87224cfa887c65761814a728e1a5fe201710dca67f2b716"
+    },
+    {
+      "path": "server/src/services/workflow/attachmentPolicy.ts",
+      "bytes": 68165,
+      "sha256": "bd27eba8e55f736137fda04e657be2ad961119b89a849e301c25b9262d4b7fc3"
+    },
+    {
+      "path": "server/src/services/workflow/codeGenerationCheckpointCache.ts",
+      "bytes": 13707,
+      "sha256": "ce7d5663e34364ed06430b264e8bb9199e85cd9de45572789a11c49fa2ea705b"
+    },
+    {
+      "path": "server/src/services/workflow/computationReviewTransport.ts",
+      "bytes": 18491,
+      "sha256": "4a01ee88257adf2da5441087ef710da67bf520d04c5b1e7cd26ff4967aacea44"
+    },
+    {
+      "path": "server/src/services/workflow/derivationPlanContract.ts",
+      "bytes": 10723,
+      "sha256": "32f85854ce966c37fd96cc57639dad91d49dfea81d3bb4822cd33f14d90ae7c3"
+    },
+    {
+      "path": "server/src/services/workflow/json.ts",
+      "bytes": 9215,
+      "sha256": "30f9548c207bac05b57221fd6392c0ead4a8ca7b7ff2f12f167625fe76db6321"
+    },
+    {
+      "path": "server/src/services/workflow/latex.ts",
+      "bytes": 4063,
+      "sha256": "84e901ddbc0df70f1c209549e6dc987980c3083675dfcc352bb76247303c1aee"
+    },
+    {
+      "path": "server/src/services/workflow/literatureTransport.ts",
+      "bytes": 6952,
+      "sha256": "2df6741ae736efc632b7158aee12cc45c3bbc5d53a6fc10e5a0b20287b806107"
+    },
+    {
+      "path": "server/src/services/workflow/promptDedupe.ts",
+      "bytes": 3667,
+      "sha256": "9b1338756b39d90775d0ac3351516790b964d0e1db66f7708cf77cf768208e6c"
+    },
+    {
+      "path": "server/src/services/workflow/pythonAst.ts",
+      "bytes": 87417,
+      "sha256": "694e2ba632b31556aa52d8fc98a0369a156e7ace6bc29a1966026b382b143615"
+    },
+    {
+      "path": "server/src/services/workflow/sourceExcerptWindows.ts",
+      "bytes": 19590,
+      "sha256": "cac4f2c2a4af4716885e2ea1a182388af578951befb1301620699a1afc14c006"
+    },
+    {
+      "path": "server/src/services/workflow/stageRerunFuse.ts",
+      "bytes": 18632,
+      "sha256": "a4b3322b7cd6d10c808cd6182004201c62228caa07fe45c4b16caad03f4adf33"
+    },
+    {
+      "path": "server/src/services/workflow/text.ts",
+      "bytes": 3033,
+      "sha256": "a4138a5020e9a92ccbf8014ad2ba717f7cc2c379a69d9040156b854b51e0df15"
+    },
+    {
+      "path": "server/src/services/workflow/theoryAddendumInput.ts",
+      "bytes": 16801,
+      "sha256": "980008619d5c34cd35aff78944ca97eeb5a8ba94dc46d59aae0c4fc850a4a731"
+    },
+    {
+      "path": "server/src/services/workflowArtifactClassification.ts",
+      "bytes": 17421,
+      "sha256": "fd38c2eda00eff9124a4c80446b959c6bdf4e3411a9b2f0e7eea5f7665ff932d"
+    },
+    {
+      "path": "server/src/services/workflowArtifactResolver.ts",
+      "bytes": 2595,
+      "sha256": "234a09c58700ca2bc71d786768248326c88cabcb47195b49ade73e3d8c9fd1ae"
+    },
+    {
+      "path": "server/src/services/workflowArtifactStore.ts",
+      "bytes": 40230,
+      "sha256": "0c6bf78fec2897f5718c75c3def0bfe7b9e6e2242d5e132444a261c2c002e332"
+    },
+    {
+      "path": "server/src/services/workflowAuthorityEnvelope.ts",
+      "bytes": 2838,
+      "sha256": "27b73d6b07294c9c66e3cbfd844cc937342f6a988661373495125a8503086664"
+    },
+    {
+      "path": "server/src/services/workflowGenerationRunRuntime.ts",
+      "bytes": 6806,
+      "sha256": "15be8d271843c3215ec93c7b00bc53e676eee67a3b4cf1231f3955877cee079a"
+    },
+    {
+      "path": "server/src/services/workflowHeadWindowAccess.ts",
+      "bytes": 4843,
+      "sha256": "e6d7789390fa149a622f1f34071506b8c9f77bc3b29877dc66114cced4278cd5"
+    },
+    {
+      "path": "server/src/services/workflowMessageMetadata.ts",
+      "bytes": 3323,
+      "sha256": "5ab9295dc507f1cc129c5faa7b908f84b47e7d07cd896e5d14977d2c5bd49554"
+    },
+    {
+      "path": "server/src/services/workflowNavigatorProjection.ts",
+      "bytes": 49506,
+      "sha256": "7d47324a3e55948bd0518c0da46ab2f59987a97c02bc001e09e59457d128c44d"
+    },
+    {
+      "path": "server/src/services/workflowPromptInput.ts",
+      "bytes": 32922,
+      "sha256": "c1aa712ddfe76e88a6353bfa282e9a448a740f2afd14ccae455f5b32dbfbb9b0"
+    },
+    {
+      "path": "server/src/services/workflowRequestReceipts.ts",
+      "bytes": 5694,
+      "sha256": "6c74858e3a8dbfdc5e56d01f6b6ce8b4c9abdfd1b89310d7f19af25691007f82"
+    },
+    {
+      "path": "server/src/tools/workspaceTools.ts",
+      "bytes": 16923,
+      "sha256": "79104457fc9e91404a3b7c197063beae36ebf563f65a8c450bd01d57a251670f"
+    },
+    {
+      "path": "server/src/types.ts",
+      "bytes": 93224,
+      "sha256": "f5545a504c42c62dcec443b6375ba8a4b9022d661f77a1bcebfe59aa478f5440"
+    },
+    {
+      "path": "server/src/utils/documentText.ts",
+      "bytes": 5977,
+      "sha256": "3bbe5c8ce39ba79dc67eafce7460d2cee71cffd92cc3ae786ddbcff7e3a67a24"
+    },
+    {
+      "path": "server/src/utils/sourceBundle.ts",
+      "bytes": 46301,
+      "sha256": "ba942e4e14a91c6a3e80a660d4a47a390c3d606acefe4c891d33576a1cd8a9dc"
+    },
+    {
+      "path": "server/tests/adapterTransportRetryBudget.test.ts",
+      "bytes": 4504,
+      "sha256": "76eea9cc0fd0f72c91010fb54a8686db4847517e06f9970c6d4a6cca60c7bc32"
+    },
+    {
+      "path": "server/tests/arrayItemLiteralPresentation.test.ts",
+      "bytes": 3394,
+      "sha256": "a496c275fc4f4033c433c84a681198ce024a6c497c7ad9ffd2d14e915349db63"
+    },
+    {
+      "path": "server/tests/artifactAccessProgress.test.ts",
+      "bytes": 55822,
+      "sha256": "0c0207404a349f6b17918f72c92396dc82d4b22358a39397d05da49ac450668d"
+    },
+    {
+      "path": "server/tests/arxivSourceText.test.ts",
+      "bytes": 11674,
+      "sha256": "9ba164cb77f8d6002e9d1649f76b45578b1203f94814a1bdb5b4bfc35ccf7f72"
+    },
+    {
+      "path": "server/tests/attachmentHeadWindowTransport.test.ts",
+      "bytes": 17559,
+      "sha256": "d3a0e291b88e21d77ebaa6a5683fdbd8ea7ccc821c8ae952ae2b380623cf565c"
+    },
+    {
+      "path": "server/tests/attachmentPolicy.test.ts",
+      "bytes": 75565,
+      "sha256": "c80b87cac37fcc3d6728c8107a21466ccebc08374e1360106fc03798a2132bf8"
+    },
+    {
+      "path": "server/tests/automationTransportBudget.test.ts",
+      "bytes": 1991,
+      "sha256": "e8ffa2691580b1d1ff943b30f61e4232ce07172953bafaa95aed3606ca10d2fa"
+    },
+    {
+      "path": "server/tests/backHalfInTransportValidators.test.ts",
+      "bytes": 60833,
+      "sha256": "58f45b42fb5d732580124d87709f57c28661c477418472ae3f68763ae8abb552"
+    },
+    {
+      "path": "server/tests/backHalfSameCallDedupe.test.ts",
+      "bytes": 29113,
+      "sha256": "1e52918c332f1e3b91a0d9f7ef7868a33daaf479256b4b1c2e9f14b3e22cbfbc"
+    },
+    {
+      "path": "server/tests/calculationNeedAddendumAuthority.test.ts",
+      "bytes": 3608,
+      "sha256": "12d7c0de78c53193e3b628f50e691732ad0369300eec2e698301578fc378ed17"
+    },
+    {
+      "path": "server/tests/candidateNoveltyClosureClassification.test.ts",
+      "bytes": 2078,
+      "sha256": "d73f2163de09028b304a421b08ed97a94fe4ddb182eec22e8c239d6b6e68adba"
+    },
+    {
+      "path": "server/tests/candidateNoveltyClosureHttp.test.ts",
+      "bytes": 8286,
+      "sha256": "87e196a2523b84468b9ba653d330ae0f8f10680d8321c5b4a230a84cfc3e2a29"
+    },
+    {
+      "path": "server/tests/candidateNoveltyClosurePresentation.test.ts",
+      "bytes": 8779,
+      "sha256": "ea636f99446947597fb0f067dfbaefc65f453332f555ff7878d6b4d4eee686b1"
+    },
+    {
+      "path": "server/tests/candidateNoveltyExhaustedContinuation.test.ts",
+      "bytes": 41159,
+      "sha256": "4e32308de80ccf51393571b56e76047e07708bbcf3cc4a56a996242a6ef882c1"
+    },
+    {
+      "path": "server/tests/canonicalRepairTransactionBoundaries.test.ts",
+      "bytes": 17667,
+      "sha256": "5e8ac8c046126140d5e44baaff8b4f69359d2a5a784ce291fdfe26c4fb01e266"
+    },
+    {
+      "path": "server/tests/codeGenerationArchitecture.test.ts",
+      "bytes": 16052,
+      "sha256": "e4c9dea2d47ceda6f5e3f8c29cad22312e36df6d88edac750f9039863feed091"
+    },
+    {
+      "path": "server/tests/codeGenerationArtifact.test.ts",
+      "bytes": 65762,
+      "sha256": "d99ce84db1a251d9573532037d001a8bf879ea8f7e78f0010d2dffd0b16bcede"
+    },
+    {
+      "path": "server/tests/codeGenerationCheckpointCache.test.ts",
+      "bytes": 11036,
+      "sha256": "79f7cff7e64c397522d1f792dce39ac0435ec31c9746b99dfea1f4c91fb5d102"
+    },
+    {
+      "path": "server/tests/codeGenerationCheckpointReuse.test.ts",
+      "bytes": 19077,
+      "sha256": "9616d1811e5aa28f07db4704d693abfc8ce66954573172159511c8cd3ec2ab09"
+    },
+    {
+      "path": "server/tests/codeGenerationPackageFixture.ts",
+      "bytes": 13552,
+      "sha256": "56547bdd0b49c7f3135922dca9a04e68b8f338a1762a56fdd6a46256fca5a4de"
+    },
+    {
+      "path": "server/tests/codeGenerationRepair.test.ts",
+      "bytes": 3484,
+      "sha256": "ab58880127559eb5b61e22287b71ca9e75e615a012a26e315ceeb44f04f1f09a"
+    },
+    {
+      "path": "server/tests/computationReviewEvidence.test.ts",
+      "bytes": 9023,
+      "sha256": "9022e14cab51deebbd0731a3f386aab249963af9579a58d72f41d1e1cb1c346f"
+    },
+    {
+      "path": "server/tests/computationReviewPersistence.test.ts",
+      "bytes": 5394,
+      "sha256": "fe48763a39281b7eda0a23f6380a880772e08d887217fd692eb54e1e77f9aea3"
+    },
+    {
+      "path": "server/tests/computationReviewTransport.test.ts",
+      "bytes": 49591,
+      "sha256": "80b8e0f979c3aafff8637a29570cdff7c3431be0b88a91ef46ae2f9f29a32593"
+    },
+    {
+      "path": "server/tests/currentHeadWindowAccess.test.ts",
+      "bytes": 14523,
+      "sha256": "339cab775e7612ec002333a4dd7839d77a568740408602efd120eaa103cb9d46"
+    },
+    {
+      "path": "server/tests/dataAutoAcquisition.test.ts",
+      "bytes": 26773,
+      "sha256": "fb8a57d87c6be5f4ec36faebe92c2e4d93219b019d888bbc9af1fe10745a306a"
+    },
+    {
+      "path": "server/tests/dataAutoAcquisitionPersistence.test.ts",
+      "bytes": 17141,
+      "sha256": "5b47227da5c1fcbc4c4e96594303b5fd46d917804d813e9e5da534909f795c76"
+    },
+    {
+      "path": "server/tests/dataContract.test.ts",
+      "bytes": 46568,
+      "sha256": "c8a9537ba28918d2d4ca08f9a08e1260b66c6be0999e63cf9d821c4100325de8"
+    },
+    {
+      "path": "server/tests/dataContractProseMathBoundary.test.ts",
+      "bytes": 4042,
+      "sha256": "f4d1a34ffa1d9dcf85bb7db32390515e0d70d240b8c98ca70c2598fb40a711bc"
+    },
+    {
+      "path": "server/tests/dataIntakeInTransportValidator.test.ts",
+      "bytes": 42120,
+      "sha256": "6358d257c7cdefe085b428f75096bf6a57c59bdd72c7995c380b9ded18009eb1"
+    },
+    {
+      "path": "server/tests/dataIntakeNoChangeRecovery.test.ts",
+      "bytes": 45359,
+      "sha256": "4d873a76fafedf0f637ed969ffa4197233b259ce8414942836d808e633dd1ba5"
+    },
+    {
+      "path": "server/tests/dataIntakeNoEffectiveChangePresentation.test.ts",
+      "bytes": 17304,
+      "sha256": "6b8f3238b264a0485a9d72e9ce5f2988ccffcbb77eb19b84aa6d3dfed003cc08"
+    },
+    {
+      "path": "server/tests/dataNeedCheck.test.ts",
+      "bytes": 11568,
+      "sha256": "d375bc1ed9de4535c271fe486f6a2d2f97e08ab831f14e6241974631410ac3e6"
+    },
+    {
+      "path": "server/tests/dataNeedContinuationRouting.test.ts",
+      "bytes": 16524,
+      "sha256": "9f1cf39869c946a2b1d8d68d1330bc262bb30f53f7a77985b2ff5a6027050d71"
+    },
+    {
+      "path": "server/tests/dataNeedRepairGate.test.ts",
+      "bytes": 19451,
+      "sha256": "c38debaa533976b8991488114cd86577666be190042b1b34549143139b32a2c7"
+    },
+    {
+      "path": "server/tests/dataNeedRepairPresentation.test.ts",
+      "bytes": 16685,
+      "sha256": "87b9cae2a1eb327eab8ed593fca6898aa8ace9b862b12949463f45d6e1368012"
+    },
+    {
+      "path": "server/tests/dataStageEchoMaterialization.test.ts",
+      "bytes": 20463,
+      "sha256": "268971ea41570dcdcc9e86ff3940ee186c88141fe40df68fe4651cd872934943"
+    },
+    {
+      "path": "server/tests/derivationExecutionContract.test.ts",
+      "bytes": 6009,
+      "sha256": "53f23540a55eaf30c3c9faa789d8252a81414478c0f5c7fa4a543b676e5b7619"
+    },
+    {
+      "path": "server/tests/derivationPlanRepairReceipt.test.ts",
+      "bytes": 7747,
+      "sha256": "a60d164fa0cf63a4499972102081ccebc0dd357115eef3f447fe952d45b979e8"
+    },
+    {
+      "path": "server/tests/derivationPlanSinglePass.test.ts",
+      "bytes": 39803,
+      "sha256": "23e006cdac7545d8eb5b7ff524d2a617373c0c60a5bf0493e65f8af27042859b"
+    },
+    {
+      "path": "server/tests/derivationReviewNoChangeRecovery.test.ts",
+      "bytes": 55672,
+      "sha256": "f5860735623dad1568e42489211b21689f5bd34b2f056fcec1ac3982617af609"
+    },
+    {
+      "path": "server/tests/echoFieldBackHalfReplay.test.ts",
+      "bytes": 26483,
+      "sha256": "44e17e63664e62e23e779e594c1a053394e5ae2cdda13896ee789ec4714d0ec6"
+    },
+    {
+      "path": "server/tests/echoFieldMaterialization.test.ts",
+      "bytes": 21463,
+      "sha256": "bc01727ff475edda89d699e0b90716343378224b73e883ce48d4da9fe616409a"
+    },
+    {
+      "path": "server/tests/finalCleanupTransaction.test.ts",
+      "bytes": 8146,
+      "sha256": "380795e2b935815198afa7fc23d6af505f82fc752d37a92cf79b507efdb64e45"
+    },
+    {
+      "path": "server/tests/finalReport.test.ts",
+      "bytes": 14367,
+      "sha256": "91876eb95f466771150d8de5af227d6b390438e7b6c38a236cb3637e5eecfa08"
+    },
+    {
+      "path": "server/tests/fixtures/derivation-review-plain-math-9329.json",
+      "bytes": 23049,
+      "sha256": "60ecf3e23c448c454ce73e6183a1b3bd97509c7be66e687ab40dfe42b5787a12"
+    },
+    {
+      "path": "server/tests/fixtures/ideaReportSourceLocators.json",
+      "bytes": 3526,
+      "sha256": "643bf8172e6b6d3360abc10bb8a408865f873e7a75712cdf2f8bc009900c6e64"
+    },
+    {
+      "path": "server/tests/fullWorkflowCostQualityAudit.test.ts",
+      "bytes": 4673,
+      "sha256": "cbffa7e817db7ca690567a6b6f5c138dca3bc24aebc3c3c1ffec5ef180e9d722"
+    },
+    {
+      "path": "server/tests/fullWorkflowReadinessAudit.test.ts",
+      "bytes": 2906,
+      "sha256": "7c26eefd4ede0acabf43809cb9d5cfbb53619ba631e2982ba118332b556d2dd1"
+    },
+    {
+      "path": "server/tests/fullWorkflowRecoveryAudit.test.ts",
+      "bytes": 39574,
+      "sha256": "2b8c2fe5fff520ce57c4574184241285e8c2b2bbfff13247b8acf1bc6e90340d"
+    },
+    {
+      "path": "server/tests/fullWorkflowRepairAudit.test.ts",
+      "bytes": 29699,
+      "sha256": "6a41a4e3123ced865ca126fdc2b605575dc600f9c54979b74cb85a4a39d838ca"
+    },
+    {
+      "path": "server/tests/genericLatexScientificTextSafety.test.ts",
+      "bytes": 4258,
+      "sha256": "58d39d315070343fbcecc466b95fe26c1e22de6af3a58cfa04b65b53338c3696"
+    },
+    {
+      "path": "server/tests/ideaArtifactTransaction.test.ts",
+      "bytes": 67649,
+      "sha256": "eefce1124492efd29ff16e724589dc5c063d78718e8cb8e277166abf7ba28f9a"
+    },
+    {
+      "path": "server/tests/ideaBoardRegenerationPersistence.test.ts",
+      "bytes": 10754,
+      "sha256": "fc24ca71d14aeb7571e84c09416b0562c35dc0d6663ccddfae1dfe50d083d564"
+    },
+    {
+      "path": "server/tests/ideaGenerationCandidateCount.test.ts",
+      "bytes": 38960,
+      "sha256": "8fd8578d5316f8d3b1f8397be5a96bc3232439575725668ebe4590b0ed92b9e1"
+    },
+    {
+      "path": "server/tests/ideaReportPromptDedup.test.ts",
+      "bytes": 24777,
+      "sha256": "3c3407b88f43a3a18139f470545a7c3abb78f0ed969a4ec2ef4cde53e2045b60"
+    },
+    {
+      "path": "server/tests/ideaReportValidation.test.ts",
+      "bytes": 23008,
+      "sha256": "60dacfc673ac4f54bd619c9be56da0cce067bb15791fe109cc9900075f08f38e"
+    },
+    {
+      "path": "server/tests/ideaResponseValidationRepair.test.ts",
+      "bytes": 12746,
+      "sha256": "9e4d9148b94c02e58d07f315d4117c340621458a5133830581d10e3f8313d5d7"
+    },
+    {
+      "path": "server/tests/ideaSelectionContract.test.ts",
+      "bytes": 76601,
+      "sha256": "9c8dce6da8cc23f868702056358002ffa566d96d1e666f7a37606f48e89c481a"
+    },
+    {
+      "path": "server/tests/journalFitReview.test.ts",
+      "bytes": 3662,
+      "sha256": "d5189a01984c3e8b49161876352d6d86d7990a081eb8fd526bc2bffa527aabf1"
+    },
+    {
+      "path": "server/tests/latexRenderRepair.test.ts",
+      "bytes": 10018,
+      "sha256": "65652168a9c6e14839805057337cc3fb07b582c36d5a2ada5db8e5ecc4260510"
+    },
+    {
+      "path": "server/tests/literatureCandidateFirst.test.ts",
+      "bytes": 69423,
+      "sha256": "e8f687f5cc727f309156c41fbee337b35aad728b97d34ebff3383344ee46b361"
+    },
+    {
+      "path": "server/tests/literatureCandidateIdentityContext.test.ts",
+      "bytes": 10559,
+      "sha256": "515425998fd91a88f3be6d6f80ef651535cf61241a51226d271a625a8a656400"
+    },
+    {
+      "path": "server/tests/literatureReportPresentation.test.ts",
+      "bytes": 11992,
+      "sha256": "31710be8c9e2aa81e48ee7696bc5d920e0b4aadc40f8e9abae6bea05cba3c7c9"
+    },
+    {
+      "path": "server/tests/literatureRetrievalHistory.test.ts",
+      "bytes": 3536,
+      "sha256": "68314b312333ac6ad9604b9fd8c7dec97ff00225ab19bf80c55220f4617a31ea"
+    },
+    {
+      "path": "server/tests/literatureSearchQuality.test.ts",
+      "bytes": 67819,
+      "sha256": "e257bdeb8ae85f6783ddf8f93d818b71089a499839d1c378496d8069f387ac3a"
+    },
+    {
+      "path": "server/tests/literatureSetTransport.test.ts",
+      "bytes": 29154,
+      "sha256": "ee06f8613ec6806e0cf744ecf79e2759d733110efb0c2c795c3a16aac0b5452a"
+    },
+    {
+      "path": "server/tests/literatureSourceEvidence.test.ts",
+      "bytes": 11876,
+      "sha256": "a333e689cced4843f2637846d58e464788dd63b072a68b7693e1593377463b32"
+    },
+    {
+      "path": "server/tests/localFirstReportLatexDefault.test.ts",
+      "bytes": 59147,
+      "sha256": "de9fa52af31651c060c42a2ad9db37ca00b782a6a434b52e2d2216de1a9c355e"
+    },
+    {
+      "path": "server/tests/localLatexProseMathRender.test.ts",
+      "bytes": 22284,
+      "sha256": "12275b4e871026bb8f8d3d5a9284fb1e2a38c38638a84ad7d823bdc8d5e15b8b"
+    },
+    {
+      "path": "server/tests/localPlainMathFidelity.test.ts",
+      "bytes": 7190,
+      "sha256": "a224d8bba35430c2b5bfa19fbb2c3320c68c4f2fb62f26199494c9007ada9c76"
+    },
+    {
+      "path": "server/tests/localPlainMathTransportDecline.test.ts",
+      "bytes": 10866,
+      "sha256": "b7c4710bb2aa8f8429d3c02932b2d217141716876f441d091a67588e93110d28"
+    },
+    {
+      "path": "server/tests/localReportLatexRenderers.test.ts",
+      "bytes": 31723,
+      "sha256": "40436abde722bc72a7b030423032f96900f61fc52b32d570200c95884debe1a8"
+    },
+    {
+      "path": "server/tests/manualCanonicalRepairRouteTransport.test.ts",
+      "bytes": 2607,
+      "sha256": "1250564bee0118db3ba8dc0ec8bce47e766eda47abe2397488e23d8274fae0ba"
+    },
+    {
+      "path": "server/tests/manualNoveltyGate.test.ts",
+      "bytes": 31359,
+      "sha256": "4757d72968383f9e6d95e827778dd02b5cf20ec1819edb1b2cf0d188b196e692"
+    },
+    {
+      "path": "server/tests/manualReviewContract.test.ts",
+      "bytes": 4909,
+      "sha256": "561774cd693245304780533c3ef75b8b277e33624c79ca2eff57b704282e3873"
+    },
+    {
+      "path": "server/tests/manuscriptDerivationAuthorityTransport.test.ts",
+      "bytes": 17801,
+      "sha256": "fb1e994586cee8f850cf553f78e335eee53b18d1bebcdffee652f88d4b2085dc"
+    },
+    {
+      "path": "server/tests/manuscriptFigureDisposition.test.ts",
+      "bytes": 2048,
+      "sha256": "ee0b5523fbc4c9d137d644bf9d82a7dd2d3c47adba7b12678899af64c1fe4a1b"
+    },
+    {
+      "path": "server/tests/manuscriptReviewCitationConjuncts.test.ts",
+      "bytes": 35104,
+      "sha256": "f81dc864c169ebd11e12d688549073ff449e7f5fac3be5a5e711e9db84e75b97"
+    },
+    {
+      "path": "server/tests/manuscriptReviewEvidence.test.ts",
+      "bytes": 15208,
+      "sha256": "97811796b6fb6ba7d3c2d13fe0686eca0c7b642bfc528f1854373e8c1eb6e8ff"
+    },
+    {
+      "path": "server/tests/manuscriptReviewRouting.test.ts",
+      "bytes": 2238,
+      "sha256": "73ac170d4feaf4b7aa80bcf9a67e3ed3627fa6a16b966802966805e815b029da"
+    },
+    {
+      "path": "server/tests/modelCredentialOrigin.test.ts",
+      "bytes": 3008,
+      "sha256": "301a92bd47887a63ff37e3edce02d896acec2fcebb53f690ecb08366839576b5"
+    },
+    {
+      "path": "server/tests/modelTokenBudget.test.ts",
+      "bytes": 7399,
+      "sha256": "91a061498e15f6f13ed45807ed1ca0df394024a4aaa5bfc0ae13878c8659234e"
+    },
+    {
+      "path": "server/tests/noveltyContextValidation.test.ts",
+      "bytes": 94324,
+      "sha256": "ef0bdc55c92f7c6f04cd9316a7373c78546573d45455a449cb1d294abfb71554"
+    },
+    {
+      "path": "server/tests/noveltyRetrievalDedup.test.ts",
+      "bytes": 22170,
+      "sha256": "caa8410e1d0206f891e081d1bbc7ced3a6ff7579b722780dada6a4eb29a2b705"
+    },
+    {
+      "path": "server/tests/openaiCompatibleVision.test.ts",
+      "bytes": 1540,
+      "sha256": "e41ae9dd027e8ed6d9c862c2598d7d8b4bf391fe6c4661354788c06f811c1978"
+    },
+    {
+      "path": "server/tests/operatorWorkflowRerunDispatcher.test.ts",
+      "bytes": 41903,
+      "sha256": "a3340fd6d92da42f0f79bea8c76e8cd644c3b42b85b77bc0b91295843c19498a"
+    },
+    {
+      "path": "server/tests/programDataPreparation.test.ts",
+      "bytes": 43089,
+      "sha256": "a7264fa11b7085f81db692722c38df99d27da67b0f210150078f9d7728ae0c9f"
+    },
+    {
+      "path": "server/tests/programDataPreparationArtifactPack.test.ts",
+      "bytes": 10989,
+      "sha256": "df2adbe9597c5001649b96982aa5d8bf446540d6a6f77dba9a706058f9290555"
+    },
+    {
+      "path": "server/tests/programDataPreparationBlockedRouting.test.ts",
+      "bytes": 11059,
+      "sha256": "056b57bbafde71719f8f15049e069fcc2d1ac151d2d877ccdf5de5ef6144ef1e"
+    },
+    {
+      "path": "server/tests/programDataPreparationCheckpointRecovery.test.ts",
+      "bytes": 3378,
+      "sha256": "356f17774e4100bb93c39fe89fd2e7847fa4a4d653cd72d7d4979db60a2367cd"
+    },
+    {
+      "path": "server/tests/programDataPreparationTransaction.test.ts",
+      "bytes": 14985,
+      "sha256": "d8d4e96c584ce734ebecacaaf9d6591fb29166fa2cf43c1c89c1c20edbe8d24c"
+    },
+    {
+      "path": "server/tests/programExecutionApproval.test.ts",
+      "bytes": 11365,
+      "sha256": "2d1926076ece74476e078c254d9a3d733fb97cb6acb1d2fbf022b61c4f0096ac"
+    },
+    {
+      "path": "server/tests/programExecutionArtifactStaging.test.ts",
+      "bytes": 19008,
+      "sha256": "2072c898577bd156fefc66aa7172adfade9e345e9b9c1494df6421c1ac1bb37a"
+    },
+    {
+      "path": "server/tests/programExecutionTransactions.test.ts",
+      "bytes": 22019,
+      "sha256": "e5cc3e44a84a774d03839b6f8399690ab1cc2ce607e5f7ed53b1f287ba5e8e50"
+    },
+    {
+      "path": "server/tests/programGenerationCandidateTransaction.test.ts",
+      "bytes": 14933,
+      "sha256": "70293cbd37b8187b5b81dc2a820394d86d3064eded486e1050ded20d0c1806fb"
+    },
+    {
+      "path": "server/tests/programPlanArtifact.test.ts",
+      "bytes": 41686,
+      "sha256": "dca9f4107d4fa3ae966ee26c01adae4be98172ea25edd5645416103bfee34b11"
+    },
+    {
+      "path": "server/tests/programPlanFeedbackRerun.test.ts",
+      "bytes": 6323,
+      "sha256": "4d76c73fc7b45fbfa38b87367ee318fd588dc5c49a79eab2d039d422ba814a14"
+    },
+    {
+      "path": "server/tests/programPlanningHandoff.test.ts",
+      "bytes": 50566,
+      "sha256": "e56652b9a12210f7e072e155875367d53a1b7ddd6dd96e926342814e4bcf4fc9"
+    },
+    {
+      "path": "server/tests/programSelection.test.ts",
+      "bytes": 799,
+      "sha256": "da8ddd2e0f3cfa7f5bcafe77ee03181ffa81b994cfea7c466289699a225bbd46"
+    },
+    {
+      "path": "server/tests/providerTokenLimits.test.ts",
+      "bytes": 5784,
+      "sha256": "584e59daa77be0d4e73cfdc2d543879c877bc302908a74c26eda66db0919a5d7"
+    },
+    {
+      "path": "server/tests/publicDataDownloadRetry.test.ts",
+      "bytes": 10169,
+      "sha256": "8191c1a1affedfeda074dcb00ed2b0fd93456c338a0c7cc6bc86dbc6e2cb1970"
+    },
+    {
+      "path": "server/tests/pythonRuntimeBinding.test.ts",
+      "bytes": 6106,
+      "sha256": "6d3833c1b0ac47b897e8c62eedee9ae08d167a7a607b25cbf0127cf77d2b3da6"
+    },
+    {
+      "path": "server/tests/repairReceiptPayload.test.ts",
+      "bytes": 20352,
+      "sha256": "0477c4923481abd614eaa5714873590407fa676a7a51d586d5278bd91609bd8b"
+    },
+    {
+      "path": "server/tests/requestRuntimeTimeout.test.ts",
+      "bytes": 17175,
+      "sha256": "c18bef2601b467e9b7ad535954a867ef006ad1ca1fe07a7965c06c427732b01a"
+    },
+    {
+      "path": "server/tests/researchContractGates.test.ts",
+      "bytes": 321475,
+      "sha256": "9768f82d861d4bc621297eedf22330013fa4742c4a1023dd3953425351241065"
+    },
+    {
+      "path": "server/tests/researchContractInputConvergence.test.ts",
+      "bytes": 43149,
+      "sha256": "07e5f3b08cdc4b65910e25652694e1eb99bc12c99f2de53a7088536e8ac04aff"
+    },
+    {
+      "path": "server/tests/researchContractLedgerIndexAndDegradedMarker.test.ts",
+      "bytes": 37775,
+      "sha256": "4301556dd27bb06e15c3a53c430708c462728244724d57dbd55ffee994067410"
+    },
+    {
+      "path": "server/tests/researchTargetBlockedGraphConsistency.test.ts",
+      "bytes": 2426,
+      "sha256": "2a8ee1418e61863ab330bbdefc11c1dafb6fa7be743adcb55afbadf4691b9f59"
+    },
+    {
+      "path": "server/tests/researchTargetPlannedStatusPrompt.test.ts",
+      "bytes": 1946,
+      "sha256": "703946df55b80fb7177230a581a926697c9dd470f4c4c0d7eccf9621b339f180"
+    },
+    {
+      "path": "server/tests/scientificStatePackIntegrity.test.ts",
+      "bytes": 2808,
+      "sha256": "2c91db3795d296549f6cb3e779b8a8b360e94afefa29ad92b71d8596ae43403d"
+    },
+    {
+      "path": "server/tests/serverStartup.test.ts",
+      "bytes": 6150,
+      "sha256": "91803476226a0cb2e3e6f83b925d2ba0d9c40008749dca09b20200b93fc9aea2"
+    },
+    {
+      "path": "server/tests/sessionAccessRoutes.test.ts",
+      "bytes": 16266,
+      "sha256": "d3de83f751b728015cd90941776064b531749099ba2bffe89c7411ab267bdedb"
+    },
+    {
+      "path": "server/tests/sessionMigrations.test.ts",
+      "bytes": 1265,
+      "sha256": "f7d6ec00e19afd5fbf7e65d251fc5df9888ae7b3af2cf1412d18c0572b8f368a"
+    },
+    {
+      "path": "server/tests/sourceArtifactContracts.test.ts",
+      "bytes": 28939,
+      "sha256": "5b74dc1ef82423d22608959e333ce9b4a870e0754198d1c687763b549f87e973"
+    },
+    {
+      "path": "server/tests/sourceAuthorityLatexRenderer.test.ts",
+      "bytes": 75552,
+      "sha256": "a6b072149a4bbaf6369d44f035cedadecb8602491828bcff66f0481bc6e36994"
+    },
+    {
+      "path": "server/tests/sourceAuthorityOrchestrator.test.ts",
+      "bytes": 42842,
+      "sha256": "b3fdbdb2acc61a1aaf60ed5d21dcabeb97d77ea1ecabc21731a8b77570003bd4"
+    },
+    {
+      "path": "server/tests/sourceBibliographyAuthority.test.ts",
+      "bytes": 3706,
+      "sha256": "cc41c98362b8bfb0aef2c3db0b08e2d33a478cfe376bc17a77ca22206d30cd89"
+    },
+    {
+      "path": "server/tests/sourceBundle.test.ts",
+      "bytes": 34980,
+      "sha256": "7c4a9887f5c0be9a19962885bd93ded74868927f29b3ec6c6ec87494293de971"
+    },
+    {
+      "path": "server/tests/sourceExcerptWindows.test.ts",
+      "bytes": 35550,
+      "sha256": "0cc7ddd0ac687eb1d84ea165210db491d886342fd16593c1432c29fc41dcfa63"
+    },
+    {
+      "path": "server/tests/sourceFidelityRuleSplit.test.ts",
+      "bytes": 4601,
+      "sha256": "c8f9b1ab63c8b90dfc6df24b08ab416bdca6c8371597b299ca96af394544ab2d"
+    },
+    {
+      "path": "server/tests/sourceFormulaLedgerFidelity.test.ts",
+      "bytes": 21273,
+      "sha256": "4e02c1312e32c8cb96bad5414dc784838aaebb6f5be1122574e2bffa10295b43"
+    },
+    {
+      "path": "server/tests/sourceJsonResponseReceipt.test.ts",
+      "bytes": 16856,
+      "sha256": "1eecd7841ba569616ce50440cf25fd1f487a4dc260e271b8d9ebc176204e011a"
+    },
+    {
+      "path": "server/tests/sourceLiteratureRepairTransaction.test.ts",
+      "bytes": 14627,
+      "sha256": "e27d83f9982bec029a4a353392e4809cfa57537b1b69d234dcc099ccc5302b9b"
+    },
+    {
+      "path": "server/tests/sourceLocatorPresentation.test.ts",
+      "bytes": 5175,
+      "sha256": "6c3bc7e1f012d22cbad1db3aa1bbf216f9d0a582183fc85c78aa1093aaa3243e"
+    },
+    {
+      "path": "server/tests/sourcePublicationContext.test.ts",
+      "bytes": 16501,
+      "sha256": "8b252bdb3987426164f6ce6818eabc3f6bd9bd33fa47e2bdfc798e8b48975893"
+    },
+    {
+      "path": "server/tests/stageRerunFuseAccounting.test.ts",
+      "bytes": 83673,
+      "sha256": "9c7dabb3e2b947aa4d9e4f7b7974c96637f7cb202f1f90d8bd8b35d5cf7cc442"
+    },
+    {
+      "path": "server/tests/startupConnection.test.ts",
+      "bytes": 8931,
+      "sha256": "7b4a8d1bc7056bf4a442475d74c83fb92390b02c4640921db3466ddbd623e260"
+    },
+    {
+      "path": "server/tests/storageAutoResearch.test.ts",
+      "bytes": 82460,
+      "sha256": "c2385a4204125d074fa959955c4a9191a540b5e1b1ccd9780ec6c50a42d56509"
+    },
+    {
+      "path": "server/tests/storageProgramPlanAuthority.test.ts",
+      "bytes": 5372,
+      "sha256": "96d5b3b6ce8f1124c62b48835f2956bf1400987e13983bb3c7c6c724c01acacf"
+    },
+    {
+      "path": "server/tests/storageRepairRecovery.test.ts",
+      "bytes": 8570,
+      "sha256": "5d91bba95f372e66eb641146464f133075d8bcc789cc54a2d6d25a6f2fbb5bc6"
+    },
+    {
+      "path": "server/tests/targetProseMathPresentation.test.ts",
+      "bytes": 4150,
+      "sha256": "863f2201683760b5c5578c42b503cea6b05ef651ff9add0526dc56cf9923d792"
+    },
+    {
+      "path": "server/tests/theoryAddendumInputProjection.test.ts",
+      "bytes": 41413,
+      "sha256": "89103f56c752a69dda5ba9a41bca379d016cb05026337f0ba491720d68834a97"
+    },
+    {
+      "path": "server/tests/theoryDerivationAddendumArtifact.test.ts",
+      "bytes": 7464,
+      "sha256": "bb1a997da7c6c91d08a0c9e628ae04e15fc6582ddd26141d4071a5b635e07c88"
+    },
+    {
+      "path": "server/tests/validationGateStateMachine.test.ts",
+      "bytes": 52063,
+      "sha256": "405d5457b34c7aa47b1058f31b8d57ecdef58f7521e05c1e319657675e48bfc5"
+    },
+    {
+      "path": "server/tests/workflowArchitectureContracts.test.ts",
+      "bytes": 232016,
+      "sha256": "3a45bdb7dd37111e58f7e7eb195c1dec43380d56e7c5639b0dcb7c1d24f035ef"
+    },
+    {
+      "path": "server/tests/workflowArtifactClassification.test.ts",
+      "bytes": 13911,
+      "sha256": "626beedf752416e80f55e3299adcc7b17a6c95f1e4d53fbd8e30e548fc3e4e49"
+    },
+    {
+      "path": "server/tests/workflowArtifactStore.test.ts",
+      "bytes": 38168,
+      "sha256": "9dd05dd61820171027ed7aba9fcb0795fb1d66f85a36aee192a50f2a3c39a110"
+    },
+    {
+      "path": "server/tests/workflowAuthorityEnvelope.test.ts",
+      "bytes": 2530,
+      "sha256": "16637ff6d0b35ee149d5c0914b5fa011bbaee2edac57ebdb5dd7b78e4a07f9b9"
+    },
+    {
+      "path": "server/tests/workflowFilePromotion.test.ts",
+      "bytes": 9030,
+      "sha256": "7520573b8fd4510d93c55ab2bb08f68934e6ad41597c0bca57a413b2d3c8c584"
+    },
+    {
+      "path": "server/tests/workflowGenerationRunOrphan.test.ts",
+      "bytes": 24097,
+      "sha256": "647ba5629f1a225bfad2e1437248a4e5b7620a7097c9712347515757cc572d49"
+    },
+    {
+      "path": "server/tests/workflowLatexTempDirectory.test.ts",
+      "bytes": 4968,
+      "sha256": "94796dc3ef957f2fff88b1820ceb26e6501f8373bb2a243857697db1def248ba"
+    },
+    {
+      "path": "server/tests/workflowMessageMetadata.test.ts",
+      "bytes": 14224,
+      "sha256": "68a37d6c91971d1fc8b9a907edfc89733a5be9476590a3c9e2246f9b583aedcc"
+    },
+    {
+      "path": "server/tests/workflowNavigatorProjection.test.ts",
+      "bytes": 39465,
+      "sha256": "c648414745ea0c05c54d54b48dda4c77128d9c7d4f051c2c6ba5b9fdc27e213d"
+    },
+    {
+      "path": "server/tests/workflowPromptInput.test.ts",
+      "bytes": 14031,
+      "sha256": "023c4714ef89bb707a5c92f14ec4d4f1f3462a94c5de4c0137e1e900a6d30c32"
+    },
+    {
+      "path": "server/tests/workflowRequestReceipts.test.ts",
+      "bytes": 4197,
+      "sha256": "55e63e2c59ebee767674e54d965d9c82f54c92bc68f257dfa4c8a9b53dfc6138"
+    },
+    {
+      "path": "server/tests/workspaceIsolation.test.ts",
+      "bytes": 929,
+      "sha256": "9ec31def17ed7d7fd9e190bf3cbbd6473eb231227cdbb913d1187188ae84c54a"
+    },
+    {
+      "path": "server/tests/workspaceToolsSecurity.test.ts",
+      "bytes": 11619,
+      "sha256": "3bae28240533cde2a13e6b49926ef7dcf3bc41ed93f823dc33e3a872e1716c50"
+    },
+    {
+      "path": "server/tsconfig.json",
+      "bytes": 371,
+      "sha256": "2aee8ff9942b1d2ecbce5b03156aee784da2571df15e2b3f685a2bff397fc445"
+    },
+    {
+      "path": "shared/candidate-novelty-presentation.d.mts",
+      "bytes": 1257,
+      "sha256": "598387295137814b583f878191c469b507e38c0f52e93fb0080686f4fc6c2a30"
+    },
+    {
+      "path": "shared/candidate-novelty-presentation.mjs",
+      "bytes": 3162,
+      "sha256": "29d6076dd385e4d31704c28a3b3c3d863866777838e526dfb838a3c4cd1a6536"
+    },
+    {
+      "path": "shared/data-need-routing.d.mts",
+      "bytes": 1603,
+      "sha256": "38e2ac37d5e4e91bcb90db36143df7becb83b3d9bd770321a158b49499c48b56"
+    },
+    {
+      "path": "shared/data-need-routing.mjs",
+      "bytes": 4545,
+      "sha256": "ca3f9015cb985d71caa1cf3a7116b256d88b1544bfa5012e5911aed694ef5d23"
+    },
+    {
+      "path": "shared/workflow-timeouts.d.mts",
+      "bytes": 1591,
+      "sha256": "09b8e08e68946f770b6d1780aaaa4162734b87e3078cd0ef666ad79c594cf06c"
+    },
+    {
+      "path": "shared/workflow-timeouts.mjs",
+      "bytes": 5089,
+      "sha256": "047a6689e17d101d0867c71452cf87501ae90c1838981f2bfab126c66df203f0"
+    },
+    {
+      "path": "src/api.ts",
+      "bytes": 9324,
+      "sha256": "fc78a72d7671b2cc026c2b1ed8ab468fb68498a43a2b2888bfa057401662257b"
+    },
+    {
+      "path": "src/App.tsx",
+      "bytes": 212957,
+      "sha256": "f553613595b7b0d2a7aceb5a0e0a8190d72e9593760080a22078a15d7c1bf4d7"
+    },
+    {
+      "path": "src/assets/autophysicist-logo-mark.svg",
+      "bytes": 996,
+      "sha256": "b9e7214f539a1393086099dd87aa499ed43fc485ff6c0751fea20879394d9714"
+    },
+    {
+      "path": "src/index.css",
+      "bytes": 39965,
+      "sha256": "cfc9a6fbc25dca004c23f2111be8b16619278d809e3b99b3b47feb2e11dedd70"
+    },
+    {
+      "path": "src/main.tsx",
+      "bytes": 236,
+      "sha256": "6d64ef738d4185c22b804f5ec27ec5adc76d4c90690c91b06557d82961defa57"
+    },
+    {
+      "path": "src/startupConnection.ts",
+      "bytes": 4531,
+      "sha256": "62db5d8a214794828f198b1bc1902c5c733fd73fbccf1ad1288b5ad3e02ba859"
+    },
+    {
+      "path": "src/types.ts",
+      "bytes": 67832,
+      "sha256": "802a20b235724923e0d66f6ff62effbbe1de5912f574ea1744321e4de0530006"
+    },
+    {
+      "path": "src/vite-env.d.ts",
+      "bytes": 38,
+      "sha256": "65996936fbb042915f7b74a200fcdde7e410f32a669b1ab9597cfaa4b0faddb5"
+    },
+    {
+      "path": "start_autophysicist.bat",
+      "bytes": 381,
+      "sha256": "b39c9c6421e22a6cc9ae47caa12f64db738662827b5cf4d43de55b5902b77c9c"
+    },
+    {
+      "path": "tools/bootstrap_python_environment.py",
+      "bytes": 4443,
+      "sha256": "70771e137e828515d90890fd92a4c3ef63556729505ba2bc0366bd96d13e1aab"
+    },
+    {
+      "path": "tools/check_environment.ps1",
+      "bytes": 9461,
+      "sha256": "ef2fc3cbd5c0fd64f5c339be2d093df24f5e8cb5a4ae57894783e4b554b08795"
+    },
+    {
+      "path": "tools/export-workflow-prompts.mjs",
+      "bytes": 11295,
+      "sha256": "e04962d4a7cfb9b2d53e9c5b9af3dcc198148954e9722ba350b365a5c2e8eb8a"
+    },
+    {
+      "path": "tools/live-api-relay.mjs",
+      "bytes": 13794,
+      "sha256": "6c8b3b37e8b33b020b4796a7d8249968563715338a401daa2f4c1824617e7ea3"
+    },
+    {
+      "path": "tools/live-relay-retention.mjs",
+      "bytes": 7335,
+      "sha256": "4fd8fef97e0656ff58acd0bb70b92571667623b71636fbcb461bf2e861907d91"
+    },
+    {
+      "path": "tools/start-autophysicist.ps1",
+      "bytes": 16604,
+      "sha256": "7db7d3884147d0df016d69883b834f03ab6f815bd8eb6670da381eea9a492fe5"
+    },
+    {
+      "path": "tools/sync-workflow-docs.mjs",
+      "bytes": 5369,
+      "sha256": "a9c648d09461520f00ede12c20aa4d96fca44c7757a1fb38117d95786187cc89"
+    },
+    {
+      "path": "tools/tests/live-relay-retention.test.mjs",
+      "bytes": 4011,
+      "sha256": "7ec63a6b03a438a89c1f3e210da0b37779d12916e2ead45120b8fca1c1667c03"
+    },
+    {
+      "path": "tools/tests/start-autophysicist.test.mjs",
+      "bytes": 721,
+      "sha256": "77aefe65b93d0d6eef0e959d92c31b4228944521f3db566b9f203cd3dd53bae5"
+    },
+    {
+      "path": "tools/tests/start-autophysicist.test.ps1",
+      "bytes": 19603,
+      "sha256": "929636a1d073af9c5098c9d873714e32c092929f604a8de6565f9e51b6860737"
+    },
+    {
+      "path": "tools/tests/workflow-timeouts.test.mjs",
+      "bytes": 3691,
+      "sha256": "da9fb28c951bcb8b7f56adaeac2a38344df9699bca8109c99784aacedc9b6923"
+    },
+    {
+      "path": "tsconfig.app.json",
+      "bytes": 732,
+      "sha256": "aa9e68711a716c499b5730aa6664cab7e6a2cb65e9924252cefe2135a4724112"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 585,
+      "sha256": "8405514921ae3dc332f388cd3856a6578a13c97af187bdc995d1eced6ac0ae31"
+    },
+    {
+      "path": "tsconfig.node.json",
+      "bytes": 653,
+      "sha256": "c3dd0fb522feba3596713f51b95bd53d781d845d24aedbfa2ac093d8b39c5120"
+    },
+    {
+      "path": "vite.config.ts",
+      "bytes": 1528,
+      "sha256": "cd933a96e26e8f5b1e0aedc975788b1e9c6eff06729dffb685f7d756fe3e6206"
+    },
+    {
+      "path": "workflow-definition.json",
+      "bytes": 7512,
+      "sha256": "d92bf85d7c9f73a00a4bf17461b1d6791ccc2fc946d33d9f53c6776f96a7c09c"
+    }
+  ],
+  "publicationNote": "Local source paths and session records are excluded. File identities retain their original compatibility purpose."
+}

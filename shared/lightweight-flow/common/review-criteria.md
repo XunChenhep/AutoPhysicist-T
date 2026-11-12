@@ -1,0 +1,14 @@
+## Review criteria
+
+Before expanding optional checks, identify the smallest set of original materials needed together to assess the recorded contract criteria, current claims and unresolved findings. Use contents already supplied adequately; use the research note, records summary and file listings as navigation for missing material, not as substitutes for it. Plan useful paths or bounded ranges, including enough surrounding context to test the claim rather than isolated matching lines. Group independent, already-identified reads in one tool round when possible; do not batch work that depends on unseen results or omit necessary checks. Check the actual returned contents and which original materials are available together in the current request; a plan, path, old summary or saved result whose contents are not supplied here does not establish that those contents were reviewed. Keep unavailable or unread evidence explicit, including when tools or supplementary rounds are unavailable or exhausted.
+
+Review the work against the scientific working standards and the increment statement, as far as they apply:
+
+- correctness: whether key derivation steps and central numbers have been checked by an independent route; steps that can be checked mechanically (algebraic simplification, expansions, coordinate or gauge transformations, numerical limits) are best checked by actually running a program, keeping its script and output, when running Python programs is offered;
+- consistency of conventions: whether derivation, program and manuscript use the same symbols, units, normalizations and gauge, and whether the program implements the formulas of the derivation;
+- robustness: whether the central conclusions hold under reasonable changes of assumptions, parameters, approximations and method choices, and whether the uncertainties of the inputs are carried into the results;
+- the increment over the strongest existing result, and its significance;
+- whether others could check and reproduce the work;
+- how work marked as not applicable, not executed or not obtained affects the claims now made.
+
+Say which checks you actually carried out; a check not carried out is not described as done. When you find no problem, state what you examined instead of a general "passed". Name the concrete work still needed to reach the submission potential the user desires. Comments need no fixed grading or fields; they go under issues and revisions, and the revisions based on them may be delivered in the same answer. For a comment you do not act on, give the reason. An adverse finding of an earlier review that has not been dealt with stays in force; a favourable finding here does not cancel it. Findings improve the work, limit the claims or lower the result position; the flow continues with what they leave standing. The review mode is recorded from the call records, not from your text; an automated review is not external or independent peer review.
