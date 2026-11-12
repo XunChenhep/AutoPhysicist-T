@@ -37,8 +37,8 @@
     },
     {
       "file": "README.md",
-      "sha256": "dba16dd846f3ca88b13c3682cfe758ea5d312b5d44ea582289f6686784d19951",
-      "byteLength": 38203
+      "sha256": "ad6b2951c3226d9a2aec01c152de77de9ed7a57f86d90378583a6ca2702e1925",
+      "byteLength": 10983
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -8366,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "b61384fe9fbf077abf6bbf58ae91509cf7a01ee90a905309916511e2b416a226"
+  "manifestSha256": "9c70829556207023fa8de41297ebb84db095f69b216f453f9741cc1d83b10322"
 }
