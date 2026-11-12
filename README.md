@@ -9,7 +9,7 @@ Start with the [Windows quick start](#quick-start-on-windows), then [run a resea
 ## Quick Start on Windows
 
 1. Download the source ZIP from the [v0.1.0 release](https://github.com/XunChenhep/AutoPhysicist-T/releases/tag/v0.1.0). Extract the entire ZIP into a new folder and open the folder containing `start_autophysicist.exe`.
-2. Install [Node.js](https://nodejs.org/) and [CPython](https://www.python.org/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19) and **CPython 3.14.5 for Windows x64**. Make `node`, `npm` and `python` available on PATH.
+2. Install [Node.js](https://nodejs.org/) and [CPython 3.14.5 for Windows x64](https://www.python.org/downloads/release/python-3145/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19). Follow [Python and PDF Tools](#python-and-pdf-tools) to check PATH and prepare LaTeX for PDF output.
 3. Double-click **`start_autophysicist.exe`**. The launcher prepares the project Python environment, installs the locked dependencies and builds the application on first startup. An internet connection is needed for those downloads.
 4. Open **Models** to configure your provider, then select **New Project** to begin.
 
@@ -89,15 +89,71 @@ Model requests are text-only. Uploaded images and generated figures can be prese
 
 ## Python and PDF Tools
 
-The Windows launcher creates and checks the project's `.venv` using the locked scientific Python requirements. In **Settings**, use **Rescan Python** to refresh the available Python interpreters and inspect the selected environment.
+### Python setup on Windows
+
+Install **CPython 3.14.5, Windows x64 (64-bit)** using the **Windows installer (64-bit)** on the [Python release page](https://www.python.org/downloads/release/python-3145/). Select **Add python.exe to PATH** in the installer and keep support for `pip` and virtual environments enabled. The project's [environment contract](environment-contract.json) requires this exact Python patch version and architecture.
+
+Open a new PowerShell window after installation and check the interpreter selected by the `python` command, which the launcher uses to create a missing project environment.
+
+```powershell
+Get-Command python.exe, node.exe, npm.cmd -All | Select-Object Name, Source
+python --version
+python -c "import platform, struct, sys; print(sys.executable); print(platform.python_implementation(), platform.machine(), struct.calcsize('P') * 8)"
+node --version
+npm.cmd --version
+```
+
+The Python results should show `Python 3.14.5`, `CPython`, `AMD64` or `x86_64`, and `64`. Check the printed executable path if several Python installations are present. Node.js 24.16.0 is the tested version, and the launcher accepts Node.js 20.19 or newer.
+
+On first startup, the Windows launcher creates the project's `.venv`, downloads the locked scientific Python packages from PyPI, and checks their versions. These include NumPy, SciPy, pandas, Matplotlib and SymPy. Subsequent starts check and reuse that environment. Manual activation of `.venv` is optional because the application uses its interpreter directly. An existing environment with a version or dependency mismatch is preserved and reported for inspection.
+
+In **Settings**, use **Rescan Python** to refresh the available interpreters and inspect the selected environment. Research programs may require additional dependencies beyond the locked baseline, which need separate environment preparation.
 
 Research tasks can execute model-authored Python when calculation is needed. Execution records include the program, interpreter, output and status. Run the application in a local environment appropriate for executing generated research programs.
 
-For PDF export, install **XeLaTeX** and the packages listed in `environment-contract.json`. These tools are optional for launching the application. Check the PDF prerequisites from PowerShell in the project folder:
+### LaTeX setup on Windows
+
+Install a TeX distribution separately to generate manuscript and stage PDFs. The tested distribution is **TeX Live 2026**. The [TeX Live Windows installer](https://tug.org/texlive/windows.html) offers a full installation that includes the required engines and packages. The application starts with the locally available tools and leaves installation of the TeX distribution to the user.
+
+PDF generation requires **XeLaTeX**, **BibTeX** for bibliographies, and the packages listed under `pdf.requiredFiles` in [environment-contract.json](environment-contract.json). They include REVTeX (`revtex4-2.cls`), `amsmath`, `amssymb`, `graphicx`, `booktabs`, `natbib` and `fontspec`. The prerequisite checker also uses **kpsewhich** to locate the installed packages.
+
+After installation, open a new PowerShell window and run these checks.
+
+```powershell
+Get-Command xelatex.exe, bibtex.exe, kpsewhich.exe -All | Select-Object Name, Source
+xelatex --version
+bibtex --version
+kpsewhich --version
+```
+
+In the AutoPhysicist project folder, check the required TeX packages as well.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_pdf_environment.ps1 -RequirePdf
 ```
+
+Run the separate BibTeX command above along with the package check. A successful prerequisite check confirms tool and package availability. Each generated PDF has its own compilation result and log. LaTeX is optional for opening the application, while a missing engine or package causes the affected PDF export to report a failure with its source and log retained.
+
+### Configure PATH when commands are missing
+
+AutoPhysicist finds Python and TeX commands through the Windows `PATH` environment variable. In the Windows Start menu, search for **Edit environment variables for your account**, select **Path** under your user variables, and choose **Edit**. Add the actual directories containing the required executables, keeping the existing entries. For example, a Python installation might use `C:\Python314`, and TeX Live might use `C:\texlive\2026\bin\windows`. Use the paths from your own installation.
+
+If an older Python or TeX installation is selected, use `Get-Command ... -All` to inspect the effective search order and adjust the PATH entry taking precedence. Entries in **System Path** can take precedence over **User Path**, so check both when moving a user entry has no effect. Repeat the version checks after the adjustment. If `python` opens the Microsoft Store, check **Manage app execution aliases** in Windows Settings and the installed Python's PATH entry. The [Python Windows guide](https://docs.python.org/3/using/windows.html) covers command and alias troubleshooting.
+
+Open a new PowerShell window after changing PATH. Restart AutoPhysicist after finishing or safely pausing any active research task so its processes receive the updated environment.
+
+### Check after first startup
+
+Once the launcher has finished creating `.venv`, open PowerShell in the project folder and run the read-only checks.
+
+```powershell
+.\.venv\Scripts\python.exe -I -B .\tools\bootstrap_python_environment.py --check
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check_environment.ps1 -RequirePdf
+```
+
+The first command checks the exact project Python baseline. The second checks the local prerequisites, including PDF tools and packages. Running these before the first setup reports the still-missing `.venv`. Once the application is running, `tools/start-autophysicist.ps1 -CheckOnly` checks service readiness and the frontend connection.
+
+The environment checker reports occupied application ports as warnings. When AutoPhysicist is already running, use the service readiness check above to confirm which installation owns those ports.
 
 ## Files and Migration
 
