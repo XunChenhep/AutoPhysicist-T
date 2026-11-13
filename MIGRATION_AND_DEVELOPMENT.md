@@ -127,7 +127,12 @@ hashes. The TypeScript/standard-library test profile is a separate scope.
 
 ## 4. Configure Models
 
-Start AutoPhysicist and add an OpenAI-compatible model in Model Registry.
+The current release supports API mode only through OpenAI-compatible model
+providers. Local-model integration, including Ollama, is under development and
+is not currently supported for research runs. Retained local-model interfaces
+and development tests do not establish released support.
+
+Start AutoPhysicist and add an OpenAI-compatible API model in Model Registry.
 Enter the model ID, base URL, and API key supplied by the provider.
 
 Never commit or publish:
@@ -138,7 +143,7 @@ data/models.json.bak
 app-data/
 ```
 
-Codex Live is a human-in-the-loop local relay, not an unattended external API.
+For development, Codex Live is a human-in-the-loop local relay, not an unattended external API.
 See `docs/codex-live.md` for its request and response protocol.
 
 ## 5. Start and Verify

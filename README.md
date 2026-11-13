@@ -4,6 +4,8 @@
 
 Provide an arXiv identifier, a paper PDF or TeX source, then work stage by stage or enable **Auto Research**. The application records source material, model responses, program executions and stage deliveries so the resulting work can be inspected. Scientific conclusions and manuscripts require review before submission.
 
+The current release supports **API mode only**, through OpenAI-compatible model providers. Local-model integration, including Ollama, is under development and is not currently supported for research runs.
+
 Start with the [Windows quick start](#quick-start-on-windows), then [run a research task](#run-a-research-task).
 
 ## Quick Start on Windows
@@ -79,7 +81,7 @@ Model-authored programs and their execution outputs are saved with the task. Man
 
 ## Model Setup in the Web UI
 
-Open **Models** and add an OpenAI-compatible model using the label, model ID, base URL and API key supplied by your provider. Select the saved model in **ChairAI**. Use the model connection check before starting a research task.
+Open **Models** and add an OpenAI-compatible API model using the label, model ID, base URL and API key supplied by your provider. Select the saved model in **ChairAI**. Use the model connection check before starting a research task.
 
 Model settings are stored locally in `data/models.json`, which is ignored by git. Encrypted saved credentials also require the local key at `app-data/model-key.bin` when migrating an installation. Keep those files together and follow the [migration guide](MIGRATION_AND_DEVELOPMENT.md).
 

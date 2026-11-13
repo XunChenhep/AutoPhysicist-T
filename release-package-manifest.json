@@ -32,13 +32,13 @@
     },
     {
       "file": "MIGRATION_AND_DEVELOPMENT.md",
-      "sha256": "b6d2c2082132fbbb5d782c43a101d96747e98b68473653ae42b954135e7a7310",
-      "byteLength": 8650
+      "sha256": "4f789d1dda3e3b4c3cde670432da65af9cc4ad437c3cc956e85971ed54a3a761",
+      "byteLength": 8961
     },
     {
       "file": "README.md",
-      "sha256": "00ce3845a1e1c1558d87e9be752c6d4fa4df9026b3e60ee768a7c47fc8403363",
-      "byteLength": 17605
+      "sha256": "6e49a2520114ef02e671d6478567a645b59b4c3a4fe168d92b338ece0eecfc1c",
+      "byteLength": 17815
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -82,8 +82,8 @@
     },
     {
       "file": "docs/autophysicist-design-charter.md",
-      "sha256": "e57ce15c84c7ff3702a7789d6148fc4e85271affb83ccabfe7f8143c9c4265ef",
-      "byteLength": 125530
+      "sha256": "500c46fbf0a55ae6d23a187ab4ef7d3cf0dc642bd83cb4797698d8862e8f0541",
+      "byteLength": 125930
     },
     {
       "file": "docs/autophysicist_workflow_prompts.txt",
@@ -142,8 +142,8 @@
     },
     {
       "file": "docs/lightweight/feature-preservation.md",
-      "sha256": "5953232235b53b48a01d4033a86689cdcf906cb4af39e18f989c958328db5389",
-      "byteLength": 194142
+      "sha256": "62a53441b3aa97501f21144cafb7618da0c5215a7434370a29bdd661508d4934",
+      "byteLength": 194476
     },
     {
       "file": "docs/lightweight/file-handoff.md",
@@ -182,8 +182,8 @@
     },
     {
       "file": "docs/lightweight/runtime-defaults.md",
-      "sha256": "fc3fe71e4c3a9b5eb15b39cb0734e112b191805d93fed379f8e5d892b7a69d17",
-      "byteLength": 92176
+      "sha256": "d81b7258199c34ba01699359c773f9be21c40cf7f21cd38b9774ebe37e4b9a7a",
+      "byteLength": 92426
     },
     {
       "file": "docs/lightweight/ui-adaptation.md",
@@ -8366,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "15e74c2bd8572616f5d2daec3a865317a7352b3bb21bc2a365b5efa0e6c44d06"
+  "manifestSha256": "94e8d6ba77e568f85d9468e9a1d7031878c58d43c69d49c520aef0eaecc6059c"
 }
