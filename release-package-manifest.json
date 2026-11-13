@@ -187,8 +187,8 @@
     },
     {
       "file": "docs/lightweight/ui-adaptation.md",
-      "sha256": "d7b90832519c36305a09b1466c4927842aadec15d540247e39e78952b81aee4e",
-      "byteLength": 135483
+      "sha256": "30bf7971bb54c2b635bf3af56a37023927ccab6053f25d9b90c348b1005638d8",
+      "byteLength": 135507
     },
     {
       "file": "docs/literature-flow-repair-2026-09-07.md",
@@ -8366,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "11def88e471b2c224cb32eda4bc2417a391c420c9e4c88634d2f79007f454640"
+  "manifestSha256": "15e74c2bd8572616f5d2daec3a865317a7352b3bb21bc2a365b5efa0e6c44d06"
 }
