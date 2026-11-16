@@ -16,7 +16,7 @@ node tools/lightweight/instance/deploy.mjs verify --target=<实例目录>
 - 源码：`git -c core.autocrlf=false -c core.eol=lf archive --format=tar <commit>`，由脚本内置的 tar 解析器解出（拒绝链接、绝对路径、`..`）。解出后逐文件按 git blob sha1 与 `git ls-tree -r -l` 核对，并核对 tar 全局头中的提交号。
 - 依赖：`node_modules`、`server/node_modules` 建为指向源仓库同名目录的 junction，与 2026-09-21 的隔离实例 `output/readability-validation-20260921` 做法相同（该实例两处均为 junction，已核实）。
 - 唯一的源码改动：`shared/local-runtime.json` 只改三个端口，其余键原样保留，并用实例自带的 `validateLocalRuntimeProfile` 校验。差异写入 `.lightweight-instance/local-runtime.override.diff`。
-- 模型登记：`--models=relay`（缺省）写一条 `codex-live`，`baseUrl` 指向本实例中继端口，**不含任何密钥**；`empty` 写 `[]`；`none` 不写（`release-browser-smoke.mjs` 要求无 `data/models.json`）。注意：无 `data/models.json` 时后端回退到 `data/models.example.json`，其中 `codex-live` 指向 9803，仅作显示，冒烟脚本的浏览器守卫会拦下一切非白名单写入。
+- 模型登记：`--models=relay`（缺省）写一条 `codex-live`，`baseUrl` 指向本实例中继端口，**不含任何密钥**；`empty` 写 `[]`；`none` 跳过写入，后端从 `data/models.example.json` 读取空注册表。`release-browser-smoke.mjs` 要求初始状态下无 `data/models.json`。
 - app-data：`--app-data=<源>` 为逐文件**复制**（`copyFile`，不建链接），缺省排除顶层 `model-key.bin`，另按文件名模式排除疑似密钥文件；复制后对源与副本各自重算 sha256 逐一比对，并对文本类文件扫描凭据特征（命中即删除该副本文件并失败）。清单格式与 M0 `data-manifest-*.tsv` 相同（`<路径>\t<字节>\t<sha256>`，JS 默认排序），另按顶层目录给出子清单 sha，便于与 M0 登记直接比对。
 - `--workspace=rebase`（缺省）：把副本中 `settings.json`、`settings.json.bak` 的 `workspacePath` 改为 `<实例>/research-workspace`，避免实例向源仓库的 `research-workspace` 写入；前后 sha 与原值记入部署记录。这是复制后唯一的数据改动。
 - 构建：在实例内以 `node <npm-cli.js> run build` 执行（环境中去掉 `PORT`、`NODE_TEST_CONTEXT`），日志 `build.log`。

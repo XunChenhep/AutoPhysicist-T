@@ -4,6 +4,11 @@
 OpenAI-compatible endpoint at `http://127.0.0.1:9803/v1` (the v4 default in `shared/local-runtime.json`), but it does not call
 an external model API.
 
+To register the relay, open **Models** and add an **API** model with display
+name `Codex Live`, model ID `codex-live`, and base URL `http://127.0.0.1:9803/v1`.
+Enter `local-human-relay` in **API key** as a local placeholder, save the model,
+and select it in **ChairAI**.
+
 When AutoPhysicist selects `Codex Live`, each request is written to:
 
 ```text

@@ -1,9 +1,1 @@
-[
-  {
-    "id": "codex-live",
-    "label": "Codex Live",
-    "provider": "openai-compatible",
-    "model": "codex-live",
-    "baseUrl": "http://127.0.0.1:9803/v1"
-  }
-]
+[]

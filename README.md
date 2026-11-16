@@ -32,7 +32,7 @@ The launcher checks the frontend, backend and Codex Live relay and reuses health
 ## Run a Research Task
 
 1. In **Models**, configure a compatible model and select it in **ChairAI**.
-2. Select **New Project**.
+2. On first launch, open the blank **New Project** already selected in **Research**. Use **New Project** to create another project.
 3. Provide an arXiv identifier, upload a paper PDF, or upload its TeX source files in the research composer.
 4. Keep **Auto Research** off and send `1` to complete one stage, then inspect its delivery before continuing. Send `2` to redo the latest eligible delivery while preserving its history.
 5. Turn on **Auto Research** to advance through the workflow automatically. Follow any displayed request for a decision after a technical interruption.
@@ -81,7 +81,7 @@ Model-authored programs and their execution outputs are saved with the task. Man
 
 ## Model Setup in the Web UI
 
-Open **Models** and add an OpenAI-compatible API model using the label, model ID, base URL and API key supplied by your provider. Select the saved model in **ChairAI**. Use the model connection check before starting a research task.
+A fresh installation starts with an empty model registry. Open **Models** and add an OpenAI-compatible API model using the label, model ID, base URL and API key supplied by your provider. Select the saved model in **ChairAI**. Use the model connection check before starting a research task.
 
 Model settings are stored locally in `data/models.json`, which is ignored by git. Encrypted saved credentials also require the local key at `app-data/model-key.bin` when migrating an installation. Keep those files together and follow the [migration guide](MIGRATION_AND_DEVELOPMENT.md).
 

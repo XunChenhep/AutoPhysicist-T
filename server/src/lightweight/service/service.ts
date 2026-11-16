@@ -480,6 +480,23 @@ export class LightweightService {
 
   // ---------------------------------------------------------------- tasks
 
+  /** Startup-only seed. The marker survives recycling the starter project. */
+  async prepareFirstProject(hasHistoricalProjects: () => Promise<boolean>): Promise<void> {
+    const store = new FileRunStore(this.paths.root, this.options.store);
+    const marker = "first-project.json";
+    if (await store.exists(marker)) return;
+    await store.withLock(async () => {
+      if (await store.exists(marker)) return;
+      let taskId: string | null = null;
+      if (!(await this.tasks.ids()).length && !(await hasHistoricalProjects())) {
+        const created = await this.tasks.create({ title: "New Project" });
+        if ("problem" in created) throw new Error("The initial project defaults are invalid.");
+        taskId = created.taskId;
+      }
+      await store.writeJson(marker, { schemaVersion: 1, taskId });
+    });
+  }
+
   list(includeArchived = false) { return this.tasks.list(includeArchived); }
 
   async view(taskId: string) { await this.root(taskId); return this.tasks.view(taskId); }

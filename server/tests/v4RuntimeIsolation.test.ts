@@ -19,7 +19,7 @@ import { requireLocalRuntimeWorkingDirectory } from "../../shared/local-runtime-
 const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
 const read = (name: string) => fs.readFile(path.join(projectRoot, name), "utf8");
 
-test("v4 runtime defaults have one profile and distinct ports, separate from v3", async () => {
+test("v4 runtime defaults have distinct ports and an empty model registry", async () => {
   const raw = JSON.parse(await read("shared/local-runtime.json"));
   assert.deepEqual(LOCAL_RUNTIME, raw);
   assert.deepEqual([raw.frontendPort, raw.backendPort, raw.relayPort], [5174, 8788, 9803]);
@@ -27,10 +27,7 @@ test("v4 runtime defaults have one profile and distinct ports, separate from v3"
   assert.equal(BACKEND_ORIGIN, "http://127.0.0.1:8788");
   assert.equal(RELAY_ORIGIN, "http://127.0.0.1:9803");
   const models = JSON.parse(await read("data/models.example.json"));
-  assert.equal(models.length, 1);
-  assert.equal(models[0].baseUrl, `${RELAY_ORIGIN}/v1`, "Readable example mirror must stay synchronized.");
-  assert.equal(models[0].apiKey, undefined);
-  assert.equal(models[0].encryptedApiKey, undefined);
+  assert.deepEqual(models, []);
 });
 
 test("invalid shared runtime profiles fail closed without filesystem or network work", () => {

@@ -4599,7 +4599,9 @@ export default function App() {
               <p className="muted">
                 {selectedModel
                   ? `${formatProviderLabel(selectedModel)} · ${selectedModel.model}`
-                  : "Choose a ChairAI before sending a prompt."}
+                  : models.length === 0
+                    ? "Add an API model in Model Registry."
+                    : "Choose a ChairAI before sending a prompt."}
               </p>
             </div>
             {selectedModel ? <span className="status-badge approved chairperson-badge">ChairAI</span> : null}
@@ -4712,7 +4714,9 @@ export default function App() {
               New
             </button>
           </div>
-          <p className="muted">Up to {MAX_MODEL_REGISTRY_ENTRIES} models can be saved in the registry.</p>
+          <p className="muted">{models.length === 0
+            ? "Add an API model with your provider's Base URL, Model ID and API key."
+            : `Up to ${MAX_MODEL_REGISTRY_ENTRIES} models can be saved in the registry.`}</p>
 
           <div className="registry-list">
             {models.map((model) => (
@@ -4968,6 +4972,9 @@ export default function App() {
         </header>
 
         <div className="workspace-global-message">{workspaceGlobalMessages}</div>
+        {chairAiPreferenceReady && models.length === 0 && !workspacePageHidden("research") ? (
+          <p className="muted">Open Models to add your API model before starting research.</p>
+        ) : null}
         <div className="workspace-research-tools" hidden={workspacePageHidden("research")}>{researchTools}</div>
 
         <section className="conversation-body panel" hidden={workspacePageHidden("research")}>

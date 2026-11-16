@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "0b434f8f3ce797eeea7d763d78e4f0c07826a2767a8503bb09c5f2264fb26587",
+  "releaseFingerprint": "05e8686ef256fa8e36cb403063bb25e9d59a2dbb65acbc795ab8b824d52d9149",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -37,8 +37,8 @@
     },
     {
       "file": "README.md",
-      "sha256": "6e49a2520114ef02e671d6478567a645b59b4c3a4fe168d92b338ece0eecfc1c",
-      "byteLength": 17815
+      "sha256": "2b4014d51c01b80cad4d5a68a0c9d3706b5fba674a5270e171e99690bd62b587",
+      "byteLength": 17978
     },
     {
       "file": "V4_EXECUTION_PLAN.md",
@@ -47,8 +47,8 @@
     },
     {
       "file": "data/models.example.json",
-      "sha256": "e3514d3718b5d73a42956d912ca9d8e1faefffe5384661b1ce988979ab64039d",
-      "byteLength": 169
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "byteLength": 3
     },
     {
       "file": "data/settings.example.json",
@@ -97,8 +97,8 @@
     },
     {
       "file": "docs/codex-live.md",
-      "sha256": "fade451d7e36743b5215ffd2ec46616526be44c43e8c2108662d8b6c2a117eca",
-      "byteLength": 2989
+      "sha256": "d16e9f49301d5f6b72c98b5f627edddf75fb34db277b936bdad66f417d477ff8",
+      "byteLength": 3261
     },
     {
       "file": "docs/continuation-readiness-repair-2026-09-07.md",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "7b7e9937ace9577f502b82853375b3a7f055e433ddcecafa96c370f4cb5debc3",
+      "sha256": "2d1b1cf5e8e498e669ce525117b7511b21a46228fd53d0dea94a50832b19813f",
       "byteLength": 890
     },
     {
@@ -662,8 +662,8 @@
     },
     {
       "file": "server/src/index.ts",
-      "sha256": "0bf5886a5d8a0d410a9e3158e0cf675f2097c272d08e11024acac019d7686946",
-      "byteLength": 157644
+      "sha256": "c725664865d90f44aebbac821d49f98d47bc38af16f740a7e84cb70094c39725",
+      "byteLength": 158225
     },
     {
       "file": "server/src/lightweight/authorDefaults.ts",
@@ -1012,8 +1012,8 @@
     },
     {
       "file": "server/src/lightweight/service/service.ts",
-      "sha256": "5a18fed1467ce27873e6b97c9c6c8401fd68e72a77ccd72d6b4740a8833df57a",
-      "byteLength": 126988
+      "sha256": "f93c8be09e51fdbb19e2a084ea80c5b7da7bba7958455e02946c779ca0c9c062",
+      "byteLength": 127816
     },
     {
       "file": "server/src/lightweight/service/tasks.ts",
@@ -4467,8 +4467,8 @@
     },
     {
       "file": "server/tests/lightweight/routes.tasks.test.ts",
-      "sha256": "cc25346b0c030ea2973af41135311aba8a0ac9e92784de6fc9390ed388553503",
-      "byteLength": 32461
+      "sha256": "6c8e5d2377603b93478ad5517ddffa1460b2b0790a7054684df89ffe55eabd1a",
+      "byteLength": 35319
     },
     {
       "file": "server/tests/lightweight/routes.userTools.test.ts",
@@ -5577,8 +5577,8 @@
     },
     {
       "file": "server/tests/v4DisplayConfig.test.ts",
-      "sha256": "80effd17325f2758b56f6e384138c424d3f278ba852e80dccd58afb27187aa58",
-      "byteLength": 2328
+      "sha256": "6273f1373e389616b174f3fb32d5ba2eb84daa6a95a75a9a949a11746fea5933",
+      "byteLength": 2564
     },
     {
       "file": "server/tests/v4DoiFullTextIntegration.test.ts",
@@ -6237,8 +6237,8 @@
     },
     {
       "file": "server/tests/v4RuntimeIsolation.test.ts",
-      "sha256": "fe793982402c157ea39d37cfd53f696e6a910dddcc27542767e4b7fdf569c899",
-      "byteLength": 10209
+      "sha256": "48518c66e2cb6d4bd03f3786a6ecf9e7f2540099ff98573bf56835a3d5167a1d",
+      "byteLength": 9994
     },
     {
       "file": "server/tests/v4SameStageCorrectionAdmission.test.ts",
@@ -6992,7 +6992,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "cd56f62d0f6d3d40f4713e05c7f7e412d98952ae8fb2437feaf57017dacb0573",
+      "sha256": "614cc4b4beb6de4b6550396f4c64e328828136d9d2c16ff445ff3391266a6213",
       "byteLength": 887
     },
     {
@@ -7032,8 +7032,8 @@
     },
     {
       "file": "src/App.tsx",
-      "sha256": "ab31db040a877a7ff59eb0426b487e9cfbc248aed05c5592927da189d5b991cf",
-      "byteLength": 236436
+      "sha256": "764df1fdd7ce64099b9b91487e61456b9f4885f78b1aff43f98e292f41cb912c",
+      "byteLength": 236871
     },
     {
       "file": "src/V4ControlLab.tsx",
@@ -7652,8 +7652,8 @@
     },
     {
       "file": "tools/lightweight/instance/README.md",
-      "sha256": "65be01f4442e456870740d8dc3fc57a50a8ce6e29f5aea1d0e7684e7a2881968",
-      "byteLength": 10257
+      "sha256": "9c3e7ab8eb325872ad076688f33d115c88a92c1cb73259ae54462b7da5cddb12",
+      "byteLength": 10138
     },
     {
       "file": "tools/lightweight/instance/deploy.mjs",
@@ -7757,8 +7757,8 @@
     },
     {
       "file": "tools/release-browser-smoke.mjs",
-      "sha256": "14c3d2d2166da701374a1b71a4a62b4eb85c30dfe7d4aaed5d6e65ef7048abca",
-      "byteLength": 38135
+      "sha256": "0c639b91966a997bd45d8d574887281d64fd94d453732f8cc6960b6b87db9f0d",
+      "byteLength": 41510
     },
     {
       "file": "tools/release-contract.d.mts",
@@ -8212,8 +8212,8 @@
     },
     {
       "file": "tools/tests/release-browser-smoke.test.mjs",
-      "sha256": "db7b74c1298f74dd4d0702853495d212c753727684b79642f8439951e03f025d",
-      "byteLength": 12949
+      "sha256": "7ad709aa670598b4a73ded1c333207db507887464fd947df037c85ff77269859",
+      "byteLength": 14980
     },
     {
       "file": "tools/tests/release-capabilities.test.mjs",
@@ -8366,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "94e8d6ba77e568f85d9468e9a1d7031878c58d43c69d49c520aef0eaecc6059c"
+  "manifestSha256": "432e9ed6ce772294e3313df1079af9cdf371e6a8875315064291d86b228b2858"
 }

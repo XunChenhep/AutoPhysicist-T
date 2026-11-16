@@ -4,15 +4,16 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { FRONTEND_RELEASE_CONTRACT } from "../../shared/release-contract.generated.mjs";
-import { allowedSmokeWrite, assertCurrentWorkspaceLayout, assertFreshCloneIdentity, assertOriginalGeometry, exampleDisplayModels, fillSyntheticModelForm, inside, parseSmokeArguments, runBrowserSmoke } from "../release-browser-smoke.mjs";
+import { allowedSmokeWrite, assertBlankTask, assertCurrentWorkspaceLayout, assertFreshCloneIdentity, assertOriginalGeometry, exampleDisplayModels, fillSyntheticModelForm, inside, parseSmokeArguments, runBrowserSmoke } from "../release-browser-smoke.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const expectedAppRoot = path.join(root, "output", "synthetic-fresh-clone"), sourceRoot = root;
 const options = { expectedAppRoot, sourceRoot, scriptRoot: expectedAppRoot };
+const firstId = "lw-00000000-0000-0000-0000-000000000001";
 const valid = () => ({ health: { ok: true, status: "ready", service: "autophysicist", role: "backend", projectRoot: expectedAppRoot, releaseContract: structuredClone(FRONTEND_RELEASE_CONTRACT) },
   config: { workspaceProjects: true, lightweightFlow: true, models: [], settings: { workspacePath: path.join(expectedAppRoot, "research-workspace") }, releaseContract: structuredClone(FRONTEND_RELEASE_CONTRACT) },
-  sessions: { sessions: [], issues: [] }, projects: { drafts: [] }, tasks: [] });
-function check(value, overridden = options) { assertFreshCloneIdentity(overridden, value.health, value.config, value.sessions, value.projects, value.tasks); }
+  sessions: { sessions: [], issues: [] }, projects: { drafts: [] }, tasks: [{ taskId: firstId }], firstProject: { schemaVersion: 1, taskId: firstId } });
+function check(value, overridden = options) { assertFreshCloneIdentity(overridden, value.health, value.config, value.sessions, value.projects, value.tasks, value.firstProject); }
 
 test("portable browser smoke rejects live-root, nonempty-state and release-identity mismatches before writes", () => {
   check(valid());
@@ -25,10 +26,29 @@ test("portable browser smoke rejects live-root, nonempty-state and release-ident
   const corrupt = valid(); corrupt.sessions.issues.push("corrupt state"); assert.throws(() => check(corrupt), /integrity issues/);
   const draft = valid(); draft.projects.drafts.push({ id: "draft" }); assert.throws(() => check(draft), /drafts already exist/);
   const oldMode = valid(); delete oldMode.config.lightweightFlow; assert.throws(() => check(oldMode), /lightweight mode/);
-  const task = valid(); task.tasks.push({ taskId: "lw-existing" }); assert.throws(() => check(task), /Lightweight tasks already exist/);
+  const task = valid(); task.tasks.push({ taskId: "lw-existing" }); assert.throws(() => check(task), /only lightweight task/);
+  const missing = valid(); missing.tasks = []; assert.throws(() => check(missing), /only lightweight task/);
+  const other = valid(); other.tasks[0].taskId = "lw-00000000-0000-0000-0000-000000000002"; assert.throws(() => check(other), /only lightweight task/);
   const missingList = valid(); delete missingList.tasks; assert.throws(() => check(missingList), /cannot be listed/);
+  const noSeed = valid(); noSeed.firstProject.taskId = null; assert.throws(() => check(noSeed), /first-project receipt with a lightweight task ID/);
+  const badReceipt = valid(); badReceipt.firstProject.schemaVersion = 2; assert.throws(() => check(badReceipt), /unexpected format/);
   const registry = valid(); registry.config.models.push({ id: "do-not-touch" }); assert.throws(() => check(registry), /registry differs/);
   const workspace = valid(); workspace.config.settings.workspacePath = sourceRoot; assert.throws(() => check(workspace), /outside the isolated root/);
+});
+
+test("portable browser smoke accepts a blank startup task with Auto off and no model bound", () => {
+  const version = "test-flow-version";
+  const view = {
+    task: { taskId: firstId, createdDefinitionVersion: version, requestCount: 0, auto: false, busy: false, archived: false },
+    engine: { machine: { kind: "waiting_user", reason: "not_started" }, control: { modelId: null } },
+    openCall: null, deliveries: [], userTools: [], programRuns: [], files: [],
+  };
+  assertBlankTask(view, firstId, version);
+  assert.throws(() => assertBlankTask({ ...view, files: [{ status: "unused" }] }, firstId, version));
+  assert.throws(() => assertBlankTask({ ...view, task: { ...view.task, requestCount: 1 } }, firstId, version));
+  assert.throws(() => assertBlankTask({ ...view, task: { ...view.task, auto: true } }, firstId, version));
+  assert.throws(() => assertBlankTask({ ...view, engine: { ...view.engine, control: { modelId: "test-model" } } }, firstId, version));
+  assert.throws(() => assertBlankTask({ ...view, engine: { ...view.engine, machine: { kind: "waiting_user", reason: "paused" } } }, firstId, version));
 });
 
 test("portable browser smoke accepts only exact tracked keyless model defaults and preserves them around the synthetic registry test", () => {
@@ -74,9 +94,10 @@ test("portable browser smoke mutation allowlist never authorizes model calls, ex
   const id = "lw-00000000-0000-0000-0000-000000000001", fileId = "file-00000000-0000-0000-0000-000000000002";
   const state = { id, fileId, workspace: path.join(expectedAppRoot, "smoke-workspace"), baseUrl: "http://127.0.0.1:5174" };
   const tasks = "/api/v4/lightweight/tasks", prefix = `${tasks}/${id}`;
-  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, id: null }), true);
-  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, id: null, creationForwarded: true }), false);
-  assert.equal(allowedSmokeWrite("POST", tasks, {}, state), false, "No hidden fallback may create a second project.");
+  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, id: null, allowCreate: true }), true);
+  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, id: null, allowCreate: true, creationForwarded: true }), false);
+  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, id: null }), false, "Only the explicit creation step may forward a POST.");
+  assert.equal(allowedSmokeWrite("POST", tasks, {}, { ...state, allowCreate: true }), false, "No hidden fallback may create a second project.");
   assert.equal(allowedSmokeWrite("PATCH", prefix, { title: "Release smoke renamed project" }, state), true);
   assert.equal(allowedSmokeWrite("PATCH", prefix, { archived: true }, state), true);
   assert.equal(allowedSmokeWrite("PUT", `${prefix}/authors`, { authors: [{ id: "author-fixture", name: "Release Smoke Author",

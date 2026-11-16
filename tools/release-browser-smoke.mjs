@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -46,7 +46,7 @@ export function exampleDisplayModels(examples) {
       contextWindowTokens: MODEL_CAPACITY_POLICY.contextTokens, maxOutputTokens: MODEL_CAPACITY_POLICY.maxOutputTokens, hasStoredApiKey: false };
   });
 }
-export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels = [] }, health, config, sessions, projects, tasks) {
+export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels = [] }, health, config, sessions, projects, tasks, firstProject) {
   assert.notEqual(expectedAppRoot, sourceRoot, "The source checkout is never a browser mutation target.");
   assert.equal(scriptRoot, expectedAppRoot, "Run the smoke script from the fresh clone's own tool and dependencies.");
   assert.equal(path.resolve(health?.projectRoot ?? ""), expectedAppRoot, "The listening backend belongs to a different project root.");
@@ -58,7 +58,10 @@ export function assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRo
   assert.deepEqual(sessions?.sessions, [], "Scientific sessions already exist; refusing to mutate a nonempty workspace.");
   assert.deepEqual(sessions?.issues, [], "Existing scientific state has integrity issues; this is not a fresh clone.");
   assert.deepEqual(projects?.drafts, [], "Project drafts already exist; refusing to touch an existing workspace.");
-  assert.deepEqual(tasks, [], "Lightweight tasks already exist or cannot be listed in this workspace.");
+  assert(typeof firstProject?.taskId === "string" && projectId.test(firstProject.taskId), "A fresh clone must have a first-project receipt with a lightweight task ID.");
+  assert.deepEqual(firstProject, { schemaVersion: 1, taskId: firstProject.taskId }, "The first-project receipt has an unexpected format.");
+  assert(Array.isArray(tasks), "Lightweight tasks cannot be listed in this workspace.");
+  assert.deepEqual(tasks.map(task => task?.taskId), [firstProject.taskId], "The first-project receipt must identify the only lightweight task in this workspace.");
   assert.deepEqual(config.models, exampleDisplayModels(exampleModels), "The registry differs from tracked keyless examples; refusing to touch existing model credentials/configuration.");
   const workspace = path.resolve(config.settings?.workspacePath ?? "");
   assert(workspace === expectedAppRoot || inside(expectedAppRoot, workspace), "Fresh-clone settings must not point outside the isolated root.");
@@ -129,7 +132,7 @@ export function allowedSmokeWrite(method, pathname, payload, state) {
   if (method === "DELETE" && projectId.test(state.id ?? "") && uploadId.test(state.fileId ?? "") && pathname === `${prefix}/files/${state.fileId}`)
     return payload === null;
   if (!plain(payload)) return false;
-  if (method === "POST" && pathname === TASKS) return Object.keys(payload).length === 0 && !state.id && !state.creationForwarded;
+  if (method === "POST" && pathname === TASKS) return state.allowCreate === true && Object.keys(payload).length === 0 && !state.id && !state.creationForwarded;
   if (method === "POST" && pathname === "/api/settings/workspace") return Object.keys(payload).join() === "workspacePath" && payload.workspacePath === state.workspace;
   if (method === "POST" && pathname === "/api/models") {
     const defaults = state.defaults ?? [];
@@ -193,6 +196,13 @@ function assertIdleTask(view, id, version) {
   assert.deepEqual(view.deliveries, []);
   assert.deepEqual(view.userTools, []);
   assert.deepEqual(view.programRuns, []);
+}
+export function assertBlankTask(view, id, version) {
+  assertIdleTask(view, id, version);
+  assert.equal(view.task.archived, false);
+  assert.equal(view.engine.machine.reason, "not_started");
+  assert.equal(view.engine.control.modelId, null);
+  assert.deepEqual(view.files, []);
 }
 async function assertOriginalUpload(baseUrl, prefix, file) {
   assert.equal(file.originalName, SOURCE_NAME);
@@ -272,7 +282,10 @@ export async function runBrowserSmoke(options) {
   const config = await json(options.baseUrl, "/api/v4/workspace/config"), sessions = await json(options.baseUrl, "/api/v4/sessions"), projects = await json(options.baseUrl, "/api/v4/workspace/projects");
   const tasks = await json(options.baseUrl, TASKS + "?includeArchived=1");
   const exampleModels = JSON.parse(await readFile(path.join(moduleRoot, "data/models.example.json"), "utf8"));
-  assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels }, health, config, sessions, projects, tasks);
+  const firstProjectPath = path.join(expectedAppRoot, "app-data/lightweight/first-project.json");
+  assert((await lstat(firstProjectPath)).isFile(), "The first-project receipt must be an ordinary file.");
+  const firstProject = JSON.parse(await readFile(firstProjectPath, "utf8"));
+  assertFreshCloneIdentity({ expectedAppRoot, sourceRoot, scriptRoot, exampleModels }, health, config, sessions, projects, tasks, firstProject);
   const definition = JSON.parse(await readFile(path.join(moduleRoot, "shared/lightweight-flow/definition.json"), "utf8"));
   const status = await json(options.baseUrl, `${LIGHTWEIGHT}/status`);
   assert.equal(status.enabled, true);
@@ -281,10 +294,20 @@ export async function runBrowserSmoke(options) {
   assert.equal(status.releaseFingerprint, health.releaseContract.fingerprint);
   try { await readFile(path.join(expectedAppRoot, "data/models.json")); throw new Error("A private model registry file already exists; a genuine fresh checkout must use its tracked example defaults."); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
-  for (const relative of ["app-data/v4/sessions", "app-data/v4/projects/records", "app-data/v4/automatic-provider", "app-data/sessions", "app-data/lightweight/tasks", "output/runs"])
+  for (const relative of ["app-data/v4/sessions", "app-data/v4/projects/records", "app-data/v4/automatic-provider", "app-data/sessions", "app-data/lightweight/tasks"])
     assert(await emptyDirectory(path.join(expectedAppRoot, relative)), `Existing private state in ${relative} means this is not a fresh checkout.`);
+  const firstId = firstProject.taskId;
+  const entries = await readdir(path.join(expectedAppRoot, "output/runs"), { withFileTypes: true });
+  assert.deepEqual(entries.map(entry => entry.name), [firstId], "Only the seeded project may exist in the fresh output/runs directory.");
+  assert(entries[0].isDirectory(), "The seeded project must be an ordinary directory.");
+  const state = { baseUrl: options.baseUrl, id: firstId, fileId: null, defaults: exampleModels, workspace: path.join(expectedAppRoot, "release-smoke-workspace") };
+  const prefix = `${TASKS}/${firstId}`;
+  const firstView = await json(options.baseUrl, prefix, state);
+  assertBlankTask(firstView, firstId, definition.version);
+  assert.equal(firstView.task.title, "New Project");
+  assert.deepEqual(await json(options.baseUrl, `${prefix}/calls`, state), []);
+  assert.deepEqual((await json(options.baseUrl, `${prefix}/executions`, state)).executions, []);
   await mkdir(options.output, { recursive: true });
-  const state = { baseUrl: options.baseUrl, id: null, fileId: null, defaults: exampleModels, workspace: path.join(expectedAppRoot, "release-smoke-workspace") };
   await mkdir(state.workspace, { recursive: true });
   const receipt = { schemaVersion: "autophysicist-release-browser-smoke-v1", startedAt: new Date().toISOString(), status: "running", browser: options.browser,
     identity: { projectRoot: health.projectRoot, pid: health.pid, releaseFingerprint: health.releaseContract.fingerprint, sourceFingerprint: health.releaseContract.sourceFingerprint },
@@ -327,8 +350,21 @@ export async function runBrowserSmoke(options) {
       if (/^(Delete this model config|Stop using "release-smoke-source\.tex" in later requests\? The original file is kept\.)/.test(dialog.message())) await dialog.accept();
       else { receipt.errors.push(`Unexpected confirmation: ${dialog.message()}`); await dialog.dismiss(); }
     });
-    await page.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(page); assert.equal(await page.title(), "AutoPhysicist"); assert.equal(await page.locator("html").getAttribute("lang"), "en");
-    await screenshot(page, options.output, "isolated-backend-empty.png", receipt);
+    const secondTab = await context.newPage();
+    await Promise.all([page, secondTab].map(async tab => {
+      await tab.goto(options.baseUrl, { waitUntil: "networkidle" }); await uiReady(tab);
+      await tab.waitForFunction(id => new URL(globalThis.location.href).searchParams.get("session") === id, firstId);
+    }));
+    await secondTab.close();
+    await page.reload({ waitUntil: "networkidle" }); await uiReady(page);
+    assert.equal(new URL(page.url()).searchParams.get("session"), firstId);
+    assert.equal((await page.locator(".editable-conversation-title").innerText()).trim(), "New Project");
+    assert.equal(await page.locator(".source-upload-panel").getByText("Upload Source", { exact: true }).isVisible(), true);
+    assert.deepEqual((await json(options.baseUrl, TASKS + "?includeArchived=1")).map(task => task.taskId), [firstId]);
+    assertBlankTask(await json(options.baseUrl, prefix, state), firstId, definition.version);
+    assert.equal(await page.title(), "AutoPhysicist"); assert.equal(await page.locator("html").getAttribute("lang"), "en");
+    await screenshot(page, options.output, "isolated-backend-first-project.png", receipt);
+    receipt.coverage.push("the fresh release opens the same blank project in two simultaneous tabs and after reload, with Auto off and no model bound, source files, calls or executions");
     await openWorkspacePage(page, "Models");
     await fillSyntheticModelForm(page, options.baseUrl);
     await mutation(page, "POST", "/api/models", () => page.locator(".model-form").getByRole("button", { name: "Add Model", exact: true }).click());
@@ -342,11 +378,6 @@ export async function runBrowserSmoke(options) {
     await page.locator("#workspace-path").fill(state.workspace);
     await mutation(page, "POST", "/api/settings/workspace", () => page.getByRole("button", { name: "Save Workspace", exact: true }).click());
     assert.equal((await json(options.baseUrl, "/api/v4/workspace/config")).settings.workspacePath, state.workspace); receipt.coverage.push("real workspace settings save inside isolated checkout");
-    const created = await mutation(page, "POST", TASKS, () => page.getByRole("button", { name: "New Project", exact: true }).click());
-    const prefix = `${TASKS}/${state.id}`;
-    assertIdleTask(created, state.id, definition.version);
-    assert.equal(created.engine.machine.reason, "not_started");
-    await page.waitForFunction(id => new URL(globalThis.location.href).searchParams.get("session") === id, state.id);
     await openWorkspacePage(page, "Research");
     await page.locator(".editable-conversation-title").click(); await page.locator(".conversation-title-input").fill("Release smoke renamed project");
     await mutation(page, "PATCH", prefix, () => page.locator(".conversation-title-input").press("Enter"));
@@ -359,7 +390,7 @@ export async function runBrowserSmoke(options) {
     assert.equal(authored.task.title, "Release smoke renamed project");
     assert.equal(authored.authors.authors[0].name, "Release Smoke Author");
     assertIdleTask(authored, state.id, definition.version);
-    receipt.coverage.push("New Project creates an idle lightweight task on the installed definition, and inline rename and author save persist");
+    receipt.coverage.push("inline rename and author save persist on the first project");
     await openWorkspacePage(page, "Files & Manuscript");
     const upload = () => page.locator('.upload-control input[type="file"]').setInputFiles({ name: SOURCE_NAME, mimeType: "application/x-tex", buffer: SOURCE_BYTES });
     const uploaded = await mutation(page, "POST", `${prefix}/files`, upload); state.fileId = uploaded.file.fileId;
@@ -413,7 +444,21 @@ export async function runBrowserSmoke(options) {
     assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/projects")).drafts, []);
     assert.deepEqual((await json(options.baseUrl, "/api/v4/workspace/config")).models, exampleDisplayModels(exampleModels));
     assert(await emptyDirectory(path.join(expectedAppRoot, "app-data/v4/automatic-provider")), "A provider transport journal was unexpectedly created.");
-    receipt.project = { id: state.id, archived: true, sourceSha256: hash(SOURCE_BYTES), requestCount: 0, legacyDraftsCreated: 0, providerJournalCreated: false };
+    receipt.project = { id: firstId, archived: true, sourceSha256: hash(SOURCE_BYTES), requestCount: 0, legacyDraftsCreated: 0, providerJournalCreated: false };
+
+    state.id = null;
+    state.fileId = null;
+    state.allowCreate = true;
+    const created = await mutation(page, "POST", TASKS, () => page.getByRole("button", { name: "New Project", exact: true }).click());
+    state.allowCreate = false;
+    assert.notEqual(state.id, firstId);
+    assertBlankTask(created, state.id, definition.version);
+    await page.waitForFunction(id => new URL(globalThis.location.href).searchParams.get("session") === id, state.id);
+    assert.deepEqual((await json(options.baseUrl, TASKS)).map(task => task.taskId), [state.id]);
+    assert.deepEqual(new Set((await json(options.baseUrl, TASKS + "?includeArchived=1")).map(task => task.taskId)), new Set([firstId, state.id]));
+    assert.deepEqual(JSON.parse(await readFile(firstProjectPath, "utf8")), firstProject);
+    receipt.manualProjectId = state.id;
+    receipt.coverage.push("one explicit New Project click opens a different idle lightweight task on the installed definition");
     assert.equal(receipt.blocked.length, 0, `Unexpected attempted requests: ${JSON.stringify(receipt.blocked)}`); assert.deepEqual(receipt.errors, []);
     assert(receipt.writes.every(write => write.status >= 200 && write.status < 300)); receipt.status = "passed";
     await context.close();

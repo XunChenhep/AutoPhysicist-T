@@ -47,6 +47,55 @@ test("FP-P01 create writes immutable flow identity and author snapshot; the run 
   assert.deepEqual(await fs.readFile(path.join(root, "task.json")), before);
 });
 
+test("first launch prepares exactly one idle project and recycling does not recreate it", async t => {
+  const h = await startHarness(t, { recycleDirectory: root => fs.rename(root, `${root}.recycled`) });
+  await h.service.prepareFirstProject(async () => false);
+  const list = await h.call("GET", `${LW}/tasks`);
+  assert.equal(list.body.length, 1);
+  const { taskId } = list.body[0];
+  const { body: view } = await h.call("GET", `${LW}/tasks/${taskId}`);
+  assert.equal(view.task.title, "New Project");
+  assert.deepEqual(view.engine.machine, { kind: "waiting_user", reason: "not_started" });
+  assert.equal(view.engine.control.auto, false);
+  assert.equal(view.engine.control.modelId, null);
+  assert.equal(view.openCall, null);
+  assert.deepEqual(view.files, []);
+  assert.deepEqual(view.deliveries, []);
+  assert.equal(h.fetch.count, 0);
+  assert.deepEqual(await readJson(h.service.paths.root, "first-project.json"), { schemaVersion: 1, taskId });
+
+  await h.service.prepareFirstProject(async () => { throw new Error("The marker should skip discovery."); });
+  assert.deepEqual((await h.call("GET", `${LW}/tasks`)).body.map((item: { taskId: string }) => item.taskId), [taskId]);
+  assert.equal((await h.call("DELETE", `${LW}/tasks/${taskId}?disposition=recycle`)).status, 200);
+  await h.service.prepareFirstProject(async () => false);
+  assert.deepEqual((await h.call("GET", `${LW}/tasks`)).body, []);
+  assert.equal(h.fetch.count, 0);
+});
+
+test("first launch leaves existing, historical and unreadable workspaces alone", async t => {
+  await t.test("archived lightweight project", async sub => {
+    const h = await startHarness(sub);
+    const { body: { task: { taskId } } } = await h.call("POST", `${LW}/tasks`, { title: "Existing project" });
+    await h.call("PATCH", `${LW}/tasks/${taskId}`, { archived: true });
+    const root = h.service.tasks.root(taskId);
+    const before = await snapshotTree(root);
+    await h.service.prepareFirstProject(async () => false);
+    assert.deepEqual(await h.service.tasks.ids(), [taskId]);
+    assert.deepEqual(snapshotChanges(before, await snapshotTree(root)), []);
+    assert.deepEqual(await readJson(h.service.paths.root, "first-project.json"), { schemaVersion: 1, taskId: null });
+    assert.equal(h.fetch.count, 0);
+  });
+  await t.test("historical project or failed discovery", async sub => {
+    const h = await startHarness(sub);
+    await assert.rejects(h.service.prepareFirstProject(async () => { throw new Error("History unavailable."); }), /History unavailable/);
+    assert.deepEqual(await h.service.tasks.ids(), []);
+    await h.service.prepareFirstProject(async () => true);
+    assert.deepEqual(await h.service.tasks.ids(), []);
+    assert.deepEqual(await readJson(h.service.paths.root, "first-project.json"), { schemaVersion: 1, taskId: null });
+    assert.equal(h.fetch.count, 0);
+  });
+});
+
 test("creation input that cannot be used is rejected through the registry and creates nothing", async t => {
   const h = await startHarness(t);
   for (const body of [{ title: "" }, { userGoal: { researchQuestion: 5 } }, { source: { files: [{ fileName: "x.txt", contentBase64: "not base64!" }] } }, { modelId: "" }]) {

@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
 import { PDFParse } from "pdf-parse";
@@ -3792,6 +3792,15 @@ try {
       await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
         { expectedSha256: process.env.AP_LW_LEGACY_INDEX_SHA256 });
       await lightweight.service.start();
+      await lightweight.service.prepareFirstProject(async () => {
+        if ((await readdir(path.join(APP_ROOT, "app-data", "sessions"))).length) return true;
+        for (const { key } of lightweightLegacyReader.roots) {
+          for (const directory of ["sessions", "projects/records"]) {
+            if ((await lightweightLegacyReader.listStorageDirectory(key, directory)).length) return true;
+          }
+        }
+        return false;
+      }).catch(error => console.warn("[startup] Could not prepare the initial project. New Project remains available.", error));
       // lightweight-flow:end
       const startupOrphanCount = await reconcilePersistedWorkflowGenerationRuns("startup");
       if (startupOrphanCount > 0) {

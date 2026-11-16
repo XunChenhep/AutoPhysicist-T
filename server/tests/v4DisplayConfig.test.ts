@@ -17,6 +17,9 @@ test("v4 configuration reads do not create keys, migrate models, expose secrets 
     process.chdir(path.join(root, "server"));
     const { StorageService } = await import("../src/services/storage.js");
     const storage = new StorageService();
+    await fs.writeFile(example, "[]\n");
+    assert.deepEqual(await storage.readModelsForDisplay(), []);
+    assert.deepEqual(await fs.readdir(path.join(root, "data")), ["models.example.json"]);
     await fs.writeFile(example, bytes);
     const absent = await storage.readModelsForDisplay();
     assert.equal(absent.length, 1); assert.equal(absent[0].hasStoredApiKey, true);
@@ -24,6 +27,7 @@ test("v4 configuration reads do not create keys, migrate models, expose secrets 
     assert.equal(absent[0].apiKey, undefined); assert.equal(absent[0].encryptedApiKey, undefined);
     assert.deepEqual(await fs.readdir(path.join(root, "data")), ["models.example.json"]);
     await fs.writeFile(registry, bytes);
+    await fs.writeFile(example, "[]\n");
     assert.deepEqual(await storage.readModelsForDisplay(), absent);
     assert.equal(await fs.readFile(registry, "utf8"), bytes);
     assert.deepEqual((await fs.readdir(path.join(root, "data"))).sort(), ["models.example.json", "models.json"]);
