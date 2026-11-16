@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import path from "node:path";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import multer from "multer";
 import { randomUUID } from "node:crypto";
 import { PDFParse } from "pdf-parse";
@@ -70,7 +70,7 @@ import { createLightweightAuthorDefaults } from "./lightweight/authorDefaults.js
 import { createLightweightFlow, mountLegacyGuard, mountLightweight } from "./lightweight/mount.js";
 import { V4StoreConflictError } from "./v4/sessionStore.js";
 import { V4WorkspaceMetadataInputError, V4WorkspaceMetadataNotFoundError } from "./v4/workspaceMetadata.js";
-import { legacyRootsFromEnvironment, mountLightweightLegacyHistory, prepareLightweightLegacyIndex } from "./lightweightLegacyReads.js";
+import { historicalProjectsExist, legacyRootsFromEnvironment, mountLightweightLegacyHistory, prepareLightweightLegacyIndex } from "./lightweightLegacyReads.js";
 import { LegacyTaskReader } from "./lightweight/legacy/taskReader.js";
 import { mountLightweightLegacyExports } from "./lightweightLegacyExports.js";
 import { projectFinalDelivery } from "./v4/workspaceViews.js";
@@ -117,9 +117,11 @@ const v4OriginalWorkspace = new V4OriginalWorkspaceRuntime({ controller: v4Contr
 // lightweight-flow:begin
 // The release starts the lightweight workflow and guards the historical v4 routes on every launch.
 const lightweightAuthorDefaults = createLightweightAuthorDefaults(storage);
+const lightweightLegacyReader = new LegacyTaskReader(legacyRootsFromEnvironment(path.join(APP_ROOT, "app-data", "v4"), process.env.AP_LW_LEGACY_ROOTS));
 const lightweight = createLightweightFlow({
   appDataRoot: path.join(APP_ROOT, "app-data"), applicationRoot: APP_ROOT, models: storage, readDefaultAuthors: lightweightAuthorDefaults.read,
   saveDefaultAuthors: lightweightAuthorDefaults.save,
+  service: { hasHistoricalProjects: () => historicalProjectsExist(path.join(APP_ROOT, "app-data"), lightweightLegacyReader) },
   detectPython: async () => {
     const python = (await storage.getRuntimeInfo(false)).python;
     return python.detected && python.executable && path.isAbsolute(python.executable) ? python.executable : null;
@@ -134,7 +136,6 @@ const lightweight = createLightweightFlow({
 const v4RouterPresentation = lightweight.legacy.presentation as unknown as V4PresentationService;
 const v4RouterMetadata = lightweight.legacy.metadata as unknown as V4WorkspaceMetadataStore;
 const lightweightConfig = { lightweightFlow: true };
-const lightweightLegacyReader = new LegacyTaskReader(legacyRootsFromEnvironment(path.join(APP_ROOT, "app-data", "v4"), process.env.AP_LW_LEGACY_ROOTS));
 // lightweight-flow:end
 const requestRuntimeRegistry = new RequestRuntimeRegistry();
 const programRunRuntimeRegistry = new ProgramRunRuntimeRegistry();
@@ -3792,15 +3793,6 @@ try {
       await prepareLightweightLegacyIndex(lightweight, lightweightLegacyReader,
         { expectedSha256: process.env.AP_LW_LEGACY_INDEX_SHA256 });
       await lightweight.service.start();
-      await lightweight.service.prepareFirstProject(async () => {
-        if ((await readdir(path.join(APP_ROOT, "app-data", "sessions"))).length) return true;
-        for (const { key } of lightweightLegacyReader.roots) {
-          for (const directory of ["sessions", "projects/records"]) {
-            if ((await lightweightLegacyReader.listStorageDirectory(key, directory)).length) return true;
-          }
-        }
-        return false;
-      }).catch(error => console.warn("[startup] Could not prepare the initial project. New Project remains available.", error));
       // lightweight-flow:end
       const startupOrphanCount = await reconcilePersistedWorkflowGenerationRuns("startup");
       if (startupOrphanCount > 0) {

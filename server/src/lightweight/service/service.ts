@@ -127,6 +127,8 @@ export interface LightweightServiceOptions {
   appDataRoot: string;
   /** Trusted application directory. Explicit in production; omitted by standalone historical-root callers. */
   applicationRoot?: string;
+  /** Enables first-project preparation during startup and checks the host's historical workspace. */
+  hasHistoricalProjects?: () => Promise<boolean>;
   /** The runtime model registry (storage.loadModelsForRuntime); absent: every task uses the manual channel. */
   models?: RuntimeModelSource | readonly ModelConfig[];
   fetch?: typeof fetch;
@@ -364,6 +366,10 @@ export class LightweightService {
       // M13a part D (design Part D): the local part of the Final Report, after the PDFs (a process stopped between the Final Report's commit
       // and its sync, or after a change made outside the application, writes it here; with a PDF queued, the last job's end does).
       await this.syncLocalConclusion(taskId, root, "startup");
+    }
+    if (this.options.hasHistoricalProjects) {
+      await this.prepareFirstProject(this.options.hasHistoricalProjects).catch(error =>
+        this.serviceErrors.report({ taskId: null, root: null, label: "preparing the initial project", error }));
     }
     return { tasks: (await this.tasks.ids()).length, applied, scratchRemoved, linkStaging };
   }

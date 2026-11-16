@@ -1,10 +1,23 @@
 // M14a fallback belongs to the index route layer, not to the lightweight engine
 // and not to a legacy controller. Historical science is returned without repair.
+import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { Router, type Express } from "express";
 import { LegacyTaskReader, legacyRootRegistrySha256, type LegacyObject, type LegacyTaskRead } from "./lightweight/legacy/taskReader.js";
 import { LegacyBridge, type LegacyBridgeService } from "./lightweight/legacy/bridge.js";
 import { createLegacyRouter } from "./lightweight/legacy/http.js";
 import { buildLegacyRootIndex, readLegacyRootIndex, writeLegacyRootIndex } from "./lightweight/legacy/rootIndex.js";
+
+/** Checks saved locations, including archived or unreadable projects, without opening or changing them. */
+export async function historicalProjectsExist(appDataRoot: string, reader: LegacyTaskReader): Promise<boolean> {
+  if ((await readdir(path.join(appDataRoot, "sessions"))).length) return true;
+  for (const { key } of reader.roots) {
+    for (const directory of ["sessions", "projects/records"]) {
+      if ((await reader.listStorageDirectory(key, directory)).length) return true;
+    }
+  }
+  return false;
+}
 
 export interface LegacyNormalReads {
   project(id: string): Promise<unknown>;

@@ -48,8 +48,11 @@ test("FP-P01 create writes immutable flow identity and author snapshot; the run 
 });
 
 test("first launch prepares exactly one idle project and recycling does not recreate it", async t => {
-  const h = await startHarness(t, { recycleDirectory: root => fs.rename(root, `${root}.recycled`) });
-  await h.service.prepareFirstProject(async () => false);
+  let historyChecks = 0;
+  const h = await startHarness(t, {
+    hasHistoricalProjects: async () => { historyChecks += 1; return false; },
+    recycleDirectory: root => fs.rename(root, `${root}.recycled`),
+  });
   const list = await h.call("GET", `${LW}/tasks`);
   assert.equal(list.body.length, 1);
   const { taskId } = list.body[0];
@@ -64,11 +67,12 @@ test("first launch prepares exactly one idle project and recycling does not recr
   assert.equal(h.fetch.count, 0);
   assert.deepEqual(await readJson(h.service.paths.root, "first-project.json"), { schemaVersion: 1, taskId });
 
-  await h.service.prepareFirstProject(async () => { throw new Error("The marker should skip discovery."); });
+  await h.service.start();
   assert.deepEqual((await h.call("GET", `${LW}/tasks`)).body.map((item: { taskId: string }) => item.taskId), [taskId]);
   assert.equal((await h.call("DELETE", `${LW}/tasks/${taskId}?disposition=recycle`)).status, 200);
-  await h.service.prepareFirstProject(async () => false);
+  await h.service.start();
   assert.deepEqual((await h.call("GET", `${LW}/tasks`)).body, []);
+  assert.equal(historyChecks, 1);
   assert.equal(h.fetch.count, 0);
 });
 

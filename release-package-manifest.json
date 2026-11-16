@@ -1,6 +1,6 @@
 {
   "schemaVersion": "autophysicist-source-package-v1",
-  "releaseFingerprint": "05e8686ef256fa8e36cb403063bb25e9d59a2dbb65acbc795ab8b824d52d9149",
+  "releaseFingerprint": "90af3a4ef47d68d926e44229028092b46eed067241a4498ecc192bed40f6c8b3",
   "sourceOnly": true,
   "excludedPrivateRuntimePaths": true,
   "privacyScope": "Known private runtime paths excluded; private-key blocks rejected. Review staged files before public upload.",
@@ -652,7 +652,7 @@
     },
     {
       "file": "server/src/generated/releaseContract.generated.ts",
-      "sha256": "2d1b1cf5e8e498e669ce525117b7511b21a46228fd53d0dea94a50832b19813f",
+      "sha256": "61c2868007e76da48f1d5b5184b0b34a449fe4dee6d3ced9e53fb41f30917bd5",
       "byteLength": 890
     },
     {
@@ -662,8 +662,8 @@
     },
     {
       "file": "server/src/index.ts",
-      "sha256": "c725664865d90f44aebbac821d49f98d47bc38af16f740a7e84cb70094c39725",
-      "byteLength": 158225
+      "sha256": "cfff4a13a4e20f07dfdf2a1dc1b7b6a8dcdec02f28360f3011b2f643322dbdc4",
+      "byteLength": 157796
     },
     {
       "file": "server/src/lightweight/authorDefaults.ts",
@@ -1012,8 +1012,8 @@
     },
     {
       "file": "server/src/lightweight/service/service.ts",
-      "sha256": "f93c8be09e51fdbb19e2a084ea80c5b7da7bba7958455e02946c779ca0c9c062",
-      "byteLength": 127816
+      "sha256": "a536355a640c962274b640906d40729ff7d3cab3ee1a4034fbfa61adbd90b65a",
+      "byteLength": 128221
     },
     {
       "file": "server/src/lightweight/service/tasks.ts",
@@ -1122,8 +1122,8 @@
     },
     {
       "file": "server/src/lightweightLegacyReads.ts",
-      "sha256": "36fdeafc35cd94d4dc81db89c9e8a054d90f239b2046beff2e188bc0a2e974b9",
-      "byteLength": 12397
+      "sha256": "5eb5389b949912df2e94a118f07e90288cbc829d05986aaaf26a7397e6672a44",
+      "byteLength": 12987
     },
     {
       "file": "server/src/routes/sessionAccess.ts",
@@ -4467,8 +4467,8 @@
     },
     {
       "file": "server/tests/lightweight/routes.tasks.test.ts",
-      "sha256": "6c8e5d2377603b93478ad5517ddffa1460b2b0790a7054684df89ffe55eabd1a",
-      "byteLength": 35319
+      "sha256": "8d12817fef57c2695ab0734bf576fcf78693196dcbb9024d7015e33626120ab6",
+      "byteLength": 35291
     },
     {
       "file": "server/tests/lightweight/routes.userTools.test.ts",
@@ -6992,7 +6992,7 @@
     },
     {
       "file": "shared/release-contract.generated.mjs",
-      "sha256": "614cc4b4beb6de4b6550396f4c64e328828136d9d2c16ff445ff3391266a6213",
+      "sha256": "7013044406a1ba01cd2639cf348df085c5ee0204d3af8ea62d76f9c05549df95",
       "byteLength": 887
     },
     {
@@ -8366,5 +8366,5 @@
       "byteLength": 47404
     }
   ],
-  "manifestSha256": "432e9ed6ce772294e3313df1079af9cdf371e6a8875315064291d86b228b2858"
+  "manifestSha256": "6e2eced0c62718c59057752919efa68d047c0b0e4193a7d4fb21175e0ef61a55"
 }
