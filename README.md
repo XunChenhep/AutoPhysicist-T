@@ -79,6 +79,21 @@ This stage list is generated from `workflow-definition.json`. Developers should 
 
 Model-authored programs and their execution outputs are saved with the task. Manuscript and reading PDFs are compiled locally when the required PDF tools are installed. A completed workflow supplies material for review, while the evidence recorded in that task determines which scientific claims it supports.
 
+## Proof-of-concept case study
+
+A run using the DeepSeek API evaluated the ratio of fourth- to second-order
+baryon-number susceptibilities at zero baryon chemical potential in the
+fixed-parameter holographic QCD model of
+[Chen, Giannuzzi and Nicotri](https://arxiv.org/abs/2512.01836v1).
+The run delivered all 25 stages, with three operator-confirmed retries after
+technical pauses. The resulting exploratory report documents agreement between
+two numerical evaluations at 12 temperature points. The planned statistical
+comparison with lattice QCD remains open.
+
+The [Zenodo deposit (DOI: 10.5281/zenodo.24395814)](https://doi.org/10.5281/zenodo.24395814)
+is the archive reference for the software snapshot and supporting case-study
+materials. The DOI link resolves when the deposit is published.
+
 ## Model Setup in the Web UI
 
 A fresh installation starts with an empty model registry. Open **Models** and add an OpenAI-compatible API model using the label, model ID, base URL and API key supplied by your provider. Select the saved model in **ChairAI**. Use the model connection check before starting a research task.
