@@ -124,7 +124,7 @@ test("the routes inherit the write-release guard: a write from a page of another
   assert.equal(stale.body.code, "frontend_backend_release_mismatch");
   const current = await h.call("POST", `${LW}/tasks`, { title: "x" }, { "X-AutoPhysicist-Release": BACKEND_RELEASE_CONTRACT.fingerprint });
   assert.equal(current.status, 201);
-  assert.equal((await h.call("GET", `${LW}/status`)).body.definitionVersion, "1.5.9");
+  assert.equal((await h.call("GET", `${LW}/status`)).body.definitionVersion, "1.7.0");
 });
 
 test("a lightweight request body the /api/v4 JSON parser refuses is answered in the registry's shape (400 not JSON, 413 over the 64 MiB limit), never a 500; nothing is written", async t => {

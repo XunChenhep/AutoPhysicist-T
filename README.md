@@ -1,6 +1,6 @@
 # AutoPhysicist
 
-**AutoPhysicist v0.1.0** is the first formal release of a local application for agent-assisted theoretical-physics research. It organizes work from reference intake and literature review through research planning, derivation, computation, manuscript preparation and final reporting.
+**AutoPhysicist** is a local application for agent-assisted research in theoretical physics. It organizes work from reference intake and literature review through research planning, derivation, computation, manuscript preparation and final reporting.
 
 Provide an arXiv identifier, a paper PDF or TeX source, then work stage by stage or enable **Auto Research**. The application records source material, model responses, program executions and stage deliveries so the resulting work can be inspected. Scientific conclusions and manuscripts require review before submission.
 
@@ -8,12 +8,22 @@ The current release supports **API mode only**, through OpenAI-compatible model 
 
 Start with the [Windows quick start](#quick-start-on-windows), then [run a research task](#run-a-research-task).
 
+![AutoPhysicist Research workspace in Night mode with the arXiv input, Auto Research switch and Send button highlighted](docs/images/research-workspace.png)
+
+*The screenshot shows a completed project. To start a new study, use a blank project, enter an arXiv ID, choose whether to enable Auto Research, and click Send.*
+
+## What's new in v0.1.1
+
+- On first launch, the app opens a blank project. Add your own API model in **Models** and select it in **ChairAI**.
+- For open-ended studies, the workflow looks for physical questions that remain open even if the source paper is correct. It compares proposed predictions with prior results and asks for a small test that can distinguish competing explanations.
+- If prior work covers only part of a proposal, the workflow examines what remains unresolved. An explicit request for verification or reproduction still takes priority.
+
 ## Quick Start on Windows
 
-1. Download the source ZIP from the [v0.1.0 release](https://github.com/XunChenhep/AutoPhysicist-T/releases/tag/v0.1.0). Extract the entire ZIP into a new folder and open the folder containing `start_autophysicist.exe`.
+1. Download the source ZIP from [Releases](https://github.com/XunChenhep/AutoPhysicist-T/releases). To test a candidate before release, select its branch on GitHub and choose **Code → Download ZIP**. Extract the entire ZIP into a new folder and open the folder containing `start_autophysicist.exe`.
 2. Install [Node.js](https://nodejs.org/) and [CPython 3.14.5 for Windows x64](https://www.python.org/downloads/release/python-3145/). Use **Node.js 24.16.0** for the tested release profile (minimum 20.19). Follow [Python and PDF Tools](#python-and-pdf-tools) to check PATH and prepare LaTeX for PDF output.
 3. Double-click **`start_autophysicist.exe`**. The launcher prepares the project Python environment, installs the locked dependencies and builds the application on first startup. An internet connection is needed for those downloads.
-4. Open **Models** to configure your provider, then select **New Project** to begin.
+4. Open **Models** to configure your provider, then return to **Research** to use the blank project.
 
 The Windows launcher uses the AutoPhysicist icon. The executable is unsigned, and `start_autophysicist.bat` is also available in the same folder. From PowerShell, the batch launcher starts the same application:
 

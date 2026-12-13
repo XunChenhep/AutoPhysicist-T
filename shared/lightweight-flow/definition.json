@@ -1,7 +1,7 @@
 {
   "schemaVersion": "autophysicist-lightweight-flow-definition-v0",
   "flowId": "autophysicist-lightweight",
-  "version": "1.5.9",
+  "version": "1.7.0",
   "stages": [
     "reference_intake",
     "source_resolution_digest",

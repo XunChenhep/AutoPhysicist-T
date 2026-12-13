@@ -34,7 +34,7 @@ test("PE can locate and explicitly read PDP receipt identities without another P
   const definition = JSON.parse(await fs.readFile(path.join(REPOSITORY, "shared/lightweight-flow/definition.json"), "utf8")) as {
     version: string; materials: MaterialOverrides;
   };
-  assert.equal(definition.version, "1.5.9");
+  assert.equal(definition.version, "1.7.0");
   assert.deepEqual(materialDefinitionProblems(definition.materials), []);
   const specification = definition.materials.program_execution as {
     level2: unknown[]; level3: { stage?: string; parts?: string[]; provide?: string }[];

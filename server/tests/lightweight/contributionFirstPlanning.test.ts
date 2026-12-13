@@ -83,8 +83,13 @@ function assertActualGuidance(request: ProviderRequest): void {
     assert.ok(revisions.includes(phrase), `${stageId}: ${phrase}`);
   const specific: Record<IdeaStage, string[]> = {
     idea_generation: ["first seek a new physical quantity or prediction", "baselines or controls", "unresolved planning outcome"],
-    novelty_context_check: ["A correctness check alone does not supply that addition", "rather than automatically selecting a verification paper"],
-    idea_confirmation: ["smallest evidence that distinguishes it", "Do not manufacture certainty, request operator branch selection"],
+    novelty_context_check: ["A correctness check alone does not supply that addition", "rather than automatically selecting a verification paper",
+      "narrow an overlap finding to what the prior work actually settles", "ask what observable consequence remains undecided",
+      "Drop any part already implied", "An unfinished calculation alone does not defeat a candidate",
+      "Missing evidence establishes neither novelty nor equivalence"],
+    idea_confirmation: ["smallest evidence that distinguishes it", "Do not manufacture certainty, request operator branch selection",
+      "give first consideration to a new physical quantity", "a bounded first step is credible",
+      "Keep the original standard of evidence for the final claim"],
     research_target_contract: ["main route and useful fallbacks should pursue an independent scientific addition", "implementation alone is not an innovation",
       "This truthful delivery is not a scientific success or a new gate on stage progression"],
   };
@@ -211,6 +216,52 @@ for (const scenario of cases) test(`contribution-first ${scenario.label}: actual
   assert.deepEqual((await readJsonLines<RunEvent>(root, "run/events.jsonl")).filter(event => ["rejection", "technical_pause", "local_defect"].includes(event.kind)), []);
   assert.doesNotMatch(JSON.stringify(await readState(root)), NO_SCIENCE_PASS);
   assert.doesNotMatch(JSON.stringify(await readJson<RegistryFile>(root, "run/registry.json")), NO_SCIENCE_PASS);
+  await assertRequestRecords(root, provider.requests);
+  await assertInvariants(root);
+});
+
+// Same known method, different coverage. The scripted verdict tests transport, never scientific judgment.
+for (const covered of [false, true]) test(`observable ${covered ? "settled" : "open"} after the last comparison round: preserve scope through 08 (SYNTHETIC)`, async t => {
+  const prior = ["The same wave equation is available.", "Boundary inputs are fixed.", "The limiting speed is known.",
+    "A sensitivity bound is available.", covered ? "The reference also gives the reflected pulse delay." : "Only the incident pulse was analyzed."];
+  const label = covered ? "covered-delay" : "open-delay";
+  const { root, store } = await planningFixture(t, label, undefined, prior.length);
+  const question = "What delay would the reflected pulse exhibit at fixed boundary inputs?";
+  const decision = covered ? "Known delay. No independent prediction identified."
+    : "Unresolved delay. Check the short-path limit first. Reject if the reference already implies the delay.";
+  const comparison = `${prior[0]} ${prior.at(-1)} ${decision}`;
+  const file = "working/comparator.txt";
+  await store.writeText(file, prior.join("\n") + "\n");
+  const tools = new ScriptedTools(async (operation, n) => {
+    assert.equal(operation.params.path, file);
+    assert.deepEqual([operation.params.startLine, operation.params.endLine], [n, n]);
+    return { outcome: "completed", summary: FIXTURE, output: (await store.readText(file)).split("\n")[n - 1] + "\n" };
+  });
+  const provider = new ScriptedProvider(request => {
+    assertActualGuidance(request);
+    const { stageId, requestText } = request;
+    if (stageId === "novelty_context_check") {
+      assert.ok(requestText.includes(question));
+      const line = tools.count + 1;
+      if (line <= prior.length) return { text: toolBlock([{ tool: "read_file", path: file, startLine: line, endLine: line }]), finishReason: "stop" };
+      assert.ok(requestText.includes(NO_TOOLS));
+      for (const fact of prior) assert.ok(requestText.includes(fact), "the last round must retain the actual scope of prior work");
+    }
+    if (stageId === "idea_confirmation" || stageId === "research_target_contract")
+      assert.ok(requestText.includes(comparison), "the covered part and remaining question reach the decision and contract together");
+    const body = `${FIXTURE}\n${stageId === "idea_generation" ? question : comparison}\n`;
+    return { text: structuredAnswer({ body, note: body }), finishReason: "stop" };
+  });
+  keepRequests(root, label, provider);
+  const engine = await LightweightEngine.open(root, { provider, tools, offeredTools: ["read_file"] });
+  assert.equal((await engine.setStopBoundary("research_target_contract")).rejection, undefined);
+  for (const stage of IDEA_STAGES) assert.equal((await engine.advance()).view.position?.delivered.at(-1), stage);
+  assert.equal(provider.count, IDEA_STAGES.length + prior.length);
+  assert.equal(tools.count, prior.length);
+  const last = provider.requests.filter(r => r.stageId === "novelty_context_check").at(-1)!;
+  assert.equal((await readMeta(root, last.callId)).wrapUp, "rounds_exhausted");
+  assert.deepEqual((await readState(root)).machine, { kind: "waiting_user", reason: "stop_boundary" });
+  assert.doesNotMatch(JSON.stringify(await readState(root)), NO_SCIENCE_PASS);
   await assertRequestRecords(root, provider.requests);
   await assertInvariants(root);
 });
