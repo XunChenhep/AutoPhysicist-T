@@ -537,10 +537,14 @@ test("Idea stages 05-08 under the current definition with the real source tools,
 
 test("paper-only related-field exploration and an explicit reproduction goal use actual requests and ordinary deliveries (synthetic, offline)", async t => {
   // These scripts exercise request transport, saving and controls, not model discovery or scientific novelty.
-  const fixtures: { name: string; papers: string[]; idea: string; question?: string; exclusions?: string }[] = [
+  const fixtures: { name: string; papers: string[]; idea: string; openProblem?: string; distinction?: string; question?: string; exclusions?: string }[] = [
     { name: "condensed-matter", papers: ["CM-A: a synthetic lattice paper uses a spectral-moment construction.", "CM-B: a synthetic transport paper uses a memory-kernel construction."],
+      openProblem: "Which frequency maximizes the response as disorder increases?",
+      distinction: "CM: prescribing the peak position cannot predict it. Hold the moments fixed and test the peak against a baseline.",
       idea: "CM-COMBINATION: combine CM-A's spectral moments with CM-B's memory kernel for a related disordered network; the source object and central observable change. This is an untested candidate, not a supported new result." },
     { name: "gravity", papers: ["GR-A: a synthetic gravitational-response paper describes a mode-expansion method."],
+      openProblem: "Can a moving boundary forbid a second pulse?",
+      distinction: "GR: varying the boundary is an input. Derive a causal exclusion condition and check its static limit.",
       idea: "GR-RELATED-OBJECT: explore the mode-expansion method for a related analogue-response question beyond GR-A's own aims; scientific usefulness and novelty remain unchecked." },
     { name: "fixed-reproduction", papers: ["GR-R: a synthetic gravity paper defines a toy response coefficient."],
       question: "Reproduce GR-R's toy response coefficient under its stated definitions only.", exclusions: "Keep the source object and observable; exclude analogue models and new-observable proposals.",
@@ -555,6 +559,10 @@ test("paper-only related-field exploration and an explicit reproduction goal use
     const identity = await readBytes(root, "task.json"), goal = await readBytes(root, "run/user-goal.md");
     const contractNote = `SYNTHETIC CONTRACT - NOT RESEARCH\n${fixture.idea}\nThe decisive comparison remains unexecuted.\n`;
     const provider = new ScriptedProvider(request => {
+      if (request.stageId === "source_formula_ledger" && fixture.openProblem)
+        return { text: `SYNTHETIC LEDGER\nA convention mismatch limits reuse.\n=== AP:RESEARCH-NOTE ===\nCheck the convention before reuse. ${fixture.openProblem}\n`, finishReason: "stop", usage: { inputTokens: 1, outputTokens: 1 } };
+      if (request.stageId === "novelty_context_check" && fixture.distinction)
+        return { text: `SYNTHETIC COMPARISON\nUnverified proposal.\n=== AP:RESEARCH-NOTE ===\n${fixture.distinction}\n`, finishReason: "stop", usage: { inputTokens: 1, outputTokens: 1 } };
       if (request.stageId === "literature_survey") {
         if (!request.requestText.includes("## Tool rounds of this stage"))
           return { text: toolBlock(files.map(file => ({ tool: "read_file", path: file.path, startLine: 1, endLine: 3 }))), finishReason: "stop", usage: { inputTokens: 1, outputTokens: 1 } };
@@ -588,12 +596,22 @@ test("paper-only related-field exploration and an explicit reproduction goal use
     for (let step = 0; step < 3; step++) assert.equal((await engine.advance()).rejection, undefined);
     assert.deepEqual((await engine.getState()).machine, { kind: "waiting_user", reason: "stop_boundary" });
     assert.equal((await engine.continueFromChat()).view.position?.delivered.at(-1), "data_need_check");
+    const ledger = provider.requests.find(request => request.stageId === "source_formula_ledger")!.requestText;
+    assert.match(ledger, /What physical question would remain open even if the source were correct/);
+    assert.match(ledger, /what the system would do under specified conditions/);
+    assert.match(ledger, /Retain discrepancies and their consequences for reuse/);
     const generation = provider.requests.find(request => request.stageId === "idea_generation")!.requestText;
     assert.match(generation, /When the user has not fixed a narrower research question, the source paper is an entry point to the field/);
     assert.match(generation, /Candidates may combine relevant works, transfer methods across related fields/);
     assert.match(generation, /without a required mix or number of directions\./);
     assert.match(generation, /not permission to override user-fixed questions, exclusions or conditions, or silently change an agreed topic afterwards\./);
     const survey = provider.requests.find(request => request.stageId === "literature_survey")!.requestText;
+    assert.match(survey, /without requiring the source model or its suspected flaw as search terms/);
+    assert.match(survey, /separate the method available from the physical outcome actually derived or measured/);
+    assert.match(generation, /a new physical quantity or prediction, an unexplored phenomenon, or a mechanism with a testable consequence/);
+    assert.match(generation, /why the difference matters even if its sign or size is unknown/);
+    assert.match(generation, /quantity not used to fit or construct the model/);
+    assert.match(generation, /even if a diagnostic result already looks publishable/);
     assert.match(survey, /follow useful connections through physical questions, mechanisms or methods into related research lines/);
     assert.match(survey, /For an open research question, use the existing search and reading rounds to investigate a different model or method/);
     assert.match(survey, /Hand off what the related work actually establishes/);
@@ -602,10 +620,23 @@ test("paper-only related-field exploration and an explicit reproduction goal use
     assert.match(generation, /give early priority in the existing rounds to a small check that could change the ranking/);
     assert.match(generation, /Check a decisive input directly, including definitions, coverage and uncertainty where relevant/);
     const novelty = provider.requests.find(request => request.stageId === "novelty_context_check")!.requestText;
+    assert.match(novelty, /Reaching a prescribed shift demonstrates feasibility, not a prediction of its size/);
+    assert.ok(novelty.includes(fixture.idea), "compare the actual candidate, including the scoped redo");
+    if (fixture.openProblem) for (const prompt of [survey, generation, novelty]) {
+      assert.ok(prompt.includes(fixture.openProblem), "an open question survives alongside the source limitation");
+      assert.ok(prompt.includes("Check the convention before reuse."), "the source limitation remains visible");
+    }
     assert.match(novelty, /state what that deciding check would require and what supports the cost estimate/);
     assert.match(novelty, /use the remaining ordinary rounds to see whether the evidence in hand can decide a smaller question with its own useful addition/);
     assert.match(novelty, /Preserve the original question and the input finding/);
     const selection = provider.requests.find(request => request.stageId === "idea_confirmation")!.requestText;
+    assert.match(selection, /give first consideration to a new physical quantity, phenomenon or testable prediction/);
+    assert.match(selection, /take priority over a ready diagnostic when its potential physical payoff is greater and a bounded first step is credible/);
+    assert.doesNotMatch(selection, /At comparable scientific value and feasibility, favor a new observable/);
+    assert.match(selection, /Do not invent a prediction or displace a stronger theoretical result/);
+    assert.match(selection, /Respect explicit verification or reproduction goals/);
+    if (fixture.distinction) assert.ok(selection.includes(fixture.distinction), "the input versus prediction comparison reaches selection");
+    if (fixture.question) assert.ok(selection.includes(fixture.exclusions!), "the fixed reproduction scope survives selection");
     assert.match(selection, /Compare each credible route's independent addition and the cost of its smallest deciding verification/);
     assert.match(selection, /prefer the route with a more valuable, credibly distinct answer when a specific pilot is feasible/);
     assert.match(selection, /which outcomes justify continuing, narrowing or switching routes/);

@@ -600,9 +600,9 @@ test("M12a part D, updated M282: the export lists lightweight Computation Review
 });
 
 test("M13a part F (definition 0.8.0; decisions D27, D28): the manuscript stages' texts state the registration rules, the current manuscript and its label, the manuscript PDF and the local part of the Final Report word for word; the export lists their level two and describes the current manuscript as the engine decides it; 25:7 names the sections of the local part; no text asks the author to add an arXiv identifier or a DOI for the matching; the check registry names final/ and the manuscript PDF attempts", async () => {
-  assert.equal(LIGHTWEIGHT_FLOW.version, "1.5.9");
+  assert.equal(LIGHTWEIGHT_FLOW.version, "1.7.0");
   const prompts = await read("docs/lightweight/flow-prompts.txt");
-  assert.match(prompts, /^version: 1\.5\.9$/m);
+  assert.match(prompts, /^version: 1\.7\.0$/m);
   const stageTexts = LIGHTWEIGHT_FLOW.stageTexts as Record<string, string>;
   const commonTexts = LIGHTWEIGHT_FLOW.commonTexts as Record<string, string>;
   // The sentences of stages 22-25, each verbatim in its stage text and in the export (the export indents each line by three spaces).

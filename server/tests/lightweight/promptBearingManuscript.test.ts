@@ -89,7 +89,7 @@ interface Sent { scenario: string; root: string; request: ProviderRequest }
 
 test("Manuscript stages 22-25 under the current definition (0.8.0) with the source tools offered and the records summary: the next stage, the stage texts with the registration rules, the current manuscript and the local part word for word, the duty blocks in order, the capability and budget blocks, level two with the current manuscript (labelled with its stage, its registration and the user's edit), the Evidence Synthesis body and the previous stage, the records summary with the references of the current manuscript (one not matched); the body as the manuscript, an ordinary file block that is not part of it, a review that revises nothing, a revision and a user edit, a linked run with no current manuscript (constructed)", async t => {
   const definition = LIGHTWEIGHT_FLOW as unknown as Definition;
-  assert.equal(definition.version, "1.5.9");
+  assert.equal(definition.version, "1.7.0");
   const { tasksRoot, root } = await newTask(t, { userGoal: { focusOrExclusions: `${FIXTURE}: no research.` } });
   // Stages 1-21, constructed; the copies for the scenarios body and ordinary are taken here.
   const upstream = await LightweightEngine.open(root, { provider: new ScriptedProvider(request => {
